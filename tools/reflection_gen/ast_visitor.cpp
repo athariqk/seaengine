@@ -295,7 +295,7 @@ public:
         //  - it carries the REFLECT attribute itself, OR
         //  - it inherits from nc::Object (auto-detected, no annotation needed).
         // Object-derived classes always get a TypeDB entry so that
-        // derived-class parent_id lookups resolve at runtime.
+        // derived-class parent_name lookups resolve at runtime.
         // ECS_COMPONENT / NSTRUCT_V types still emit (for provide_fields /
         // TypeId static_assert) even when fieldless — registration itself is
         // done by the header macros at static init.
@@ -442,6 +442,16 @@ ReflectionVisitor::build_record( const RecordDecl* rd, const std::string& qualif
                 f.array_length = cta->getSize().getZExtValue();
             elem_type = cat->getElementType();
         }
+        if (const auto* spec =
+                dyn_cast_or_null<ClassTemplateSpecializationDecl>( elem_type.getCanonicalType()->getAsCXXRecordDecl() );
+            spec && spec->isInStdNamespace() && spec->getName() == "array") {
+            const auto& args = spec->getTemplateArgs();
+            if (args.size() == 2 && args[0].getKind() == TemplateArgument::Type &&
+                args[1].getKind() == TemplateArgument::Integral) {
+                f.array_length = static_cast<uint32_t>( args[1].getAsIntegral().getZExtValue() );
+                elem_type      = args[0].getAsType();
+            }
+        }
         if (elem_type->isPointerType()) {
             f.pointer_count  = 1;
             QualType pointee = elem_type->getPointeeType();
@@ -452,13 +462,6 @@ ReflectionVisitor::build_record( const RecordDecl* rd, const std::string& qualif
         // Always desugar: typedef / using / elaborated → canonical type.
         // TypeId and registry name are driven by the underlying type only.
         QualType canonical = elem_type.getCanonicalType();
-
-        // Display / field type_name: prefer alias spelling when present
-        if (const auto* tt = elem_type->getAs<TypedefType>()) {
-            f.type_name = tt->getDecl()->getQualifiedNameAsString(); // "nc::String"
-        } else {
-            f.type_name = get_type_name( elem_type, pp );
-        }
 
         if (const auto* et = canonical->getAs<EnumType>()) {
             f.element_type_name = get_qualified_name( et->getDecl() );
@@ -477,6 +480,14 @@ ReflectionVisitor::build_record( const RecordDecl* rd, const std::string& qualif
         } else {
             f.element_type_name = get_type_name( canonical, pp );
         }
+
+        // FieldInfo::type_name is looked up by name in TypeDB::find(), so it must be
+        // the registry key. element_type_name already is, except for the string alias:
+        // StringClass registers as "nc::String" but its TypeId hashes basic_string<...>.
+        if (f.element_type_name.rfind( "std::basic_string<char", 0 ) == 0)
+            f.type_name = "nc::String";
+        else
+            f.type_name = f.element_type_name;
 
         f.type_id_hash = compute_type_id_hash( f.element_type_name );
         collect_dep_types( canonical );
@@ -573,7 +584,7 @@ void ReflectionVisitor::register_container_type( const QualType& qt )
     // registered as their proper TypeInfo subclass (StringClass, etc.); a
     // redundant RecordInfo would overwrite the kind. Field TypeIds already
     // hash the full specialization, so they match StringClass's registration.
-    if (full_type.find( "basic_string" ) != std::string::npos)
+    if (full_type.rfind( "std::basic_string<", 0 ) == 0)
         return;
 
     uint64_t hash    = compute_type_id_hash( full_type );
@@ -582,11 +593,12 @@ void ReflectionVisitor::register_container_type( const QualType& qt )
 
     // std::vector gets VectorClass so RTTI visitation walks its elements —
     // without it every DynamicArray field would serialize as an empty record.
-    const bool is_vector        = full_type.rfind( "std::vector<", 0 ) == 0;
-    const bool is_ref           = full_type.rfind( "nc::Ref<", 0 ) == 0;
-    const std::string info_type = is_vector ? "::nc::types::VectorClass<" + full_type + ">"
-                                  : is_ref  ? "::nc::types::RefClass<" + full_type + ">"
-                                            : "::nc::types::RecordInfo";
+    const bool is_vector = full_type.rfind( "std::vector<", 0 ) == 0;
+    const bool is_ref    = full_type.rfind( "nc::Ref<", 0 ) == 0;
+    const std::string info_type =
+        is_vector ? "::nc::types::TypedLifecycle<" + full_type + ", ::nc::types::VectorClass<" + full_type + ">>"
+        : is_ref  ? "::nc::types::RefClass<" + full_type + ">"
+                  : "::nc::types::TypedLifecycle<" + full_type + ", ::nc::types::RecordInfo>";
 
     result.dep_types.push_back(
         { key, "    // " + full_type +

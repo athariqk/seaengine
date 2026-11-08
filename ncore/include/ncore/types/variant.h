@@ -61,7 +61,7 @@ public:
                 return true;
             if (!t->is_record())
                 return false;
-            t = TypeDB::find( static_cast<const types::RecordInfo*>( t )->parent_id );
+            t = TypeDB::find( static_cast<const types::RecordInfo*>( t )->parent_name );
         }
         return false;
     }
@@ -157,7 +157,7 @@ public:
         for (auto r = static_cast<const types::RecordInfo*>( type ); r;) {
             if (auto f = r->find_field( name ))
                 return field( *f );
-            auto p = TypeDB::find( r->parent_id );
+            auto p = TypeDB::find( r->parent_name );
             r      = p && p->is_record() ? static_cast<const types::RecordInfo*>( p ) : nullptr;
         }
         return {};

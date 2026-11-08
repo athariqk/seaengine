@@ -9,24 +9,6 @@ namespace nc {
  */
 using EcsComponent = uint64_t;
 
-namespace detail {
-
-// Null-terminated pretty name for NC_COMPONENT registration (no exit-time dtor).
-template<std::size_t... Idx>
-consteval std::array<char, sizeof...( Idx ) + 1> make_name_cstr( std::string_view name, std::index_sequence<Idx...> )
-{
-    return std::array<char, sizeof...( Idx ) + 1>{ name[Idx]..., '\0' };
-}
-
-template<typename T>
-struct EcsComponentTypeName {
-    static constexpr auto raw        = ::nc::types::detail::type_name<T>();
-    static constexpr std::size_t len = raw.size() > 0 ? raw.size() - 1 : 0;
-    static constexpr auto value      = make_name_cstr( raw.substr( 0, len ), std::make_index_sequence<len>{} );
-};
-
-} // namespace detail
-
 /**
  * @brief Base for ECS components via CRTP.
  *
@@ -42,9 +24,8 @@ struct EcsComponentBase {
 
     inline static ::nc::types::RecordInfo& RECORD_INFO()
     {
-        static ::nc::types::RecordInfo& ci = ::nc::TypeDB::register_type<::nc::types::ObjectClass<T>, T>(
-            detail::EcsComponentTypeName<T>::value.data()
-        );
+        static ::nc::types::RecordInfo& ci =
+            ::nc::TypeDB::register_type<::nc::types::ObjectClass<T>, T>( ::nc::TypeDB::get_type_name<T>() );
         return ci;
     }
 

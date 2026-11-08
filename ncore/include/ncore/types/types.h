@@ -1,12 +1,11 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
-// File: Core RTTI types
+// File: types.h - Core RTTI types
 
 #pragma once
 
 #include <cstdint>
-#include <type_traits>
 #include <utility>
 
 #include <ncore.h>
@@ -86,7 +85,7 @@ constexpr size_t fnv1a( const char* s, size_t n ) noexcept
 template<std::size_t... Idxs>
 constexpr auto substring_as_array( std::string_view str, std::index_sequence<Idxs...> )
 {
-    return std::array{ str[Idxs]..., '\n' };
+    return std::array{ str[Idxs]..., '\0' };
 }
 
 template<typename T>
@@ -130,17 +129,17 @@ struct type_name_holder {
 };
 
 template<typename T>
-constexpr std::string_view type_name()
+constexpr StringView type_name()
 {
     constexpr auto& value = type_name_holder<T>::value;
-    return std::string_view{ value.data(), value.size() };
+    return StringView{ value.data(), value.size() - 1 }; // exclude terminator.
 }
 
 template<typename T>
 constexpr size_t type_hash() noexcept
 {
     constexpr auto name = type_name<T>();
-    return fnv1a( name.data(), name.size() - 1 ); // exclude trailing '\n'
+    return fnv1a( name.data(), name.size() );
 }
 
 template<typename T>

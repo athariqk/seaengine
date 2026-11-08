@@ -109,7 +109,7 @@ struct TTypeInfo : public TypeInfo {
 
 struct NCAPI FieldInfo {
     StringView name;
-    TypeId type_id;
+    StringView type_name;
     size_t width;
     size_t offset;
     PropertyFlags flags;
@@ -243,7 +243,7 @@ struct RecordVisitor;
  */
 class NCAPI RecordInfo : public TypeInfo {
 public:
-    TypeId parent_id              = TypeId::null();
+    StringView parent_name;
     const FieldInfo* fields_begin = nullptr;
     const FieldInfo* fields_end   = nullptr;
 

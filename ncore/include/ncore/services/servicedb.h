@@ -9,6 +9,7 @@
 #include <ncore/services/service.h>
 #include <ncore/types/typedb.h>
 #include <ncore/utils/assert.h>
+#include <ncore/utils/log.h>
 
 namespace nc {
 

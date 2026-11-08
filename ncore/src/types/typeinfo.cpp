@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
+// File: typeinfo.cpp
 
 #include <ncore/types/typedb.h>
 
@@ -95,7 +96,7 @@ void TypeInfo::to_string( String& out, const void* instance ) const
 
 const TypeInfo* FieldInfo::get_type() const
 {
-    return TypeDB::find( type_id );
+    return TypeDB::find( type_name );
 }
 
 #pragma clang diagnostic push
@@ -204,7 +205,9 @@ void RecordInfo::visit_field(
         visitor->class_member( field, depth );
     }
 
-    if (t->is_record()) {
+    if (t->is_ref() && !q.is_pointer()) {
+        visitor->reference( static_cast<const RecordInfo*>( t ), ptr );
+    } else if (t->is_record()) {
         auto* c = static_cast<const RecordInfo*>( t );
         if (q.is_pointer()) {
             auto* p = *static_cast<void**>( ptr );
@@ -407,26 +410,22 @@ int64_t EnumInfo::get_value( const void* instance ) const noexcept
         case 1: {
             uint8_t u = 0;
             std::memcpy( &u, instance, 1 );
-            return is_unsigned ? static_cast<int64_t>( u )
-                               : static_cast<int64_t>( static_cast<int8_t>( u ) );
+            return is_unsigned ? static_cast<int64_t>( u ) : static_cast<int64_t>( static_cast<int8_t>( u ) );
         }
         case 2: {
             uint16_t u = 0;
             std::memcpy( &u, instance, 2 );
-            return is_unsigned ? static_cast<int64_t>( u )
-                               : static_cast<int64_t>( static_cast<int16_t>( u ) );
+            return is_unsigned ? static_cast<int64_t>( u ) : static_cast<int64_t>( static_cast<int16_t>( u ) );
         }
         case 4: {
             uint32_t u = 0;
             std::memcpy( &u, instance, 4 );
-            return is_unsigned ? static_cast<int64_t>( u )
-                               : static_cast<int64_t>( static_cast<int32_t>( u ) );
+            return is_unsigned ? static_cast<int64_t>( u ) : static_cast<int64_t>( static_cast<int32_t>( u ) );
         }
         case 8: {
             uint64_t u = 0;
             std::memcpy( &u, instance, 8 );
-            return is_unsigned ? static_cast<int64_t>( u )
-                               : static_cast<int64_t>( static_cast<int64_t>( u ) );
+            return is_unsigned ? static_cast<int64_t>( u ) : static_cast<int64_t>( static_cast<int64_t>( u ) );
         }
         default:
             return 0;

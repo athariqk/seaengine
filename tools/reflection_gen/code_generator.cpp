@@ -80,7 +80,7 @@ std::string generate_field_array( const ReflectedRecord& rec )
     oss << "        static const ::nc::types::FieldInfo fields[] = {\n";
     for (const auto& f : rec.fields) {
         oss << "            { \"" << f.name << "\",\n"
-            << "              ::nc::types::TypeId{" << f.type_id_hash << "ULL},\n"
+            << "              \"" << f.type_name << "\",\n"
             << "              " << f.field_size << ",\n"
             << "              " << f.field_offset << ",\n"
             << "              " << property_flags_expr( f ) << ",\n"
@@ -127,8 +127,7 @@ std::string generate_record_code( const ReflectedRecord& rec )
         if (!rec.fields.empty()) {
             oss << "    {\n"
                 << generate_field_array( rec ) << "        ::nc::TypeDB::provide_fields(\n"
-                << "            ::nc::types::TypeId{" << type_hash << "ULL}, fields, fields + " << rec.fields.size()
-                << " );\n"
+                << "            \"" << rec.qualified_name << "\", fields, fields + " << rec.fields.size() << " );\n"
                 << "    }\n";
         }
         return oss.str();
@@ -144,10 +143,9 @@ std::string generate_record_code( const ReflectedRecord& rec )
         << "        );\n"
         << "        ::nc::TypeDB::register_type( &CLASS_INFO );\n";
 
-    // Set parent_id for NCLASS types
+    // Set parent_name for NCLASS types
     if (rec.is_class && !rec.parent_name.empty()) {
-        uint64_t parent_hash = compute_type_id_hash( rec.parent_name );
-        oss << "        CLASS_INFO.parent_id = ::nc::types::TypeId{" << parent_hash << "ULL};\n";
+        oss << "        CLASS_INFO.parent_name = \"" << rec.parent_name << "\";\n";
     }
 
     if (!rec.fields.empty()) {
@@ -161,8 +159,7 @@ std::string generate_record_code( const ReflectedRecord& rec )
             // the winner would otherwise keep an empty field list. provide_fields
             // attaches to whoever is cached, or defers until they register.
             << "        ::nc::TypeDB::provide_fields(\n"
-            << "            ::nc::types::TypeId{" << type_hash << "ULL}, fields, fields + " << rec.fields.size()
-            << " );\n";
+            << "            \"" << rec.qualified_name << "\", fields, fields + " << rec.fields.size() << " );\n";
     }
 
     oss << "    }\n";

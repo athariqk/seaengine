@@ -107,7 +107,7 @@ struct InlineLayout {
 /** 2-4 contiguous float or int32 fields, no parent class. */
 bool inline_layout( const nc::types::RecordInfo* rec, InlineLayout& L )
 {
-    if (rec->kind != nc::types::TypeKind::RECORD || rec->parent_id.valid())
+    if (rec->kind != nc::types::TypeKind::RECORD || rec->parent_name.empty())
         return false;
 
     int n = 0;
@@ -220,9 +220,9 @@ bool PropertyGrid::is_object_derived( const nc::types::TypeInfo* type )
         if (t->name && ( std::strcmp( t->name, "Object" ) == 0 || std::strcmp( t->name, "nc::Object" ) == 0 ))
             return true;
         auto* rec = static_cast<const nc::types::RecordInfo*>( t );
-        if (!rec->parent_id.valid())
+        if (rec->parent_name.empty())
             break;
-        t = nc::TypeDB::find( rec->parent_id );
+        t = nc::TypeDB::find( rec->parent_name );
     }
     return false;
 }
@@ -332,7 +332,7 @@ bool PropertyGrid::draw_record_body( const nc::TypedPtr& rec, int depth )
     int chain_len = 0;
     for (const nc::types::RecordInfo* r = static_cast<const nc::types::RecordInfo*>( t ); r && chain_len < 16;) {
         chain[chain_len++]                = r;
-        const nc::types::TypeInfo* parent = nc::TypeDB::find( r->parent_id );
+        const nc::types::TypeInfo* parent = nc::TypeDB::find( r->parent_name );
         r = parent && parent->is_record() ? static_cast<const nc::types::RecordInfo*>( parent ) : nullptr;
     }
 

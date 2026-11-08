@@ -15,7 +15,7 @@ class FrontendActionFactory;
 
 struct ReflectedField {
     std::string name;
-    std::string type_name;         // full type string for display
+    std::string type_name;         // full type string for registry key
     std::string element_type_name; // element type after stripping ptr/array
     uint64_t type_id_hash;         // FNV-1a of element_type_name
     size_t field_size;             // sizeof field type

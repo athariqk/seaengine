@@ -102,7 +102,7 @@ struct RefClass final : TypedLifecycle<RefT, RecordInfo>, IRefOps {
     const RecordInfo* target_type() const noexcept override
     {
         if (!target) {
-            const TypeInfo* t = TypeDB::find( detail::type_id<T>() );
+            const TypeInfo* t = TypeDB::find( detail::type_name<T>() );
             target            = t && t->is_record() ? static_cast<const RecordInfo*>( t ) : nullptr;
         }
         return target;
@@ -162,32 +162,34 @@ private:
 
 //------------------------------------------------------------------------------
 
-#define NCLASS( class_name, parent_class )                                                                              \
-public:                                                                                                                 \
-    const ::nc::StringView get_class_name() const override                                                              \
-    {                                                                                                                   \
-        return #class_name;                                                                                             \
-    }                                                                                                                   \
-    ::nc::types::TypeId get_type_id() const override                                                                    \
-    {                                                                                                                   \
-        return ::nc::TypeDB::get_type_id<class_name>();                                                                 \
-    }                                                                                                                   \
-    const ::nc::types::RecordInfo& get_class_info() const override                                                      \
-    {                                                                                                                   \
-        return RECORD_INFO_##class_name();                                                                              \
-    }                                                                                                                   \
-                                                                                                                        \
-private:                                                                                                                \
-    using Self = class_name;                                                                                            \
-    inline static auto RECORD_INFO_##class_name() -> ::nc::types::RecordInfo&                                           \
-    {                                                                                                                   \
-        ::nc::types::RecordInfo& ci_##class_name = []() -> ::nc::types::RecordInfo& {                                   \
-            auto& c     = ::nc::TypeDB::register_type<::nc::types::ObjectClass<class_name>, class_name>( #class_name ); \
-            c.parent_id = ::nc::TypeDB::get_type_id<parent_class>();                                                    \
-            return c;                                                                                                   \
-        }();                                                                                                            \
-        return ci_##class_name;                                                                                         \
-    }                                                                                                                   \
+#define NCLASS( class_name, parent_class )                                                                             \
+public:                                                                                                                \
+    const ::nc::StringView get_class_name() const override                                                             \
+    {                                                                                                                  \
+        return #class_name;                                                                                            \
+    }                                                                                                                  \
+    ::nc::types::TypeId get_type_id() const override                                                                   \
+    {                                                                                                                  \
+        return ::nc::TypeDB::get_type_id<class_name>();                                                                \
+    }                                                                                                                  \
+    const ::nc::types::RecordInfo& get_class_info() const override                                                     \
+    {                                                                                                                  \
+        return RECORD_INFO_##class_name();                                                                             \
+    }                                                                                                                  \
+                                                                                                                       \
+private:                                                                                                               \
+    using Self = class_name;                                                                                           \
+    inline static auto RECORD_INFO_##class_name() -> ::nc::types::RecordInfo&                                          \
+    {                                                                                                                  \
+        ::nc::types::RecordInfo& ci_##class_name = []() -> ::nc::types::RecordInfo& {                                  \
+            auto& c = ::nc::TypeDB::register_type<::nc::types::ObjectClass<class_name>, class_name>(                   \
+                ::nc::TypeDB::get_type_name<class_name>()                                                              \
+            );                                                                                                         \
+            c.parent_name = ::nc::TypeDB::get_type_name<parent_class>();                                               \
+            return c;                                                                                                  \
+        }();                                                                                                           \
+        return ci_##class_name;                                                                                        \
+    }                                                                                                                  \
     inline static const int REGISTER_##class_name = ( RECORD_INFO_##class_name(), 0 );
 
 //------------------------------------------------------------------------------
@@ -201,7 +203,7 @@ private:                                                                        
     []() -> ::nc::types::FieldInfo {                                                                                   \
         using MemberType = decltype( Self::Member );                                                                   \
         return ::nc::types::FieldInfo{ #Member,                                                                        \
-                                       ::nc::types::detail::field_type_id<MemberType>(),                               \
+                                       ::nc::TypeDB::get_type_name<MemberType>(),                                      \
                                        sizeof( MemberType ),                                                           \
                                        offsetof( Self, Member ),                                                       \
                                        Flags,                                                                          \
@@ -222,7 +224,7 @@ private:                                                                        
     {                                                                                                                  \
         size_t count = 0;                                                                                              \
         auto* begin  = nc_get_fields_( count );                                                                        \
-        ::nc::TypeDB::provide_fields( RECORD_INFO().id, begin, begin + count );                                        \
+        ::nc::TypeDB::provide_fields( RECORD_INFO().name, begin, begin + count );                                      \
     }                                                                                                                  \
     inline static const int REGISTER_FIELDS_INFO = ( FIELDS_INFO_INIT(), 0 );
 
@@ -241,7 +243,7 @@ private:                                                                        
     inline static ::nc::types::RecordInfo& RECORD_INFO()                                                               \
     {                                                                                                                  \
         static ::nc::types::RecordInfo& ci = []() -> ::nc::types::RecordInfo& {                                        \
-            auto& c = ::nc::TypeDB::register_type<::nc::types::ObjectClass<T>, T>( #T );                               \
+            auto& c = ::nc::TypeDB::register_type<::nc::types::ObjectClass<T>, T>( ::nc::TypeDB::get_type_name<T>() ); \
             return c;                                                                                                  \
         }();                                                                                                           \
         return ci;                                                                                                     \
