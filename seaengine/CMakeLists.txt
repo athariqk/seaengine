@@ -151,7 +151,7 @@ file(
   "${CMAKE_CURRENT_SOURCE_DIR}/editor/*.h")
 
 generate_headers_reflection(seaengine HEADERS ${SEA_ENGINE_HEADERS} FLAGS_FROM
-                      "seaengine/")
+                      "seaengine/src")
 
 target_include_directories(seaengine
   PRIVATE

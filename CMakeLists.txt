@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.27)
 
-project(eons-project LANGUAGES C CXX)
+project(seaengine-project LANGUAGES C CXX)
 
 enable_testing()
 
@@ -123,14 +123,8 @@ include(${CMAKE_SOURCE_DIR}/cmake/ReflectionGen.cmake)
 
 add_subdirectory(tools/reflection_gen) # ncore depends on this
 add_subdirectory(ncore)
-# add_subdirectory(tools/editor)   # DELETED (old ncore_editor plugin model).
-# Editor sources live under seaengine/editor/ (plain sources, listed directly
-# in seaengine/CMakeLists.txt) and are built into the single `seaengine`
-# executable (Explore Mode by default; --editor activates).
-# Vendored (external/): seaengine/external/{imgui,imguizmo,freetype}
-# (editor/CMakeLists.txt logic merged into seaengine/CMakeLists.txt)
 add_subdirectory(tools/resource_compiler)
-add_subdirectory(eons-game)
+#add_subdirectory(eons-game)
 add_subdirectory(seaengine)
 
 # --- Offline asset pipeline --------------------------------------------------
@@ -138,22 +132,23 @@ add_subdirectory(seaengine)
 # pipeline compiles, so raw originals never ship) and compiles them to .bin
 # there (see cmake/CompileAssets.cmake). This is the only step that writes
 # assets/; runs every build, staleness checks keep no-op runs to a stat sweep.
-set(EONS_ASSET_SRC_DIRS
-    "${CMAKE_SOURCE_DIR}/ncore/assets" "${CMAKE_SOURCE_DIR}/eons-game/assets"
+set(ASSET_SRC_DIRS
+    "${CMAKE_SOURCE_DIR}/ncore/assets"
+	#"${CMAKE_SOURCE_DIR}/eons-game/assets"
     "${CMAKE_SOURCE_DIR}/seaengine/assets")
 add_custom_target(
   asset_pipeline ALL
   COMMAND
-    ${CMAKE_COMMAND} -DASSET_COMPILER=$<TARGET_FILE:resource_compiler>
-    -DBIN_DIR=$<TARGET_FILE_DIR:EonsPrototype>
-    "-DSRC_DIRS=${EONS_ASSET_SRC_DIRS}" -P
+    ${CMAKE_COMMAND}
+	-DASSET_COMPILER=$<TARGET_FILE:resource_compiler>
+    -DBIN_DIR=$<TARGET_FILE_DIR:seaengine>
+    "-DSRC_DIRS=${ASSET_SRC_DIRS}" -P
     ${CMAKE_SOURCE_DIR}/cmake/CompileAssets.cmake
   COMMENT "Compiling assets to .bin"
   VERBATIM)
 add_dependencies(asset_pipeline resource_compiler)
-add_dependencies(EonsPrototype asset_pipeline)
+#add_dependencies(EonsPrototype asset_pipeline)
 add_dependencies(seaengine asset_pipeline)
-# (seaengine carries the editor module as plain sources; no separate seaengine-editor target)
 
 # --- Install rules ---
 install(
@@ -166,16 +161,20 @@ install(
   DESTINATION .
   OPTIONAL)
 
-install(TARGETS EonsPrototype RUNTIME DESTINATION .)
+#install(TARGETS EonsPrototype RUNTIME DESTINATION .)
+#install(
+#  FILES $<TARGET_PDB_FILE:EonsPrototype>
+#  DESTINATION .
+#  OPTIONAL)
+
+#install(FILES eons-game/eons.ini DESTINATION .)
+#install(DIRECTORY eons-game/assets/ DESTINATION assets)
+
+install(TARGETS seaengine RUNTIME DESTINATION .)
 install(
-  FILES $<TARGET_PDB_FILE:EonsPrototype>
+  FILES $<TARGET_PDB_FILE:seaengine>
   DESTINATION .
   OPTIONAL)
 
-# Editor sources under seaengine/editor/ (no separate subdir CMake) are compiled
-# as plain sources into the single `seaengine` target (Explore Mode default;
-# --editor for authoring). tools/editor/ (old ncore_editor) removed.
-# See docs/seaengine-editor-implications.md and seaengine/CMakeLists.txt.
-
-install(FILES eons-game/eons.ini DESTINATION .)
-install(DIRECTORY eons-game/assets/ DESTINATION assets)
+install(FILES seaengine/seaengine.ini DESTINATION .)
+install(DIRECTORY seaengine/assets/ DESTINATION assets)

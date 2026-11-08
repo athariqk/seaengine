@@ -36,7 +36,7 @@ nc::DynamicArray<nc::String> discover_source_dirs()
     for (int i = 0; i <= MAX_ROOT_PROBE; ++i) {
         if (std::filesystem::exists( dir / "ncore" / "assets", ec )) {
             nc::DynamicArray<nc::String> dirs;
-            for (const char* name : { "ncore", "eons-game", "seaengine" }) {
+            for (const char* name : { "ncore", "seaengine" }) {
                 const auto candidate = dir / name / "assets";
                 if (std::filesystem::exists( candidate, ec ))
                     dirs.push_back( path_string( candidate ) );

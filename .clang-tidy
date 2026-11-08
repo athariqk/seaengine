@@ -1,7 +1,7 @@
 ---
 Checks: '-*,readability-identifier-naming'
 WarningsAsErrors: ''
-HeaderFilterRegex: '.*[\\\\/](ncore[\\\\/](include|src)|tools[\\\\/]editor[\\\\/]src|eons-game|seaengine)[\\\\/].*'
+HeaderFilterRegex: '.*[\\\\/](ncore[\\\\/](include|src)|tools[\\\\/]editor[\\\\/]src|seaengine)[\\\\/].*'
 FormatStyle: file
 CheckOptions:
   - key: readability-identifier-naming.MemberCase
