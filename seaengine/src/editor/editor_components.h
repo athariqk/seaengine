@@ -1,7 +1,6 @@
 #pragma once
 
 #include <ncore/runtime/ecs/ecs_component.h>
-#include <ncore/runtime/node.h>
 #include <ncore/runtime/scene.h>
 
 #include "editor.h"

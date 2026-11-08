@@ -156,7 +156,7 @@ public:
      * @return The matching component owned by this node or null if it does not exist.
      */
     template<class T>
-    const T* get_component() const
+    const T* get_component_const() const
     {
         auto result = get_component_const( TypeDB::find<T>() );
         return static_cast<const T*>( result );

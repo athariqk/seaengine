@@ -134,7 +134,7 @@ void Editor::sort_panels()
 
 void Editor::begin_frame()
 {
-    selection_state.refresh();
+    selection_state.refresh( *this );
 
     // the staging buffer must stay bounded even while the console is closed.
     drain_logs();

@@ -7,6 +7,8 @@
 
 namespace sea::editor {
 
+class Editor;
+
 /**
  * @brief The editor selection: ECS-backed, with the current id cached.
  *
@@ -18,7 +20,7 @@ class EditorSelection {
 public:
     explicit EditorSelection( nc::Scene& p_scene NC_LIFETIME_BOUND ) : scene( p_scene ) {}
 
-    void refresh();
+    void refresh( Editor& p_editor );
     void select( nc::EcsEntity entity );
     void clear();
 
@@ -34,6 +36,9 @@ public:
      * @brief Bumps whenever the selection changes.
      */
     uint64_t get_version() const;
+
+private:
+    void draw_gizmos( Editor& p_editor );
 
 private:
     nc::Scene& scene;

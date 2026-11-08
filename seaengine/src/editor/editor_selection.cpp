@@ -1,5 +1,7 @@
 #include "editor_selection.h"
 
+#include <ncore/runtime/components.h>
+
 #include "editor_components.h"
 
 namespace sea::editor {
@@ -17,7 +19,7 @@ nc::EcsQuery selection_query( nc::EcsWorld& world )
 
 } // namespace
 
-void EditorSelection::refresh()
+void EditorSelection::refresh( Editor& p_editor )
 {
     auto& world    = scene.get_ecs();
     const auto old = selection;
@@ -37,6 +39,8 @@ void EditorSelection::refresh()
 
     if (selection != old)
         ++version;
+
+    draw_gizmos( p_editor );
 }
 
 void EditorSelection::select_asset( nc::StringView p_path )
@@ -103,6 +107,54 @@ bool EditorSelection::is_asset() const
 uint64_t EditorSelection::get_version() const
 {
     return version;
+}
+
+void EditorSelection::draw_gizmos( Editor& p_editor )
+{
+    auto selected = node();
+    if (!selected)
+        return;
+
+    auto& scene   = p_editor.get_scene();
+    auto renderer = scene.get_app_ctx()->services.resolve<nc::RenderService>();
+
+    auto* xform = selected->get_component<nc::Transform3DComponent>();
+    if (!xform)
+        return;
+
+	const ImGuiViewport* vp = ImGui::GetMainViewport();
+
+    ImGuizmo::SetDrawlist( ImGui::GetBackgroundDrawList() );
+    ImGuizmo::SetRect( vp->Pos.x, vp->Pos.y, vp->Size.x, vp->Size.y );
+
+    // look for a camera.
+    nc::EcsEntity found_cam;
+    auto cam_query = scene.get_ecs().query( "ActiveCamera" ).with<nc::ActiveCameraTag, nc::CameraComponent>().build();
+    for (auto ctx : cam_query.entities())
+        found_cam = ctx.entity();
+    auto cam_node = scene.get_node_from_entity( found_cam );
+    if (!cam_node)
+        return;
+
+    auto cam = cam_node->get_component_const<nc::CameraComponent>();
+    if (!cam)
+        return;
+
+    auto* cam_attribs   = renderer->camera_attribs_get( cam->source );
+    auto projection_mat = renderer->camera_perspective_get( cam->source );
+    auto view_mat       = cam_attribs->transform.affine_inverse();
+
+    auto* parent           = selected->get_parent();
+    auto* parent_xform     = parent ? parent->get_component<nc::Transform3DComponent>() : nullptr;
+    nc::Mat4 parent_global = parent_xform ? parent_xform->global : nc::Mat4::identity();
+    nc::Mat4 contrib       = xform->parent_contrib( parent_global );
+
+    nc::Mat4 world = xform->global;
+    auto mode      = p_editor.get_settings().global_xform_gizmo ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
+    auto operation = static_cast<ImGuizmo::OPERATION>( p_editor.get_settings().xform_gizmo_operation );
+
+    if (ImGuizmo::Manipulate( view_mat.data(), projection_mat.data(), operation, mode, world.data() ))
+        xform->from_matrix( contrib.affine_inverse() * world );
 }
 
 } // namespace sea::editor
