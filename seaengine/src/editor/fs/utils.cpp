@@ -1,8 +1,6 @@
 #include "utils.h"
 
 #if defined( _WIN32 )
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
 // clang-format off
 #include <windows.h>
 #include <shellapi.h>

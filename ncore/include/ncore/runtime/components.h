@@ -15,8 +15,8 @@
 #include <ncore/structs/quaternion.h>
 #include <ncore/structs/rect.h>
 #include <ncore/structs/rid.h>
-#include <ncore/types/types.h>
 #include <ncore/structs/vector.h>
+#include <ncore/types/types.h>
 
 namespace nc {
 
@@ -232,7 +232,10 @@ NC_COMPONENT_API( Transform3DComponent )
     Mat4 parent_contrib( const Mat4& parent_global ) const;
 };
 
-NC_COMPONENT_API( Constraint3DComponent )
+/**
+ * @brief Spatial constraints to be applied to a Transform3D component.
+ */
+NC_COMPONENT_API( Constraints3DComponent )
 {
     REFLECT bool lock_position_x = false;
     REFLECT bool lock_position_y = false;

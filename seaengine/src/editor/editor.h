@@ -15,7 +15,6 @@
 #include <ncore/core/memory.h>
 #include <ncore/utils/log.h>
 
-#include "editor_frame.h"
 #include "editor_selection.h"
 #include "inspector/property_drawer_db.h"
 #include "io/editor_assets.h"
@@ -120,16 +119,6 @@ public:
      */
     void shutdown( nc::RenderService& renderer );
 
-    bool any_viewport_active() const
-    {
-        return current_frame.any_viewport_hovered || current_frame.any_viewport_focused;
-    }
-
-    EditorFrame& get_frame()
-    {
-        return current_frame;
-    }
-
     nc::Scene& get_scene() const
     {
         return scene;
@@ -158,7 +147,7 @@ public:
     /**
      * @brief Get panels in draw order (slot, then order).
      */
-    const nc::DynamicArray<nc::Ptr<EditorPanel>>& get_panels() const
+    const nc::DynamicArray<nc::Ref<EditorPanel>>& get_panels() const
     {
         return panels;
     }
@@ -181,7 +170,7 @@ public:
     }
 
     // Panel / contribution registration.
-    EditorPanel* register_panel( nc::Ptr<EditorPanel> panel ) NC_LIFETIME_BOUND;
+    EditorPanel* register_panel( const nc::Ref<EditorPanel>& p_panel ) NC_LIFETIME_BOUND;
     void sort_panels();
 
     void register_drawer( const nc::types::TypeInfo* type, PropertyDrawerFn drawer );
@@ -192,14 +181,13 @@ private:
     void build_default_layout( unsigned int dockspace_id );
 
     nc::Scene& scene;
-    EditorFrame current_frame;
     EditorSettings settings;
     EditorSelection selection_state;
     EditorAssets asset_system;
     LogStore log_store;
     nc::log::ListenerToken log_token = {};
 
-    nc::DynamicArray<nc::Ptr<EditorPanel>> panels;
+    nc::DynamicArray<nc::Ref<EditorPanel>> panels;
     PropertyDrawerDB property_drawers;
 
     bool is_layout_checked = false;

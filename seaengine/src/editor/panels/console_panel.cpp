@@ -8,7 +8,7 @@ ConsolePanel::ConsolePanel( LogStore& p_logs, bool p_visible ) :
     EditorPanel( "Console", DockSlot::BOTTOM, 0, p_visible ), logs( p_logs )
 {}
 
-void ConsolePanel::draw_contents( EditorFrame& )
+void ConsolePanel::draw_contents( nc::Scene& )
 {
     if (ImGui::SmallButton( "Clear" ))
         logs.clear();

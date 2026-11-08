@@ -12,34 +12,30 @@ namespace sea::editor {
 
 class EditorAssets;
 class EditorSelection;
-class EditorWorldHost;
 
 /**
  * @brief Scene hierarchy for node selection, reparenting, spawn/delete and rename.
  */
 class SceneTreePanel final : public EditorPanel {
 public:
-    SceneTreePanel(
-        nc::Scene& p_scene NC_LIFETIME_BOUND, EditorSelection& p_selection NC_LIFETIME_BOUND,
-        EditorAssets& p_assets NC_LIFETIME_BOUND
-    );
+    SceneTreePanel( EditorSelection& p_selection NC_LIFETIME_BOUND, EditorAssets& p_assets NC_LIFETIME_BOUND );
 
-    void draw_contents( EditorFrame& frame ) override;
+    void draw_contents( nc::Scene& p_scene ) override;
 
-    void post_end( EditorFrame& frame ) override;
+    void post_end( nc::Scene& p_scene ) override;
 
 private:
     void queue_destroy_subtree( nc::Node& node );
-    void draw_node( nc::Node& node, EditorFrame& frame );
-    void draw_rename_modal( EditorFrame& frame );
+    void draw_node( nc::Node& node, nc::Scene& p_scene );
+    void draw_rename_modal( nc::Scene& p_scene );
 
-    nc::Scene& scene;
     EditorSelection& selection;
     EditorAssets& assets;
 
     nc::EcsEntity rename_entity = nc::INVALID_ENTITY_ID;
     char rename_buf[256]        = {};
     bool show_rename            = false;
+    nc::BumpAllocator<nc::Node*> sorted_children;
 };
 
 } // namespace sea::editor

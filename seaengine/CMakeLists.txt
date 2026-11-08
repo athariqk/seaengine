@@ -12,7 +12,6 @@ target_sources(
 		  "src/editor/editor_components.cpp"
 		  "src/editor/editor_selection.h"
 		  "src/editor/editor_selection.cpp"
-		  "src/editor/editor_frame.h"
 		  "src/editor/editor_bootstrap.h"
 		  "src/editor/editor_bootstrap.cpp"
 		  
@@ -38,17 +37,14 @@ target_sources(
 		  "src/editor/inspector/property_grid.h"
 		  "src/editor/inspector/property_grid.cpp"
 		  "src/editor/inspector/utils.h"
-		  
 		  "src/editor/inspector/drawers/color_drawer.h"
 		  "src/editor/inspector/drawers/color_drawer.cpp"
 		  "src/editor/inspector/drawers/math_drawer.h"
 		  "src/editor/inspector/drawers/math_drawer.cpp"
 		  "src/editor/inspector/drawers/resource_drawer.h"
 		  "src/editor/inspector/drawers/resource_drawer.cpp"
-		  
 		  "src/editor/inspector/plugins/material_inspector.h"
 		  "src/editor/inspector/plugins/material_inspector.cpp"
-		  
 		  "src/editor/inspector/widgets/scalar_widgets.h"
 		  "src/editor/inspector/widgets/scalar_widgets.cpp"
 		  "src/editor/inspector/widgets/vector_widgets.h"
@@ -101,6 +97,16 @@ set_target_properties(
 
 target_compile_definitions(seaengine PRIVATE $<$<CONFIG:Debug>:DEBUG=1>
                                              $<$<CONFIG:Dist>:DIST=1>)
+
+# No console window for non-debug builds
+set_target_properties(seaengine PROPERTIES WIN32_EXECUTABLE
+  $<AND:$<PLATFORM_ID:Windows>,$<NOT:$<CONFIG:Debug,RelWithDebInfo>>>
+)
+
+# Fix MSVC entry point for non-debug builds
+target_link_options(seaengine PRIVATE
+  $<$<AND:$<CXX_COMPILER_ID:MSVC>,$<NOT:$<CONFIG:Debug,RelWithDebInfo>>>:/ENTRY:mainCRTStartup>
+)
 
 # ASAN runtime DLL must sit next to the exe (Debug + clang-cl only).
 # (The ASAN copy now applies to the unified `seaengine` target for both

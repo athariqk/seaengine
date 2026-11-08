@@ -220,7 +220,7 @@ void MainScene::create_water( Node* camera )
         .inherit_rotation = false,
         .inherit_scale    = false,
     } );
-    plane->add_component<Constraint3DComponent>( Constraint3DComponent{
+    plane->add_component<Constraints3DComponent>( Constraints3DComponent{
         .lock_position_x = false,
         .lock_position_y = true,
         .lock_position_z = false,

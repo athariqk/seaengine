@@ -6,8 +6,10 @@
 #include "assets_panel.h"
 
 #include <algorithm>
-#include <filesystem>
-#include <string>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <vector>
 
 #include <ncore/runtime/components.h>
 #include <ncore/runtime/scene.h>
@@ -19,6 +21,32 @@
 namespace sea::editor {
 
 namespace {
+
+// Actions are deferred until after the draw loops so that reimport/reload can
+// never invalidate the entry pointers held in visible_entries mid-frame.
+struct PendingAction {
+    enum class Kind {
+        NONE,
+        REIMPORT,
+        RELOAD
+    };
+    Kind kind = Kind::NONE;
+    nc::String path;
+};
+
+void apply_pending( EditorAssets& assets, const PendingAction& pending )
+{
+    switch (pending.kind) {
+        case PendingAction::Kind::REIMPORT:
+            assets.reimport( pending.path );
+            break;
+        case PendingAction::Kind::RELOAD:
+            assets.reload( pending.path );
+            break;
+        default:
+            break;
+    }
+}
 
 nc::StringView kind_label( int filter )
 {
@@ -59,20 +87,17 @@ const char* status_glyph( AssetStatus status )
     }
 }
 
-nc::String leaf_name( nc::StringView path )
-{
-    const size_t slash        = path.rfind( '/' );
-    const nc::StringView leaf = slash == nc::StringView::npos ? path : path.substr( slash + 1 );
-    return nc::String( leaf.data(), leaf.size() );
-}
-
 void select_asset( EditorSelection& selection, nc::StringView path )
 {
     selection.clear();
     selection.select_asset( path );
 }
 
-void asset_context_menu( EditorAssets& assets, EditorSelection& selection, const AssetEntry& entry )
+// Must be called directly after the item it belongs to, and after any drag
+// source / tooltip for that item (popup contents change the last-item state).
+void asset_context_menu(
+    EditorAssets& assets, EditorSelection& selection, const AssetEntry& entry, PendingAction& pending
+)
 {
     if (!ImGui::BeginPopupContextItem( "##asset_ctx" ))
         return;
@@ -80,12 +105,16 @@ void asset_context_menu( EditorAssets& assets, EditorSelection& selection, const
     const bool reimportable = asset_kind_can_import( entry.kind );
 
     ImGui::BeginDisabled( !assets.can_import() || !reimportable );
-    if (ImGui::MenuItem( "Reimport" ))
-        assets.reimport( entry.path );
+    if (ImGui::MenuItem( "Reimport" )) {
+        pending.kind = PendingAction::Kind::REIMPORT;
+        pending.path = entry.path;
+    }
     ImGui::EndDisabled();
 
-    if (ImGui::MenuItem( "Reload" ))
-        assets.reload( entry.path );
+    if (ImGui::MenuItem( "Reload" )) {
+        pending.kind = PendingAction::Kind::RELOAD;
+        pending.path = entry.path;
+    }
 
     ImGui::Separator();
 
@@ -102,7 +131,7 @@ void asset_context_menu( EditorAssets& assets, EditorSelection& selection, const
 }
 
 void draw_asset_grid(
-    EditorAssets& assets, EditorSelection& selection, const nc::DynamicArray<const AssetEntry*>& visible,
+    EditorAssets& assets, EditorSelection& selection, const nc::Span<const AssetEntry*> visible, PendingAction& pending,
     float tile = 88.0f
 )
 {
@@ -121,8 +150,6 @@ void draw_asset_grid(
     const int count = static_cast<int>( visible.size() );
     const int rows  = ( count + columns - 1 ) / columns;
 
-    const auto& selected_path = selection.get_selected_asset();
-
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
     ImGuiListClipper clipper;
@@ -137,7 +164,6 @@ void draw_asset_grid(
                     ImGui::SameLine( 0.0f, spacing_x );
 
                 const AssetEntry& entry = *visible[i];
-                const bool selected     = selected_path == entry.path;
 
                 ImGui::PushID( entry.path.c_str() );
 
@@ -147,27 +173,32 @@ void draw_asset_grid(
                 ImGui::InvisibleButton( "##tile", cell );
                 const bool hovered = ImGui::IsItemHovered();
 
+                // Re-read each tile: a click earlier in this frame may have changed the selection.
+                const bool selected = selection.get_selected_asset() == entry.path;
+
                 if (ImGui::IsItemClicked( ImGuiMouseButton_Left ) ||
                     ( ImGui::IsItemClicked( ImGuiMouseButton_Right ) && !selected ))
                     select_asset( selection, entry.path );
 
-                asset_context_menu( assets, selection, entry );
-
                 if (ImGui::BeginDragDropSource( ImGuiDragDropFlags_None )) {
-                    ImGui::SetDragDropPayload( "ASSET_PATH", entry.path.c_str(), entry.path.size() + 1 );
+                    ImGui::SetDragDropPayload( "NC_ASSET_PATH", entry.path.c_str(), entry.path.size() + 1 );
                     ImGui::TextUnformatted( entry.path.c_str() );
                     ImGui::EndDragDropSource();
                 } else if (hovered && ImGui::GetDragDropPayload() == nullptr) {
                     ImGui::SetTooltip( "%s", entry.path.c_str() );
                 }
 
+                asset_context_menu( assets, selection, entry, pending );
+
+                const bool is_selected = selection.get_selected_asset() == entry.path;
+
                 // background / selection
-                if (selected || hovered) {
+                if (is_selected || hovered) {
                     dl->AddRectFilled(
-                        p0, p1, ImGui::GetColorU32( selected ? ImGuiCol_Header : ImGuiCol_HeaderHovered ), 4.0f
+                        p0, p1, ImGui::GetColorU32( is_selected ? ImGuiCol_Header : ImGuiCol_HeaderHovered ), 4.0f
                     );
                 }
-                if (selected)
+                if (is_selected)
                     dl->AddRect( p0, p1, ImGui::GetColorU32( ImGuiCol_HeaderActive ), 4.0f );
 
                 // thumbnail / placeholder
@@ -178,7 +209,6 @@ void draw_asset_grid(
                 bool drew_thumb = false;
                 if (entry.kind == AssetKind::IMAGE) {
                     if (const nc::RID thumb = assets.thumbnail( entry.path ); thumb) {
-                        // TODO: if the cache exposes texture size, letterbox here instead of stretching.
                         dl->AddImage( reinterpret_cast<ImTextureID>( static_cast<uintptr_t>( thumb.value ) ), t0, t1 );
                         drew_thumb = true;
                     }
@@ -195,7 +225,7 @@ void draw_asset_grid(
                     );
                 }
 
-                // badges overlaid on the thumbnail (no layout shift in the name row)
+                // badges overlaid on the thumbnail
                 if (entry.status != AssetStatus::READY) {
                     const char* g   = status_glyph( entry.status );
                     const ImVec2 gs = ImGui::CalcTextSize( g );
@@ -231,9 +261,9 @@ void draw_status_bar( const nc::Span<const AssetEntry> p_entries )
     int dirty_count  = 0;
     int failed_count = 0;
     for (const auto& entry : p_entries) {
-        if (entry.status != AssetStatus::READY)
+        if (entry.status == AssetStatus::DIRTY || entry.status == AssetStatus::MISSING_SOURCE)
             ++dirty_count;
-        if (entry.status == AssetStatus::ERROR)
+        else if (entry.status == AssetStatus::ERROR)
             ++failed_count;
     }
 
@@ -248,7 +278,7 @@ AssetsPanel::AssetsPanel( EditorAssets& p_assets, EditorSelection& p_selection )
     EditorPanel( "Assets", DockSlot::LEFT_LOWER ), assets( p_assets ), selection( p_selection )
 {}
 
-void AssetsPanel::draw_contents( EditorFrame& )
+void AssetsPanel::draw_contents( nc::Scene& )
 {
     const auto matches = [&]( const AssetEntry& entry ) {
         if (kind_filter != 0 && static_cast<int>( entry.kind ) + 1 != kind_filter)
@@ -260,59 +290,75 @@ void AssetsPanel::draw_contents( EditorFrame& )
         return true;
     };
 
-    if (ImGui::SmallButton( "Rescan" ))
-        assets.rescan();
+    PendingAction pending;
 
-    ImGui::SameLine();
-    ImGui::BeginDisabled( !assets.can_import() );
-    if (ImGui::SmallButton( "Reimport dirty" )) {
-        for (const auto& entry : assets.get_entries()) {
-            if (entry.status != AssetStatus::DIRTY && entry.status != AssetStatus::ERROR &&
-                entry.status != AssetStatus::MISSING_SOURCE)
-                continue;
+    // Toolbar: items wrap onto a new row when they don't fit the panel width.
+    const float right_edge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    const float spacing    = ImGui::GetStyle().ItemSpacing.x;
 
-            if (asset_kind_can_import( entry.kind ))
-                assets.reimport( entry.path );
+    // Stay on the current row if `w` fits after the previous item, else wrap.
+    const auto place = [&]( float w ) {
+        if (ImGui::GetItemRectMax().x + spacing + w <= right_edge)
+            ImGui::SameLine();
+    };
+
+    if (ImGui::Button( "Actions" ))
+        ImGui::OpenPopup( "##assets_actions" );
+
+    if (ImGui::BeginPopup( "##assets_actions" )) {
+        if (ImGui::MenuItem( "Rescan" ))
+            assets.rescan();
+
+        const bool can_import = assets.can_import();
+        if (ImGui::BeginMenu( "Reimport Dirty", can_import )) {
+            // collect first, then act: reimport may touch the entry list
+            nc::DynamicArray<nc::String> targets;
+            for (const auto& entry : assets.get_entries()) {
+                if (entry.status != AssetStatus::DIRTY && entry.status != AssetStatus::ERROR &&
+                    entry.status != AssetStatus::MISSING_SOURCE)
+                    continue;
+                if (asset_kind_can_import( entry.kind ))
+                    targets.push_back( entry.path );
+            }
+            for (const auto& path : targets)
+                assets.reimport( path );
+            ImGui::EndMenu();
         }
-    }
-    ImGui::EndDisabled();
-    if (ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ))
-        ImGui::SetTooltip( "Reimport every asset whose source no longer matches its compiled .bin" );
 
-    // Hot reload status (auto mtime polling makes this "just work" when editing shaders etc.)
-    ImGui::SameLine();
-    ImGui::TextDisabled( "|" );
-    ImGui::SameLine();
-    if (assets.can_import()) {
-        ImGui::TextColored( ImVec4( 0.4f, 0.8f, 0.5f, 1.0f ), "Watching" );
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip(
-                "Auto hot-reload: source mtimes are polled; saving a .slang etc. will trigger recompile automatically."
-            );
-    } else {
-        ImGui::TextDisabled( "No compiler" );
-    }
-
-    ImGui::SameLine();
-    if (ImGui::SmallButton( "Reload visible" )) {
-        for (const auto& entry : assets.get_entries()) {
-            if (kind_filter != 0 && static_cast<int>( entry.kind ) + 1 != kind_filter)
-                continue;
-            if (!asset_path_matches( entry.path, search_str ))
-                continue;
-
-            assets.reload( entry.path );
+        if (ImGui::MenuItem( "Reload Visible" )) {
+            nc::DynamicArray<nc::String> targets;
+            for (const auto& entry : assets.get_entries()) {
+                if (matches( entry ))
+                    targets.push_back( entry.path );
+            }
+            for (const auto& path : targets)
+                assets.reload( path );
         }
+        ImGui::EndPopup();
     }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip( "Reload every asset in the current folder matching the filter" );
+
+    // Watch status
+    {
+        const bool watching = assets.can_import();
+        const char* text    = watching ? "(Watching)" : "(No compiler)";
+        place( ImGui::CalcTextSize( text ).x );
+        if (watching)
+            ImGui::TextColored( ImVec4( 0.4f, 0.8f, 0.5f, 1.0f ), "%s", text );
+        else
+            ImGui::TextDisabled( "%s", text );
+        if (watching && ImGui::IsItemHovered())
+            ImGui::SetTooltip( "Auto hot-reload: source mtimes are polled automatically." );
+    }
 
     if (assets.busy()) {
-        ImGui::SameLine();
-        ImGui::TextDisabled( "queued: %d", assets.pending() );
+        char buf[32];
+        std::snprintf( buf, sizeof( buf ), "queued: %d", assets.pending() );
+        place( ImGui::CalcTextSize( buf ).x );
+        ImGui::TextDisabled( "%s", buf );
     }
 
-    ImGui::SameLine();
+    // Second group: filters
+    place( 110.0f );
     ImGui::SetNextItemWidth( 110.0f );
     if (ImGui::BeginCombo( "##kindfilter", kind_label( kind_filter ).data() )) {
         for (int i = 0; i <= static_cast<int>( AssetKind::COUNT ); ++i) {
@@ -322,16 +368,20 @@ void AssetsPanel::draw_contents( EditorFrame& )
         ImGui::EndCombo();
     }
 
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth( 200.0f );
-    ImGui::InputTextWithHint( "##assetsearch", "Search assets...", search_str, sizeof( search_str ) );
+    // Search: needs at least 100px, grows up to 220px with the space left on its row.
+    place( 100.0f );
+    {
+        const float room = right_edge - ImGui::GetCursorScreenPos().x;
+        ImGui::SetNextItemWidth( std::clamp( room, 100.0f, 220.0f ) );
+        ImGui::InputTextWithHint( "##assetsearch", "Search assets...", search_str, sizeof( search_str ) );
+    }
 
-    ImGui::SameLine();
+    place( ImGui::GetFrameHeight() + spacing + ImGui::CalcTextSize( "DIRTY only" ).x );
     ImGui::Checkbox( "DIRTY only", &stale_only );
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip( "Show only assets whose source no longer matches the compiled .bin" );
 
-    ImGui::SameLine();
+    place( ImGui::CalcTextSize( "Grid" ).x + ImGui::GetStyle().FramePadding.x * 2.0f );
     if (ImGui::SmallButton( grid_view ? "List" : "Grid" ))
         grid_view = !grid_view;
     if (ImGui::IsItemHovered())
@@ -341,20 +391,19 @@ void AssetsPanel::draw_contents( EditorFrame& )
 
     const float footer_h = ImGui::GetFrameHeightWithSpacing();
 
-    ImGui::SameLine();
-    ImGui::BeginChild( "##asset_list", ImVec2( 0.0f, -footer_h ), false );
+    ImGui::BeginChild( "##asset_list", ImVec2( 0.0f, -footer_h ), ImGuiChildFlags_None, ImGuiWindowFlags_None );
 
     const EditorAssets& catalog = assets;
 
-    nc::DynamicArray<const AssetEntry*> visible;
+    visible_entries.reset();
     for (const auto& candidate : catalog.get_entries()) {
         if (!matches( candidate ))
             continue;
-        visible.push_back( &candidate );
+        visible_entries.emplace( &candidate );
     }
 
     const auto sort_visible = [&]() {
-        std::sort( visible.begin(), visible.end(), [&]( const AssetEntry* a, const AssetEntry* b ) {
+        std::sort( visible_entries.begin(), visible_entries.end(), [&]( const AssetEntry* a, const AssetEntry* b ) {
             int order = 0;
             switch (sort_column) {
                 case 1:
@@ -375,97 +424,104 @@ void AssetsPanel::draw_contents( EditorFrame& )
 
     if (grid_view) {
         sort_visible();
-        draw_asset_grid( assets, selection, visible );
-        ImGui::EndChild();
-        draw_status_bar( assets.get_entries() );
-        return;
-    }
+        draw_asset_grid(
+            assets, selection, nc::Span<const AssetEntry*>( visible_entries.begin(), visible_entries.end() ), pending
+        );
+    } else {
+        constexpr ImGuiTableFlags FLAGS = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
+                                          ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_Resizable |
+                                          ImGuiTableFlags_Sortable;
 
-    constexpr ImGuiTableFlags FLAGS = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
-                                      ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_Resizable |
-                                      ImGuiTableFlags_Sortable;
+        // 3 columns: Asset, Kind, Size
+        if (ImGui::BeginTable( "##assets", 3, FLAGS )) {
+            ImGui::TableSetupColumn( "Asset", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_DefaultSort );
+            ImGui::TableSetupColumn( "Kind", ImGuiTableColumnFlags_WidthFixed, 70.0f );
+            ImGui::TableSetupColumn( "Size", ImGuiTableColumnFlags_WidthFixed, 70.0f );
+            ImGui::TableSetupScrollFreeze( 0, 1 );
+            ImGui::TableHeadersRow();
 
-    if (ImGui::BeginTable( "##assets", 4, FLAGS )) {
-        ImGui::TableSetupColumn( "Asset", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_DefaultSort );
-        ImGui::TableSetupColumn( "Kind", ImGuiTableColumnFlags_WidthFixed, 70.0f );
-        ImGui::TableSetupColumn( "Size", ImGuiTableColumnFlags_WidthFixed, 70.0f );
-        ImGui::TableSetupScrollFreeze( 0, 1 );
-        ImGui::TableHeadersRow();
-
-        if (ImGuiTableSortSpecs* specs = ImGui::TableGetSortSpecs(); specs && specs->SpecsCount > 0) {
-            sort_column       = specs->Specs[0].ColumnIndex;
-            sort_descending   = specs->Specs[0].SortDirection == ImGuiSortDirection_Descending;
-            specs->SpecsDirty = false;
-        }
-
-        sort_visible();
-
-        for (const AssetEntry* entry_ptr : visible) {
-            const AssetEntry& entry = *entry_ptr;
-
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex( 0 );
-
-            if (entry.status != AssetStatus::READY) {
-                ImGui::TextColored( status_color( entry.status ), "%s", status_glyph( entry.status ) );
-                if (ImGui::IsItemHovered()) {
-                    if (entry.status == AssetStatus::ERROR && !entry.last_error.empty())
-                        ImGui::SetTooltip(
-                            "%s: %s", asset_status_name( entry.status ).data(), entry.last_error.c_str()
-                        );
-                    else
-                        ImGui::SetTooltip( "%s", asset_status_name( entry.status ).data() );
-                }
-                ImGui::SameLine();
+            if (ImGuiTableSortSpecs* specs = ImGui::TableGetSortSpecs(); specs && specs->SpecsCount > 0) {
+                sort_column       = specs->Specs[0].ColumnIndex;
+                sort_descending   = specs->Specs[0].SortDirection == ImGuiSortDirection_Descending;
+                specs->SpecsDirty = false;
             }
 
-            if (entry.kind == AssetKind::IMAGE) {
-                const nc::RID thumb = assets.thumbnail( entry.path );
-                if (thumb) {
-                    ImGui::Image(
-                        reinterpret_cast<ImTextureID>( static_cast<uintptr_t>( thumb.value ) ), ImVec2( 18, 18 )
-                    );
+            sort_visible();
+
+            for (const AssetEntry* entry_ptr : visible_entries) {
+                const AssetEntry& entry = *entry_ptr;
+
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex( 0 );
+
+                if (entry.status != AssetStatus::READY) {
+                    ImGui::TextColored( status_color( entry.status ), "%s", status_glyph( entry.status ) );
+                    if (ImGui::IsItemHovered()) {
+                        if (entry.status == AssetStatus::ERROR && !entry.last_error.empty())
+                            ImGui::SetTooltip(
+                                "%s: %s", asset_status_name( entry.status ).data(), entry.last_error.c_str()
+                            );
+                        else
+                            ImGui::SetTooltip( "%s", asset_status_name( entry.status ).data() );
+                    }
                     ImGui::SameLine();
                 }
+
+                if (entry.kind == AssetKind::IMAGE) {
+                    const nc::RID thumb = assets.thumbnail( entry.path );
+                    if (thumb) {
+                        ImGui::Image(
+                            reinterpret_cast<ImTextureID>( static_cast<uintptr_t>( thumb.value ) ), ImVec2( 18, 18 )
+                        );
+                        ImGui::SameLine();
+                    }
+                }
+
+                const bool asset_selected = selection.get_selected_asset() == entry.path;
+                ImGui::Selectable( entry.path.c_str(), asset_selected );
+                const bool hovered = ImGui::IsItemHovered();
+
+                if (ImGui::IsItemClicked( ImGuiMouseButton_Left ) ||
+                    ( ImGui::IsItemClicked( ImGuiMouseButton_Right ) && !asset_selected ))
+                    select_asset( selection, entry.path );
+
+                if (ImGui::BeginDragDropSource( ImGuiDragDropFlags_None )) {
+                    ImGui::SetDragDropPayload( "NC_ASSET_PATH", entry.path.c_str(), entry.path.size() + 1 );
+                    ImGui::TextUnformatted( entry.path.c_str() );
+                    ImGui::EndDragDropSource();
+                } else if (hovered && ImGui::GetDragDropPayload() == nullptr) {
+                    ImGui::SetTooltip( "%s", entry.path.c_str() );
+                }
+
+                ImGui::PushID( entry.path.c_str() );
+                asset_context_menu( assets, selection, entry, pending );
+                ImGui::PopID();
+
+                // ERROR rows already show "!" with the message in the status glyph above
+                AssetImportResult result;
+                if (entry.status != AssetStatus::ERROR && assets.last_result( entry.path, result ) && !result.ok) {
+                    ImGui::SameLine();
+                    ImGui::TextColored( ImVec4( 1.0f, 0.35f, 0.3f, 1.0f ), "!" );
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip( "%s", result.message.c_str() );
+                }
+
+                ImGui::TableSetColumnIndex( 1 );
+                const nc::StringView kind_name = asset_kind_name( entry.kind );
+                ImGui::TextDisabled( "%.*s", static_cast<int>( kind_name.size() ), kind_name.data() );
+
+                ImGui::TableSetColumnIndex( 2 );
+                ImGui::TextDisabled( "%.1f KB", static_cast<double>( entry.compiled_size ) / 1024.0 );
             }
 
-            const bool asset_selected = selection.get_selected_asset() == entry.path;
-            ImGui::Selectable( entry.path.c_str(), asset_selected, ImGuiSelectableFlags_AllowDoubleClick );
-            if (ImGui::IsItemClicked())
-                select_asset( selection, entry.path );
-
-            ImGui::PushID( entry.path.c_str() );
-            asset_context_menu( assets, selection, entry );
-            ImGui::PopID();
-
-            if (ImGui::BeginDragDropSource( ImGuiDragDropFlags_None )) {
-                ImGui::SetDragDropPayload( "ASSET_PATH", entry.path.c_str(), entry.path.size() + 1 );
-                ImGui::TextUnformatted( entry.path.c_str() );
-                ImGui::EndDragDropSource();
-            }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip( "%s", entry.path.c_str() );
-
-            AssetImportResult result;
-            if (assets.last_result( entry.path, result ) && !result.ok) {
-                ImGui::SameLine();
-                ImGui::TextColored( ImVec4( 1.0f, 0.35f, 0.3f, 1.0f ), "!" );
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip( "%s", result.message.c_str() );
-            }
-
-            ImGui::TableSetColumnIndex( 1 );
-            const nc::StringView kind_name = asset_kind_name( entry.kind );
-            ImGui::TextDisabled( "%.*s", static_cast<int>( kind_name.size() ), kind_name.data() );
-
-            ImGui::TableSetColumnIndex( 2 );
-            ImGui::TextDisabled( "%.1f KB", static_cast<double>( entry.compiled_size ) / 1024.0 );
+            ImGui::EndTable();
         }
-
-        ImGui::EndTable();
     }
 
     ImGui::EndChild();
+
+    // Safe point: nothing holds pointers into the catalog any more this frame.
+    apply_pending( assets, pending );
 
     draw_status_bar( assets.get_entries() );
 }

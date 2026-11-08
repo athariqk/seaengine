@@ -1,7 +1,3 @@
-#if defined( _WIN32 )
-#define NOMINMAX
-#endif
-
 #include <algorithm>
 #include <bit>
 #include <cmath>

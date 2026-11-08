@@ -14,11 +14,6 @@ NC_COMPONENT( EditorPlugin )
 };
 
 /**
- * @brief Marks the editor's own free-fly camera (never part of the authored scene).
- */
-NC_COMPONENT( EditorCameraTag ){};
-
-/**
  * @brief ECS marker for the selected entity (readable by engine-side systems).
  */
 NC_COMPONENT( SelectedTag ){};
@@ -32,7 +27,5 @@ NC_COMPONENT( SelectedTag ){};
 void register_editor_component_types( nc::Scene& scene );
 
 bool is_internal_component( const nc::types::TypeInfo* type );
-
-bool is_editor_internal_node( nc::Node& node );
 
 } // namespace sea::editor

@@ -23,20 +23,9 @@ namespace sea::editor {
 
 namespace {
 
-void register_default_panels( Editor& editor, nc::RenderService& renderer )
+void register_default_panels( Editor& editor )
 {
     auto& scene = editor.get_scene();
-
-    editor.register_panel( std::make_unique<ToolbarPanel>( scene, editor.get_settings() ) );
-
-    editor.register_panel( std::make_unique<SceneTreePanel>( scene, editor.get_selection(), editor.get_assets() ) );
-    auto inspector_panel = std::make_unique<InspectorPanel>(
-        scene, editor.get_selection(), editor.get_assets(), editor.get_property_drawers()
-    );
-    inspector_panel->add_plugin( std::make_unique<MaterialInspectorPlugin>( editor.get_assets() ) );
-    editor.register_panel( std::move( inspector_panel ) );
-    editor.register_panel( std::make_unique<AssetsPanel>( editor.get_assets(), editor.get_selection() ) );
-    editor.register_panel( std::make_unique<ConsolePanel>( editor.get_logs(), true ) );
 
     editor.register_drawer( nc::TypeDB::find<nc::Vec3f>(), draw_vec3f_property );
     // editor.register_drawer( nc::TypeDB::find<nc::Vec3i>(), draw_vec3i_property );
@@ -47,6 +36,15 @@ void register_default_panels( Editor& editor, nc::RenderService& renderer )
     editor.register_drawer( nc::TypeDB::find<nc::Mat4>(), draw_matrix4f_property );
     editor.register_drawer( nc::TypeDB::find<nc::Color>(), draw_color_property );
     editor.register_drawer( nc::TypeDB::find<nc::RID>(), draw_rid_property );
+
+    editor.register_panel( nc::Ref<ToolbarPanel>::create( scene, editor.get_settings() ) );
+    editor.register_panel( nc::Ref<SceneTreePanel>::create( editor.get_selection(), editor.get_assets() ) );
+    auto inspector_panel =
+        nc::Ref<InspectorPanel>::create( editor.get_selection(), editor.get_assets(), editor.get_property_drawers() );
+    inspector_panel->add_plugin( nc::Ref<MaterialInspectorPlugin>::create( editor.get_assets() ) );
+    editor.register_panel( std::move( inspector_panel ) );
+    editor.register_panel( nc::Ref<AssetsPanel>::create( editor.get_assets(), editor.get_selection() ) );
+    editor.register_panel( nc::Ref<ConsolePanel>::create( editor.get_logs(), true ) );
 }
 
 } // namespace
@@ -67,7 +65,7 @@ nc::Ptr<Editor> create_editor( nc::Scene& p_scene )
     auto editor = std::make_unique<Editor>( p_scene, compiler );
     editor->get_settings().load( Editor::DEFAULT_SETTINGS_PATH );
 
-    register_default_panels( *editor, *renderer );
+    register_default_panels( *editor );
 
     editor->apply_settings();
     editor->sort_panels();

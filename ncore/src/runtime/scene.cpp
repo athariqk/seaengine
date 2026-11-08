@@ -56,7 +56,7 @@ void Scene::on_enter()
         .with<Transform3DComponent>()
         .with<Transform3DComponent>()
         .cascade()
-        .without<Constraint3DComponent>()
+        .without<Constraints3DComponent>()
         .each( []( EcsIterState& it ) {
             auto self   = it.get_component<Transform3DComponent>( 0 );
             auto parent = it.get_component<Transform3DComponent>( 1 );
@@ -66,12 +66,12 @@ void Scene::on_enter()
 
     ecs_world.system( "Scene_Transform3D_Constrained" )
         .in( EcsSystemPhase::UPDATE )
-        .with<Transform3DComponent, Constraint3DComponent>()
+        .with<Transform3DComponent, Constraints3DComponent>()
         .with<Transform3DComponent>()
         .cascade()
         .each( []( EcsIterState& it ) {
             auto self   = it.get_component<Transform3DComponent>( 0 );
-            auto cons   = it.get_component<Constraint3DComponent>( 1 );
+            auto cons   = it.get_component<Constraints3DComponent>( 1 );
             auto parent = it.get_component<Transform3DComponent>( 2 );
 
             self->global = self->parent_contrib( parent->global ) * self->to_matrix();
@@ -126,8 +126,11 @@ bool Scene::is_node_valid( Node* p_node )
 
 Node* Scene::get_node_from_entity( EcsEntity p_entity )
 {
+    if (p_entity == 0 || p_entity == INVALID_ENTITY_ID)
+        return nullptr;
+
     auto world = reinterpret_cast<ecs_world_t*>( ecs_world.get_native_handle() );
-    if (p_entity == INVALID_ENTITY_ID || !ecs_is_alive( world, p_entity ))
+    if (!ecs_is_alive( world, p_entity ))
         return nullptr;
 
     auto ref_id = ecs_world.resolve_component<NodeRefComponent>();

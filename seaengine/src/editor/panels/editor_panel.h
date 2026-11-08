@@ -9,12 +9,13 @@
 
 #include <imgui.h>
 
-#include <editor/editor_frame.h>
 #include <ncore/core/collection.h>
+#include <ncore/object/object.h>
 
 namespace nc {
 class RenderService;
-}
+class Scene;
+} // namespace nc
 
 namespace sea::editor {
 
@@ -40,7 +41,7 @@ enum class DockSlot : uint8_t {
  * dependencies in the constructor and reads only per-frame state from
  * EditorFrame.
  */
-class EditorPanel {
+class EditorPanel : public nc::RefCounted {
 public:
     EditorPanel(
         const nc::String& p_title, DockSlot p_slot, int p_order = 0, bool p_visible = true, bool p_closable = true
@@ -99,13 +100,13 @@ public:
      * The shell calls this every frame. It owns the ImGui window so concrete
      * panels only implement draw_contents() and the optional lifecycle hooks.
      */
-    void draw_window( EditorFrame& frame );
+    void draw_window( nc::Scene& p_scene );
 
 protected:
     /**
      * @brief Content submitted between Begin and End (only when open).
      */
-    virtual void draw_contents( EditorFrame& frame ) = 0;
+    virtual void draw_contents( nc::Scene& p_scene ) = 0;
 
     /**
      * @brief Window flags merged into the Begin call.
@@ -118,17 +119,17 @@ protected:
     /**
      * @brief Run before Begin (window class, style vars).
      */
-    virtual void pre_begin( EditorFrame& ) {}
+    virtual void pre_begin( nc::Scene& p_scene ) {}
 
     /**
      * @brief Run after End when the window is collapsed/closed.
      */
-    virtual void on_collapsed( EditorFrame& ) {}
+    virtual void on_collapsed( nc::Scene& p_scene ) {}
 
     /**
      * @brief Run after End (pop style vars, modal windows).
      */
-    virtual void post_end( EditorFrame& ) {}
+    virtual void post_end( nc::Scene& p_scene ) {}
 
     nc::String title;
     DockSlot slot;

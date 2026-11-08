@@ -210,9 +210,12 @@ bool draw_matrix3f_property( PropertyDrawContext& ctx )
     cols[2]        = m->col2.data();
 
     for (int row = 0; row < 3; ++row) {
+        ImGui::PushID( row );
+        ImGui::SetNextItemWidth( -FLT_MIN );
         changed |= widgets::drag_float_components(
-            cols[row], widgets::DragComponentsDesc{ .count = 3, .speed = 0.01f, .compact = true }
+            cols[row], widgets::DragComponentsDesc{ .count = 3, .speed = 0.01f, .compact = false }
         );
+        ImGui::PopID();
     }
     ImGui::PopID();
     return changed;
@@ -231,9 +234,12 @@ bool draw_matrix4f_property( PropertyDrawContext& ctx )
     cols[3]        = m->col3.data();
 
     for (int row = 0; row < 4; ++row) {
-        changed |= widgets::drag_float_components(
-            cols[row], widgets::DragComponentsDesc{ .count = 4, .speed = 0.01f, .compact = true }
+        ImGui::PushID( row );
+        ImGui::SetNextItemWidth( -FLT_MIN );
+		changed |= widgets::drag_float_components(
+            cols[row], widgets::DragComponentsDesc{ .count = 4, .speed = 0.01f, .compact = false }
         );
+        ImGui::PopID();
     }
     ImGui::PopID();
     return changed;

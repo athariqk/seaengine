@@ -5,6 +5,7 @@
 
 #include "inspector_panel.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include <ncore/runtime/components.h>
@@ -83,23 +84,30 @@ ImU32 status_color( AssetStatus s )
 
 } // namespace
 
-InspectorPanel::InspectorPanel(
-    nc::Scene& p_scene, EditorSelection& p_selection, EditorAssets& p_assets, PropertyDrawerDB& p_drawers
-) :
-    EditorPanel( "Inspector", DockSlot::RIGHT_UPPER ), scene( p_scene ), selection( p_selection ), assets( p_assets ),
+InspectorPanel::InspectorPanel( EditorSelection& p_selection, EditorAssets& p_assets, PropertyDrawerDB& p_drawers ) :
+    EditorPanel( "Inspector", DockSlot::RIGHT_UPPER ), selection( p_selection ), assets( p_assets ),
     property_drawers( p_drawers )
 {}
 
-void InspectorPanel::add_plugin( nc::Ptr<InspectorPlugin> p_plugin )
+void InspectorPanel::add_plugin( const nc::Ref<InspectorPlugin>& p_plugin )
 {
     if (p_plugin)
-        plugins.push_back( std::move( p_plugin ) );
+        plugins.push_back( p_plugin );
 }
 
-void InspectorPanel::draw_contents( EditorFrame& p_frame )
+void InspectorPanel::remove_plugin( const nc::Ref<InspectorPlugin>& p_plugin )
+{
+    const auto new_end =
+        std::remove_if( plugins.begin(), plugins.end(), [p_plugin]( const nc::Ref<InspectorPlugin>& p ) {
+            return p == p_plugin;
+        } );
+    plugins.erase( new_end, plugins.end() );
+}
+
+void InspectorPanel::draw_contents( nc::Scene& p_scene )
 {
     if (selection.is_asset()) {
-        draw_asset( p_frame, selection.get_selected_asset() );
+        draw_asset( p_scene, selection.get_selected_asset() );
         return;
     }
 
@@ -107,12 +115,12 @@ void InspectorPanel::draw_contents( EditorFrame& p_frame )
     if (!selected)
         ImGui::TextDisabled( "Nothing selected" );
     else
-        draw_node( p_frame, *selected );
+        draw_node( p_scene, *selected );
 }
 
-void InspectorPanel::draw_node( EditorFrame& p_frame, nc::Node& p_selected )
+void InspectorPanel::draw_node( nc::Scene& p_scene, nc::Node& p_selected )
 {
-    auto& ecs = scene.get_ecs();
+    auto& ecs = p_scene.get_ecs();
 
     draw_node_header( p_selected );
     ImGui::Spacing();
@@ -164,6 +172,8 @@ void InspectorPanel::draw_node( EditorFrame& p_frame, nc::Node& p_selected )
         ImGui::SetCursorScreenPos( ImVec2( hmin.x, hmax.y ) );
         ImGui::Dummy( ImVec2( 0.0f, 0.0f ) );
 
+        nc::TypedPtr val( type, data_ptr );
+
         if (ImGui::BeginPopup( "##compctx" )) {
             if (ImGui::MenuItem( "Reset" )) {
                 nc::TypedVar def = nc::TypedVar::default_of( type );
@@ -173,7 +183,7 @@ void InspectorPanel::draw_node( EditorFrame& p_frame, nc::Node& p_selected )
                 }
             }
             if (ImGui::MenuItem( "Copy Values" ))
-                clipboard.set( nc::TypedPtr( type, data_ptr ) );
+                clipboard.set( val );
             const bool can_paste =
                 clipboard.has_value() && clipboard.get_type() && clipboard.get_type()->id == type->id;
             if (ImGui::MenuItem( "Paste Values", nullptr, false, can_paste )) {
@@ -187,7 +197,7 @@ void InspectorPanel::draw_node( EditorFrame& p_frame, nc::Node& p_selected )
         }
 
         if (open) {
-            if (draw_body( p_frame, type, data_ptr ))
+            if (draw_body( p_scene, val ))
                 p_selected.notify_changed( type );
             ImGui::Spacing();
         }
@@ -227,7 +237,7 @@ void InspectorPanel::draw_node_header( nc::Node& p_node )
 
 void InspectorPanel::draw_add_component( nc::Node& p_node )
 {
-    auto& ecs = scene.get_ecs();
+    auto& ecs = p_node.get_scene()->get_ecs();
 
     if (ImGui::Button( "+  Add Component", ImVec2( -FLT_MIN, 0 ) ))
         ImGui::OpenPopup( "AddComponent" );
@@ -248,17 +258,8 @@ void InspectorPanel::draw_add_component( nc::Node& p_node )
     if (ImGui::InputTextWithHint( "##filter", "Search components...", component_filter, sizeof( component_filter ) ))
         add_cursor = 0;
 
-    nc::DynamicArray<const nc::types::TypeInfo*> items;
-    for (auto type : ecs.get_component_types()) {
-        if (!type->is_record() || is_internal_component( type ) || p_node.has_component( type ))
-            continue;
-        if (!icontains( type->name, component_filter ))
-            continue;
-        items.push_back( type );
-    }
-    std::sort( items.begin(), items.end(), []( auto* a, auto* b ) { return std::strcmp( a->name, b->name ) < 0; } );
-
-    const int count = static_cast<int>( items.size() );
+    auto comp_types = ecs.get_component_types();
+    const int count = static_cast<int>( comp_types.size() );
     bool moved      = false;
     if (ImGui::IsKeyPressed( ImGuiKey_DownArrow )) {
         ++add_cursor;
@@ -278,9 +279,19 @@ void InspectorPanel::draw_add_component( nc::Node& p_node )
         if (count == 0)
             ImGui::TextDisabled( "No matching components" );
 
-        for (int i = 0; i < count; ++i) {
+        int i = 0;
+        for (auto type : comp_types) {
+            if (!type->is_record() || is_internal_component( type ) || p_node.has_component( type )) {
+                i++;
+                continue;
+            }
+            if (!icontains( type->name, component_filter )) {
+                i++;
+                continue;
+            }
+
             char label[96];
-            utils::pretty_name( items[static_cast<size_t>( i )]->name, label, sizeof label );
+            utils::pretty_name( type->name, label, sizeof label );
             ImGui::PushID( i );
             const bool sel = i == add_cursor;
             if (ImGui::Selectable( label, sel ))
@@ -290,21 +301,23 @@ void InspectorPanel::draw_add_component( nc::Node& p_node )
                 add_cursor = i;
             if (sel && moved)
                 ImGui::SetScrollHereY();
-            ImGui::SetItemTooltip( "%s", items[static_cast<size_t>( i )]->name );
+            ImGui::SetItemTooltip( "%s", type->name );
             ImGui::PopID();
+
+            i++;
         }
     }
     ImGui::EndChild();
 
     if (pick >= 0) {
-        p_node.add_component( items[static_cast<size_t>( pick )] );
+        p_node.add_component( comp_types[static_cast<size_t>( pick )] );
         component_filter[0] = '\0';
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();
 }
 
-void InspectorPanel::draw_asset( EditorFrame& p_frame, nc::StringView p_path )
+void InspectorPanel::draw_asset( nc::Scene& p_scene, nc::StringView p_path )
 {
     const AssetEntry* entry = assets.find( p_path );
     if (!entry) {
@@ -424,7 +437,7 @@ void InspectorPanel::draw_asset( EditorFrame& p_frame, nc::StringView p_path )
         if (open) {
             // Dynamic type, so Material / Mesh / Image fields show up, not only IResource.
             // Use draw_body so plugins (e.g. MaterialInspectorPlugin for shader uniforms) run.
-            draw_body( p_frame, &class_info, res_ptr );
+            draw_body( p_scene, nc::TypedPtr( &class_info, res_ptr ) );
         }
     }
 
@@ -433,34 +446,10 @@ void InspectorPanel::draw_asset( EditorFrame& p_frame, nc::StringView p_path )
         selection.clear();
 }
 
-bool InspectorPanel::draw_body( EditorFrame& frame, const nc::types::TypeInfo* p_type, void* p_data )
+bool InspectorPanel::draw_body( nc::Scene& p_scene, nc::TypedPtr p_value )
 {
-    constexpr int MAX_ACTIVE = 8;
-    InspectorPlugin* active[MAX_ACTIVE];
-    int n         = 0;
-    bool replaced = false;
-
-    for (auto& p : plugins) {
-        if (n < MAX_ACTIVE && p->can_handle( p_type, p_data ))
-            active[n++] = p.get();
-    }
-
-    for (int i = 0; i < n; ++i) {
-        active[i]->parse_begin( frame, p_type, p_data );
-        replaced |= active[i]->replaces_default();
-    }
-
-    bool changed = false;
-    if (!replaced) {
-        nc::Span<InspectorPlugin* const> active_plugins( active, static_cast<size_t>( n ) );
-        PropertyGrid grid( &assets, &property_drawers, &frame, active_plugins );
-        changed = grid.draw( nc::TypedPtr( p_type, p_data ) );
-    }
-
-    for (int i = n - 1; i >= 0; --i)
-        active[i]->parse_end( frame, p_type, p_data );
-
-    return changed;
+    PropertyGrid grid( p_scene, &assets, &property_drawers, plugins );
+    return grid.draw( p_value );
 }
 
 } // namespace sea::editor

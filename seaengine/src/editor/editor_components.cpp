@@ -14,7 +14,6 @@ void register_editor_component_types( nc::Scene& scene )
     };
 
     reg( nc::TypeDB::find<EditorPlugin>() );
-    reg( nc::TypeDB::find<EditorCameraTag>() );
     reg( nc::TypeDB::find<SelectedTag>() );
     reg( nc::TypeDB::find<EditorGuiComponent>() );
 }
@@ -27,11 +26,6 @@ bool is_internal_component( const nc::types::TypeInfo* type )
         return true;
     // editor-only components are not part of the authored scene.
     return type->name && std::strncmp( type->name, "sea::editor", 9 ) == 0;
-}
-
-bool is_editor_internal_node( nc::Node& node )
-{
-    return node.has_component<EditorCameraTag>();
 }
 
 } // namespace sea::editor

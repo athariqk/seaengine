@@ -18,7 +18,7 @@ ImGuiWindowFlags ToolbarPanel::window_flags() const
     return ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar;
 }
 
-void ToolbarPanel::pre_begin( EditorFrame& )
+void ToolbarPanel::pre_begin( nc::Scene& )
 {
     ImGuiWindowClass window_class;
     window_class.DockingAllowUnclassed = true;
@@ -30,7 +30,7 @@ void ToolbarPanel::pre_begin( EditorFrame& )
     ImGui::SetNextWindowClass( &window_class );
 }
 
-void ToolbarPanel::draw_contents( EditorFrame& )
+void ToolbarPanel::draw_contents( nc::Scene& )
 {
     auto& ecs_world = scene.get_ecs();
 

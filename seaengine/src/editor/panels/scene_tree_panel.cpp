@@ -6,7 +6,6 @@
 #include <ncore/runtime/components.h>
 #include <ncore/runtime/node.h>
 #include <ncore/runtime/scene.h>
-#include <ncore/structs/vector.h>
 
 #include <editor/editor_components.h>
 #include <editor/io/editor_assets.h>
@@ -18,7 +17,7 @@ namespace {
 // Spawn a node rendering a mesh asset (drag-drop from the asset list). Queued
 // through Scene: entity creation cannot happen while the ECS runs. The mesh is
 // resolved through EditorAssets on the main thread and captured by the task.
-bool spawn_mesh_from_asset( EditorAssets& assets, nc::Scene& scene, nc::Node& parent, nc::StringView path )
+bool spawn_mesh_from_asset( EditorAssets& assets, nc::Node& parent, nc::StringView path )
 {
     const nc::EcsEntity parent_id = parent.get_id();
     const nc::String asset_path( path.data(), path.size() );
@@ -27,8 +26,9 @@ bool spawn_mesh_from_asset( EditorAssets& assets, nc::Scene& scene, nc::Node& pa
     if (!mesh)
         return false;
 
-    scene.queue_task( [&scene, parent_id, asset_path, mesh_handle = std::move( mesh )]() {
-        auto* parent_node = scene.get_node_from_entity( parent_id );
+    auto scene = parent.get_scene();
+    scene->queue_task( [&scene, parent_id, asset_path, mesh_handle = std::move( mesh )]() {
+        auto* parent_node = scene->get_node_from_entity( parent_id );
         if (!parent_node)
             return;
 
@@ -46,39 +46,39 @@ bool spawn_mesh_from_asset( EditorAssets& assets, nc::Scene& scene, nc::Node& pa
 
 } // namespace
 
-SceneTreePanel::SceneTreePanel( nc::Scene& p_scene, EditorSelection& p_selection, EditorAssets& p_assets ) :
-    EditorPanel( "Scene Tree", DockSlot::LEFT_UPPER ), scene( p_scene ), selection( p_selection ), assets( p_assets )
+SceneTreePanel::SceneTreePanel( EditorSelection& p_selection, EditorAssets& p_assets ) :
+    EditorPanel( "Scene Tree", DockSlot::LEFT_UPPER ), selection( p_selection ), assets( p_assets )
 {}
 
-void SceneTreePanel::draw_contents( EditorFrame& frame )
+void SceneTreePanel::draw_contents( nc::Scene& p_scene )
 {
-    nc::Node* root = scene.root();
+    nc::Node* root = p_scene.root();
 
     if (root) {
         ImGui::SetNextItemOpen( true, ImGuiCond_FirstUseEver );
-        draw_node( *root, frame );
+        draw_node( *root, p_scene );
     }
 
     if (ImGui::BeginDragDropTarget()) {
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload( "SCENE_TREE_NODE" )) {
             const nc::EcsEntity dragged_id = *static_cast<const nc::EcsEntity*>( payload->Data );
-            nc::Node* dragged              = scene.get_node_from_entity( dragged_id );
+            nc::Node* dragged              = p_scene.get_node_from_entity( dragged_id );
             if (dragged && root && dragged != root)
                 dragged->reparent_to( root );
         }
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload( "ASSET_PATH" )) {
             const AssetEntry* entry = assets.find( static_cast<const char*>( payload->Data ) );
             if (entry && entry->kind == AssetKind::MESH && root)
-                spawn_mesh_from_asset( assets, scene, *root, nc::StringView( entry->path ) );
+                spawn_mesh_from_asset( assets, *root, nc::StringView( entry->path ) );
         }
         ImGui::EndDragDropTarget();
     }
 
     if (ImGui::BeginPopupContextWindow( "Scene Tree Context Menu", ImGuiPopupFlags_NoOpenOverItems )) {
-        if (ImGui::Button( "Spawn Entity" ) && root) {
+        if (ImGui::Button( "Spawn Child" ) && root) {
             const nc::EcsEntity root_id = root->get_id();
-            scene.queue_task( [&]() {
-                if (auto* root_node = scene.get_node_from_entity( root_id ))
+            p_scene.queue_task( [&p_scene, root_id]() {
+                if (auto* root_node = p_scene.get_node_from_entity( root_id ))
                     root_node->create_child();
             } );
             ImGui::CloseCurrentPopup();
@@ -87,9 +87,9 @@ void SceneTreePanel::draw_contents( EditorFrame& frame )
     }
 }
 
-void SceneTreePanel::post_end( EditorFrame& frame )
+void SceneTreePanel::post_end( nc::Scene& p_scene )
 {
-    draw_rename_modal( frame );
+    draw_rename_modal( p_scene );
 }
 
 void SceneTreePanel::queue_destroy_subtree( nc::Node& node )
@@ -99,11 +99,8 @@ void SceneTreePanel::queue_destroy_subtree( nc::Node& node )
     node.destroy();
 }
 
-void SceneTreePanel::draw_node( nc::Node& node, EditorFrame& frame )
+void SceneTreePanel::draw_node( nc::Node& node, nc::Scene& p_scene )
 {
-    if (is_editor_internal_node( node ))
-        return;
-
     const bool is_root = node.has_component<nc::RootNodeTag>();
 
     ImGui::PushID( static_cast<int>( node.get_id() ) );
@@ -129,8 +126,8 @@ void SceneTreePanel::draw_node( nc::Node& node, EditorFrame& frame )
     if (!is_root && ImGui::BeginPopup( "##node_menu" )) {
         if (ImGui::MenuItem( "Spawn Child" )) {
             const nc::EcsEntity parent = node.get_id();
-            scene.queue_task( [&]() {
-                if (auto* parent_node = scene.get_node_from_entity( parent ))
+            p_scene.queue_task( [&p_scene, parent]() {
+                if (auto* parent_node = p_scene.get_node_from_entity( parent ))
                     parent_node->create_child();
             } );
             ImGui::CloseCurrentPopup();
@@ -171,14 +168,14 @@ void SceneTreePanel::draw_node( nc::Node& node, EditorFrame& frame )
     if (ImGui::BeginDragDropTarget()) {
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload( "SCENE_TREE_NODE" )) {
             const nc::EcsEntity dragged_id = *static_cast<const nc::EcsEntity*>( payload->Data );
-            nc::Node* dragged              = scene.get_node_from_entity( dragged_id );
+            nc::Node* dragged              = node.get_scene()->get_node_from_entity( dragged_id );
             if (dragged && dragged != &node)
                 dragged->reparent_to( &node );
         }
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload( "ASSET_PATH" )) {
             const AssetEntry* entry = assets.find( static_cast<const char*>( payload->Data ) );
             if (entry && entry->kind == AssetKind::MESH)
-                spawn_mesh_from_asset( assets, scene, node, nc::StringView( entry->path ) );
+                spawn_mesh_from_asset( assets, node, nc::StringView( entry->path ) );
         }
         ImGui::EndDragDropTarget();
     }
@@ -189,17 +186,16 @@ void SceneTreePanel::draw_node( nc::Node& node, EditorFrame& frame )
         // child-query order — the node appears to jump to the bottom. Sort by
         // entity id, which is creation order and never changes, so the authored
         // hierarchy stays put.
-        nc::DynamicArray<nc::Node*> children;
-        children.reserve( node.get_child_count() );
+        sorted_children.reset();
         for (auto& child : node.get_children())
-            children.push_back( &child );
+            sorted_children.emplace( &child );
 
-        std::sort( children.begin(), children.end(), []( const nc::Node* a, const nc::Node* b ) {
+        std::sort( sorted_children.begin(), sorted_children.end(), []( const nc::Node* a, const nc::Node* b ) {
             return a->get_id() < b->get_id();
         } );
 
-        for (auto* child : children)
-            draw_node( *child, frame );
+        for (auto* child : sorted_children)
+            draw_node( *child, p_scene );
 
         ImGui::TreePop();
     }
@@ -207,14 +203,14 @@ void SceneTreePanel::draw_node( nc::Node& node, EditorFrame& frame )
     ImGui::PopID();
 }
 
-void SceneTreePanel::draw_rename_modal( EditorFrame& )
+void SceneTreePanel::draw_rename_modal( nc::Scene& p_scene )
 {
     if (show_rename) {
-        ImGui::OpenPopup( "Entity Rename" );
+        ImGui::OpenPopup( "Node Rename" );
         show_rename = false;
     }
 
-    if (!ImGui::BeginPopupModal( "Entity Rename", nullptr, ImGuiWindowFlags_AlwaysAutoResize ))
+    if (!ImGui::BeginPopupModal( "Node Rename", nullptr, ImGuiWindowFlags_AlwaysAutoResize ))
         return;
 
     ImGui::InputText(
@@ -224,7 +220,7 @@ void SceneTreePanel::draw_rename_modal( EditorFrame& )
 
     const bool confirmed = ImGui::Button( "OK" ) || ImGui::IsKeyPressed( ImGuiKey_Enter );
     if (confirmed && rename_buf[0]) {
-        nc::Node* to_rename = scene.get_node_from_entity( rename_entity );
+        nc::Node* to_rename = p_scene.get_node_from_entity( rename_entity );
         if (to_rename)
             to_rename->set_name( rename_buf );
 

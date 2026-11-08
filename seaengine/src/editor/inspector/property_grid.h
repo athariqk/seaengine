@@ -5,8 +5,6 @@
 
 #pragma once
 
-#include <span>
-
 #include <imgui.h>
 
 #include <ncore/types/variant.h>
@@ -21,7 +19,6 @@ namespace sea::editor {
 
 class EditorAssets;
 class PropertyDrawerDB;
-struct EditorFrame;
 
 /**
  * @brief Two-column RTTI property sheet (label | value).
@@ -32,10 +29,9 @@ struct EditorFrame;
  */
 class PropertyGrid {
 public:
-    explicit PropertyGrid(
-        EditorAssets* assets NC_LIFETIME_BOUND, const PropertyDrawerDB* drawers NC_LIFETIME_BOUND = nullptr,
-        EditorFrame* frame NC_LIFETIME_BOUND                               = nullptr,
-        std::span<InspectorPlugin* const> active_plugins NC_LIFETIME_BOUND = {}
+    PropertyGrid(
+        nc::Scene& p_scene, EditorAssets* assets NC_LIFETIME_BOUND, PropertyDrawerDB* drawers NC_LIFETIME_BOUND,
+        nc::Span<nc::Ref<InspectorPlugin>> active_plugins NC_LIFETIME_BOUND
     );
 
     PropertyGrid( const PropertyGrid& )            = delete;
@@ -98,10 +94,10 @@ private:
     static bool is_object_derived( const nc::types::TypeInfo* type );
     static const nc::types::RecordInfo* resolve_record_info( const nc::types::TypeInfo* static_type, void* instance );
 
-    EditorAssets* assets            = nullptr;
-    const PropertyDrawerDB* drawers = nullptr;
-    EditorFrame* frame              = nullptr;
-    std::span<InspectorPlugin* const> inspector_plugins{};
+    EditorAssets* assets      = nullptr;
+    PropertyDrawerDB* drawers = nullptr;
+    nc::Scene& scene;
+    nc::Span<nc::Ref<InspectorPlugin>> inspector_plugins;
     ElemMenu* menu = nullptr; // set by draw_vector for the next row only
 };
 

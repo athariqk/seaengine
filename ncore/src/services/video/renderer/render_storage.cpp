@@ -660,8 +660,10 @@ bool RenderStorage::material_bind( RID p_handle, bool p_pass_has_depth )
     NC_ZONE_COLOR( "RenderStorage::material_bind", NC_COLOR_RENDER )
 
     NC_VERIFY( gfx_api );
-    auto* mat = materials.get_or_fail( p_handle );
-    // TODO: handle missing materials elegantly, e.g. bind a fallback material instead of asserting.
+    auto* mat = materials.get( p_handle );
+    NC_ASSERT_MSG(
+        mat, "TODO: handle missing materials elegantly, e.g. bind a fallback material instead of asserting."
+    );
 
     if (mat->param_buffer && mat->param_dirty) {
         gfx_api->buffer_data_write( mat->param_buffer, mat->param_staging.data(), mat->param_staging.size() );

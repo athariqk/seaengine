@@ -230,6 +230,11 @@ public:
         return data_ + head_;
     }
 
+    size_t size() const
+    {
+        return head_ + 1;
+    }
+
 private:
     size_t capacity = 0;
     size_t head_    = 0;

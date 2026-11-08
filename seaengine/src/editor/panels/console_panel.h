@@ -13,7 +13,7 @@ class ConsolePanel final : public EditorPanel {
 public:
     ConsolePanel( LogStore& p_logs NC_LIFETIME_BOUND, bool p_visible );
 
-    void draw_contents( EditorFrame& frame ) override;
+    void draw_contents( nc::Scene& p_scene ) override;
 
 private:
     LogStore& logs;

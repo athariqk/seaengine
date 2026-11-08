@@ -68,7 +68,7 @@ Mat4 Transform3DComponent::parent_contrib( const Mat4& parent_global ) const
     return T * R * S;
 }
 
-void Constraint3DComponent::apply_position_locks( Transform3DComponent* xform ) const
+void Constraints3DComponent::apply_position_locks( Transform3DComponent* xform ) const
 {
     NC_FAIL_MSG_RET( xform, "Transform component is not given" );
 

@@ -43,6 +43,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
   else()
     set(CMAKE_CXX_FLAGS_DEBUG "/Zi /Ob0 /Od /RTC1")
   endif()
+  add_compile_definitions(-D_ITERATOR_DEBUG_LEVEL=0) ## attempt to make debug MSVC builds faster
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   add_compile_options(-Wno-unknown-argument -Wno-c++98-compat
                       -Wno-c++98-compat-pedantic)

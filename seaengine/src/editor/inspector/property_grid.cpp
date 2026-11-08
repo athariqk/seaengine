@@ -13,10 +13,8 @@
 
 #include <ncore/object/object_info.h>
 #include <ncore/runtime/io/resource.h>
-#include <ncore/runtime/resources/material.h>
 #include <ncore/types/typedb.h>
 
-#include "plugins/material_inspector.h" // for draw_material_params when we hit a Material record
 #include "property_draw_context.h"
 #include "property_drawer_db.h"
 #include "utils.h"
@@ -186,9 +184,9 @@ bool apply_element_op(
 //------------------------------------------------------------------------------
 
 PropertyGrid::PropertyGrid(
-    EditorAssets* p_assets, const PropertyDrawerDB* p_drawers, EditorFrame* p_frame,
-    std::span<InspectorPlugin* const> active_plugins
-) : assets( p_assets ), drawers( p_drawers ), frame( p_frame ), inspector_plugins( active_plugins )
+    nc::Scene& p_scene, EditorAssets* p_assets, PropertyDrawerDB* p_drawers,
+    nc::Span<nc::Ref<InspectorPlugin>> active_plugins
+) : scene( p_scene ), assets( p_assets ), drawers( p_drawers ), inspector_plugins( active_plugins )
 {}
 
 bool PropertyGrid::draw( const nc::TypedPtr& p_value )
@@ -331,34 +329,35 @@ bool PropertyGrid::draw_record_body( const nc::TypedPtr& rec, int depth )
 
     // fields() is per-class: walk the parent chain and draw base classes first.
     const nc::types::RecordInfo* chain[16];
-    int n = 0;
-    for (const nc::types::RecordInfo* r = static_cast<const nc::types::RecordInfo*>( t ); r && n < 16;) {
-        chain[n++]                        = r;
+    int chain_len = 0;
+    for (const nc::types::RecordInfo* r = static_cast<const nc::types::RecordInfo*>( t ); r && chain_len < 16;) {
+        chain[chain_len++]                = r;
         const nc::types::TypeInfo* parent = nc::TypeDB::find( r->parent_id );
         r = parent && parent->is_record() ? static_cast<const nc::types::RecordInfo*>( parent ) : nullptr;
     }
 
+    // Record-level hooks run for every record the grid touches — including nested
+    // ones such as a Ref<Material> inside a component. Plugins emit their own
+    // rows through this grid, so they stay inside the table and keep indentation.
+    constexpr int MAX_ACTIVE = 8;
+    InspectorPlugin* active[MAX_ACTIVE];
+    int active_count = 0;
+    for (auto& p : inspector_plugins) {
+        if (p && active_count < MAX_ACTIVE && p->can_handle( rec ))
+            active[active_count++] = p.get();
+    }
+
+    for (int i = 0; i < active_count; ++i)
+        active[i]->parse_begin( scene, *this, rec, depth );
+
     bool changed = false;
-    for (int i = n - 1; i >= 0; --i) {
+    for (int i = chain_len - 1; i >= 0; --i) {
         for (const auto& f : chain[i]->fields())
             changed |= draw_field( f, chain[i], rec, depth );
     }
 
-    // General hook for any Material record (direct or via Ref<Material> expansion in
-    // any component). This keeps the shader param UI aligned with normal properties
-    // (using absolute cursor positioning in draw_material_params) without per-component
-    // hardcoding in the panel. When the Material is the *primary* inspected thing
-    // the MaterialInspectorPlugin (replaces_default) handles it via parse_end instead.
-    if (assets) {
-        const nc::types::RecordInfo* mat_rec = nc::TypeDB::find_record<nc::Material>();
-        if (mat_rec && nc::TypeDB::is_derived_or_same( static_cast<const nc::types::RecordInfo*>( t ), mat_rec )) {
-            auto* mat = static_cast<nc::Material*>( rec.get_ptr() );
-            if (mat) {
-                ImGui::Spacing();
-                draw_material_params_grid( *this, *assets, *mat, depth );
-            }
-        }
-    }
+    for (int i = active_count - 1; i >= 0; --i)
+        active[i]->parse_end( scene, *this, rec, depth );
 
     return changed;
 }
@@ -379,12 +378,13 @@ bool PropertyGrid::draw_field(
     if (read_only)
         ImGui::BeginDisabled();
 
-    // Godot-style per-field plugin hook (essentials only).
-    // If any active plugin returns true, it handled (and drew) this field.
+    // Per-field plugin hook: a plugin that returns true has fully drawn the row
+    // itself (label + value). Never open a row here, or a plugin that passes on
+    // the field leaves an empty row behind and the generic path draws a second one.
     bool plugin_handled = false;
-    if (frame && !inspector_plugins.empty()) {
-        for (auto* pl : inspector_plugins) {
-            if (pl && pl->parse_property( *frame, declaring, owner.get_ptr(), f, label, depth )) {
+    if (!inspector_plugins.empty()) {
+        for (auto& pl : inspector_plugins) {
+            if (pl && pl->parse_property( scene, *this, owner, f, label, depth )) {
                 plugin_handled = true;
                 break;
             }
@@ -448,7 +448,7 @@ bool PropertyGrid::draw_value(
             ctx.label     = nc::StringView( label );
             ctx.depth     = depth;
             ctx.read_only = false;
-            ctx.frame     = frame;
+            ctx.scene     = &scene;
             ctx.assets    = assets;
             return fn( ctx );
         }

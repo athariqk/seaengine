@@ -11,6 +11,7 @@ namespace sea::editor {
 
 class EditorAssets;
 class EditorSelection;
+struct AssetEntry;
 
 /**
  * @brief Asset browser for asset previews, reload, and reimport.
@@ -18,8 +19,9 @@ class EditorSelection;
 class AssetsPanel final : public EditorPanel {
 public:
     AssetsPanel( EditorAssets& p_assets NC_LIFETIME_BOUND, EditorSelection& p_selection NC_LIFETIME_BOUND );
+    ~AssetsPanel() override = default;
 
-    void draw_contents( EditorFrame& frame ) override;
+    void draw_contents( nc::Scene& p_scene ) override;
 
 private:
     EditorAssets& assets;
@@ -31,6 +33,8 @@ private:
     int sort_column      = 0;
     bool sort_descending = false;
     bool grid_view       = true;
+
+    nc::BumpAllocator<const AssetEntry*> visible_entries;
 };
 
 } // namespace sea::editor

@@ -1,60 +1,75 @@
 #pragma once
 
-#include <editor/editor_frame.h>
-#include <ncore/types/typeinfo.h>
+#include <ncore/object/object_info.h>
+#include <ncore/runtime/scene.h>
+#include <ncore/types/variant.h>
 
 namespace sea::editor {
 
+class EditorFrame;
+class PropertyGrid;
+
 /**
- * @brief Base class for feature-specific inspectors that extend the generic RTTI sheet.
+ * @brief Feature-specific inspectors that extend the generic RTTI sheet.
+ *
+ * Hooks run per *record*, not just for the inspected value: a plugin is asked
+ * about every record the grid expands, so a Ref<Material> nested inside a
+ * component still gets the material section.
+ *
+ * Record hooks receive the grid so they can emit rows (begin_prop_row /
+ * begin_tree_row) that participate in the current table, indentation and guides.
+ * Content drawn directly with ImGui inside a table cell would be clipped to that
+ * column, so use the grid helpers for anything involving a label/value pair.
  */
-class InspectorPlugin {
+class InspectorPlugin : public nc::RefCounted {
+    NCLASS( InspectorPlugin, nc::RefCounted )
+
 public:
     virtual ~InspectorPlugin() = default;
 
-    virtual bool can_handle( const nc::types::TypeInfo* type, void* instance ) const = 0;
-
-    virtual void parse_begin( EditorFrame& frame, const nc::types::TypeInfo* type, void* instance )
-    {
-        ( void ) frame;
-        ( void ) type;
-        ( void ) instance;
-    }
-
-    virtual void parse_end( EditorFrame& frame, const nc::types::TypeInfo* type, void* instance )
-    {
-        ( void ) frame;
-        ( void ) type;
-        ( void ) instance;
-    }
+    virtual bool can_handle( nc::TypedPtr p_value ) const = 0;
 
     /**
-     * @brief Skip the generic RTTI sheet entirely for instances this plugin owns.
+     * @brief Section that precedes the record's own fields.
      */
-    virtual bool replaces_default() const
+    virtual void parse_begin( nc::Scene& p_scene, PropertyGrid& grid, nc::TypedPtr p_value, int depth )
     {
-        return false;
+        ( void ) p_scene;
+        ( void ) grid;
+        ( void ) p_value;
+        ( void ) depth;
     }
 
     /**
-     * @brief Godot-inspired per-property hook.
-     * Called by PropertyGrid while drawing fields of a record.
-     * Return true to suppress the default drawing for this field (you should
-     * have drawn your own row via begin_prop_row or similar).
-     * Drop-in replacement for complex per-field logic; we only take the essential.
+     * @brief Per-field hook.
+     *
+     * Return true only if the field was fully drawn, including its row (call
+     * grid.begin_prop_row yourself). Returning false hands the field to the
+     * generic path, which draws the row itself.
      */
     virtual bool parse_property(
-        EditorFrame& frame, const nc::types::TypeInfo* type, void* instance, const nc::types::FieldInfo& field,
+        nc::Scene& p_scene, PropertyGrid& grid, nc::TypedPtr p_value, const nc::types::FieldInfo& field,
         const char* label, int depth
     )
     {
-        ( void ) frame;
-        ( void ) type;
-        ( void ) instance;
+        ( void ) p_scene;
+        ( void ) grid;
+        ( void ) p_value;
         ( void ) field;
         ( void ) label;
         ( void ) depth;
         return false;
+    }
+
+    /**
+     * @brief Section that follows the record's own fields.
+     */
+    virtual void parse_end( nc::Scene& p_scene, PropertyGrid& grid, nc::TypedPtr p_value, int depth )
+    {
+        ( void ) p_scene;
+        ( void ) grid;
+        ( void ) p_value;
+        ( void ) depth;
     }
 };
 

@@ -7,9 +7,12 @@
 
 #include <ncore/types/variant.h>
 
+namespace nc {
+class Scene;
+}
+
 namespace sea::editor {
 
-struct EditorFrame;
 class EditorAssets;
 
 /**
@@ -30,7 +33,7 @@ struct PropertyDrawContext {
     int depth      = 0;
     bool read_only = false;
 
-    EditorFrame* frame   = nullptr; // per-frame
+    nc::Scene* scene     = nullptr;
     EditorAssets* assets = nullptr; // stable
 
     bool can_edit() const noexcept

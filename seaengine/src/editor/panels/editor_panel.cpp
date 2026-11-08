@@ -7,21 +7,21 @@
 
 namespace sea::editor {
 
-void EditorPanel::draw_window( EditorFrame& frame )
+void EditorPanel::draw_window( nc::Scene& p_scene )
 {
-    pre_begin( frame );
+    pre_begin( p_scene );
 
     if (is_visible) {
         bool drawn = ImGui::Begin( title.c_str(), is_closable ? &is_visible : nullptr, window_flags() );
         if (drawn) {
-            draw_contents( frame );
+            draw_contents( p_scene );
         } else {
-            on_collapsed( frame );
+            on_collapsed( p_scene );
         }
         ImGui::End();
     }
 
-    post_end( frame );
+    post_end( p_scene );
 }
 
 } // namespace sea::editor

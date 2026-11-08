@@ -29,39 +29,39 @@ class EditorSelection;
 class InspectorPanel final : public EditorPanel {
 public:
     InspectorPanel(
-        nc::Scene& p_scene NC_LIFETIME_BOUND, EditorSelection& p_selection NC_LIFETIME_BOUND,
-        EditorAssets& p_assets NC_LIFETIME_BOUND, PropertyDrawerDB& p_drawers NC_LIFETIME_BOUND
+        EditorSelection& p_selection NC_LIFETIME_BOUND, EditorAssets& p_assets NC_LIFETIME_BOUND,
+        PropertyDrawerDB& p_drawers NC_LIFETIME_BOUND
     );
 
-    void add_plugin( nc::Ptr<InspectorPlugin> p_plugin );
+    void add_plugin( const nc::Ref<InspectorPlugin>& p_plugin );
+    void remove_plugin( const nc::Ref<InspectorPlugin>& p_plugin );
 
-    void draw_contents( EditorFrame& frame ) override;
+    void draw_contents( nc::Scene& p_scene ) override;
 
 private:
     /**
      * @brief Draws the inspector for a selected node and its components.
      */
-    void draw_node( EditorFrame& p_frame, nc::Node& p_selected );
+    void draw_node( nc::Scene& p_scene, nc::Node& p_selected );
     void draw_node_header( nc::Node& selected );
     void draw_add_component( nc::Node& selected );
 
     /**
      * @brief Inspector body for a selected asset (browser selection).
      */
-    void draw_asset( EditorFrame& frame, nc::StringView p_path );
+    void draw_asset( nc::Scene& p_scene, nc::StringView p_path );
 
     /**
      * @brief Plugins' parse_begin, the generic grid (unless a plugin replaces it), then parse_end.
      * @return true if the generic grid modified the value.
      */
-    bool draw_body( EditorFrame& frame, const nc::types::TypeInfo* p_type, void* p_data );
+    bool draw_body( nc::Scene& p_scene, nc::TypedPtr p_value );
 
-    nc::Scene& scene;
     EditorSelection& selection;
     EditorAssets& assets;
-    const PropertyDrawerDB& property_drawers;
+    PropertyDrawerDB& property_drawers;
 
-    nc::DynamicArray<nc::Ptr<InspectorPlugin>> plugins;
+    nc::DynamicArray<nc::Ref<InspectorPlugin>> plugins;
 
     char component_filter[64] = {};
     int add_cursor            = 0;

@@ -32,6 +32,7 @@ endif()
 
 if(MSVC)
   target_sources(ncore PRIVATE "${CMAKE_SOURCE_DIR}/ncore/ncore.natvis")
+  target_compile_definitions(ncore PRIVATE -DNOMINMAX -DWIN32_LEAN_AND_MEAN)
 endif()
 
 if(WIN32)

@@ -28,17 +28,6 @@ nc::log::ListenerToken install_log_listener();
 
 void stage( const nc::log::LogMsg& msg );
 
-namespace {
-
-bool slot_less( const nc::Ptr<EditorPanel>& a, const nc::Ptr<EditorPanel>& b )
-{
-    if (a->get_slot() != b->get_slot())
-        return static_cast<int>( a->get_slot() ) < static_cast<int>( b->get_slot() );
-    return a->get_order() < b->get_order();
-}
-
-} // namespace
-
 //------------------------------------------------------------------------------
 // Settings
 //------------------------------------------------------------------------------
@@ -118,9 +107,9 @@ void Editor::shutdown( nc::RenderService& renderer )
     property_drawers.clear();
 }
 
-EditorPanel* Editor::register_panel( nc::Ptr<EditorPanel> panel )
+EditorPanel* Editor::register_panel( const nc::Ref<EditorPanel>& p_panel )
 {
-    panels.push_back( std::move( panel ) );
+    panels.push_back( p_panel );
     return panels.back().get();
 }
 
@@ -136,16 +125,16 @@ bool Editor::unregister_drawer( const nc::types::TypeInfo* type )
 
 void Editor::sort_panels()
 {
-    std::stable_sort( panels.begin(), panels.end(), slot_less );
+    std::stable_sort( panels.begin(), panels.end(), []( const nc::Ref<EditorPanel>& a, const nc::Ref<EditorPanel>& b ) {
+        if (a->get_slot() != b->get_slot())
+            return static_cast<int>( a->get_slot() ) < static_cast<int>( b->get_slot() );
+        return a->get_order() < b->get_order();
+    } );
 }
 
 void Editor::begin_frame()
 {
-    current_frame.scene = &scene;
-
     selection_state.refresh();
-    current_frame.any_viewport_hovered = false;
-    current_frame.any_viewport_focused = false;
 
     // the staging buffer must stay bounded even while the console is closed.
     drain_logs();
@@ -156,7 +145,17 @@ void Editor::begin_frame()
 
 void Editor::draw_dockspace()
 {
-    const ImGuiID dockspace_id = ImGui::DockSpaceOverViewport( 0, nullptr, ImGuiDockNodeFlags_PassthruCentralNode );
+    // Keep the layout (and docked panels) alive but invisible/no-input when the
+    // user hid every panel, so the whole screen drives the free-fly camera.
+    bool any_visible = false;
+    for (const auto& panel : panels)
+        any_visible = any_visible || panel->get_visible();
+
+    ImGuiDockNodeFlags flags = ImGuiDockNodeFlags_PassthruCentralNode | ImGuiDockNodeFlags_NoDockingOverCentralNode;
+    if (!any_visible)
+        flags |= ImGuiDockNodeFlags_KeepAliveOnly;
+
+    const ImGuiID dockspace_id = ImGui::DockSpaceOverViewport( 0, nullptr, flags );
 
     // The first-run signal is that ImGui has no saved layout to load. Latch it
     // once: the .ini is written a few seconds after the first modification.
@@ -196,7 +195,7 @@ void Editor::build_default_layout( unsigned int p_dockspace_id )
     ImGuiID right_lower = ImGui::DockBuilderSplitNode( right, ImGuiDir_Down, 0.55f, nullptr, &right );
 
     for (const auto& panel : panels) {
-        ImGuiID target = p_dockspace_id;
+        ImGuiID target = center;
         switch (panel->get_slot()) {
             case DockSlot::TOP:
                 target = top;
@@ -216,9 +215,7 @@ void Editor::build_default_layout( unsigned int p_dockspace_id )
             case DockSlot::BOTTOM:
                 target = bottom;
                 break;
-            case DockSlot::CENTER:
-                target = center;
-                break;
+            case DockSlot::CENTER: // the center stays empty (full-screen 3D render)
             case DockSlot::FLOATING:
                 continue;
         }
@@ -230,23 +227,30 @@ void Editor::build_default_layout( unsigned int p_dockspace_id )
 
 void Editor::draw_menu_bar()
 {
-    if (!ImGui::BeginMainMenuBar())
+    ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2( ImGui::GetStyle().WindowPadding.x, 8.0f ) );
+    if (!ImGui::BeginMainMenuBar()) {
+        ImGui::PopStyleVar();
         return;
+    }
+    ImGui::PopStyleVar();
 
     if (ImGui::BeginMenu( "File" )) {
         if (ImGui::MenuItem( "Quit", "Alt+F4" ))
             scene.request_quit();
-        // v1 stub: mode switch requires restart (clean switch planned later).
-        // From Explore Mode (no --editor) the F12 key prints activation instructions.
-        if (ImGui::MenuItem( "Restart in Explore Mode (no editor UI)", nullptr )) {
-            NC_LOG_INFO( "Restart without --editor flag for pure Explore Mode (immersive, no panels)." );
-            // Future: could execve/self-relaunch or set a restart flag + quit.
-            scene.request_quit();
-        }
         ImGui::EndMenu();
     }
 
     if (ImGui::BeginMenu( "View" )) {
+        if (ImGui::MenuItem( "Show All" )) {
+            for (auto& panel : panels)
+                panel->get_visible() = true;
+        }
+        if (ImGui::MenuItem( "Hide All" )) {
+            for (auto& panel : panels)
+                panel->get_visible() = false;
+        }
+        ImGui::SeparatorText( "Panels" );
+
         for (auto& panel : panels)
             ImGui::MenuItem( panel->get_title().c_str(), nullptr, &panel->get_visible() );
         ImGui::EndMenu();
@@ -256,8 +260,8 @@ void Editor::draw_menu_bar()
 
     char version[64];
     std::snprintf(
-        version, sizeof version, "%d.%d.%d-%s", app_desc.version.major, app_desc.version.minor, app_desc.version.patch,
-        app_desc.version.identifier.c_str()
+        version, sizeof( version ), "%d.%d.%d-%s", app_desc.version.major, app_desc.version.minor,
+        app_desc.version.patch, app_desc.version.identifier.c_str()
     );
 
     ImGui::SameLine();
@@ -275,7 +279,7 @@ void Editor::draw()
     draw_menu_bar();
 
     for (auto& panel : panels)
-        panel->draw_window( current_frame );
+        panel->draw_window( scene );
 }
 
 void Editor::publish_ui_capture()
@@ -285,12 +289,7 @@ void Editor::publish_ui_capture()
         return;
 
     const ImGuiIO& io = ImGui::GetIO();
-    // When an editor viewport is active we want generic game input handlers
-    // (including MouseVisibilityHandler) to back off from RMB etc., because
-    // the editor is using the mouse for custom controls (orbit/pan in Scene View).
-    // We still let ImGui see raw input for the 3D area via direct queries.
-    bool want_mouse = io.WantCaptureMouse || any_viewport_active();
-    inputs->set_ui_capture( io.WantTextInput, want_mouse );
+    inputs->set_ui_capture( io.WantTextInput, io.WantCaptureMouse );
 }
 
 void Editor::apply_settings()

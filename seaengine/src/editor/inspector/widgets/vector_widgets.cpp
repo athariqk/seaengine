@@ -28,7 +28,7 @@ bool drag_axis( T* values, DragComponentsDesc p_desc )
             pushed_color = true;
         }
         ImGui::PushStyleVar( ImGuiStyleVar_FrameBorderSize, 1.5f );
-        ImGui::SetNextItemWidth( p_desc.compact ? -FLT_MIN : cell );
+        ImGui::SetNextItemWidth( ( p_desc.compact && p_desc.count == 1 ) ? -FLT_MIN : cell );
         const char* format = p_desc.formats ? p_desc.formats[i] : nullptr;
         if (!format)
             format = std::is_same_v<T, float> ? "%.3f" : "%d";
