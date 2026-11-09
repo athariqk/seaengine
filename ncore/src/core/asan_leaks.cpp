@@ -54,9 +54,9 @@ constexpr uint32_t kMaxPrintedStacks = 20;
 constexpr uintptr_t kSlotEmpty     = 0;
 constexpr uintptr_t kSlotTombstone = 1;
 
-uintptr_t g_live[kSetCapacity] = {};
-size_t g_live_count            = 0;
-size_t g_dropped               = 0;
+uintptr_t g_live[kSetCapacity]       = {};
+size_t g_live_count = 0;
+size_t g_dropped                     = 0;
 
 struct Aggregate {
     uint64_t stack_hash         = 0;
@@ -66,11 +66,11 @@ struct Aggregate {
     void* trace[kMaxTraceDepth] = {};
 };
 
-Aggregate g_aggs[kAggCapacity] = {};
-size_t g_agg_count             = 0;
-size_t g_agg_overflow          = 0;
-size_t g_stackless_blocks      = 0;
-size_t g_stackless_bytes       = 0;
+Aggregate g_aggs[kAggCapacity]      = {};
+size_t g_agg_count = 0;
+size_t g_agg_overflow               = 0;
+size_t g_stackless_blocks           = 0;
+size_t g_stackless_bytes            = 0;
 
 std::mutex g_mutex;
 
@@ -381,6 +381,7 @@ void write_report()
     // Stop tracking so allocations made while printing are not recorded.
     __sanitizer_install_malloc_and_free_hooks( nullptr, nullptr );
 
+    size_t final_live_count = 0;
     {
         std::lock_guard<std::mutex> lock( g_mutex );
 
@@ -429,8 +430,9 @@ void write_report()
         }
 
         std::memset( g_live, 0, sizeof( g_live ) );
-        g_live_count = 0;
-        g_dropped    = 0;
+        final_live_count = g_live_count;
+        g_live_count     = 0;
+        g_dropped        = 0;
     }
 
     // Snapshot is taken — dbghelp (and its internal caches) may allocate now
@@ -458,8 +460,10 @@ void write_report()
 
     char line[2048];
     std::snprintf(
-        line, sizeof( line ), "== NCORE LEAK REPORT == %zu block(s), %zu byte(s) still allocated at process exit",
-        total_blocks, total_bytes
+        line, sizeof( line ),
+        "== NCORE LEAK REPORT == %zu block(s), %zu byte(s) still allocated across %zu distinct stack(s) (live slots "
+        "tracked: %zu)",
+        total_blocks, total_bytes, g_agg_count, final_live_count
     );
     print_line( line );
 

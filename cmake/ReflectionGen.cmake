@@ -42,7 +42,8 @@ function(generate_headers_reflection target)
                 -DOUTPUT=${reflection_db}/compile_commands.json
                 -DFLAGS_FROM=${ARG_FLAGS_FROM}
                 -P ${CMAKE_SOURCE_DIR}/cmake/ReflectionCompileDb.cmake
-        DEPENDS ${CMAKE_SOURCE_DIR}/cmake/ReflectionCompileDb.cmake
+	    DEPENDS ${CMAKE_SOURCE_DIR}/cmake/ReflectionCompileDb.cmake
+		        ${CMAKE_BINARY_DIR}/compile_commands.json
         COMMENT "Generating filtered compilation database for ${target} reflection_gen"
         VERBATIM
     )

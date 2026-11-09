@@ -16,15 +16,15 @@ set(NCORE_VERSION
     ${NCORE_VERSION_STABLE}.${NCORE_VERSION_MAJOR}${NCORE_VERSION_MINOR}${NCORE_VERSION_PATCH}
 )
 
-option(ENABLE_PCH "Enable Precompiled Headers performance optimization" ON)
-option(NCORE_ENABLE_TRACY "Enable Tracy profiler instrumentation" OFF)
+option(NC_ENABLE_PCH "NCORE: Enable Precompiled Headers performance optimization" ON)
+option(NC_ENABLE_TRACY "NCORE: Enable Tracy profiler instrumentation" OFF)
 
-if(ENABLE_PCH)
+if(NC_ENABLE_PCH)
   target_precompile_headers(ncore PRIVATE "pch.h")
 endif()
 
-if(NCORE_ENABLE_TRACY)
-  target_compile_definitions(ncore PRIVATE NCORE_ENABLE_TRACY=1 TRACY_ENABLE=1)
+if(NC_ENABLE_TRACY)
+  target_compile_definitions(ncore PRIVATE NC_ENABLE_TRACY=1 TRACY_ENABLE=1)
   message(STATUS "NCORE: Tracy profiler ENABLED")
 else()
   message(STATUS "NCORE: Tracy profiler disabled")
@@ -44,6 +44,12 @@ endif()
 # set_property(TARGET ncore PROPERTY UNITY_BUILD_MODE BATCH)
 
 target_compile_definitions(ncore PRIVATE "_CRT_SECURE_NO_WARNINGS")
+
+if(SE_ENABLE_ASAN)
+  # this will cause mimalloc bypass, which routes to ASAN-tracked malloc
+  # instead.
+  target_compile_definitions(ncore PRIVATE -DNC_ASAN=1)
+endif()
 
 set_target_properties(
   ncore PROPERTIES DEBUG_POSTFIX "_d" VS_DEBUGGER_WORKING_DIRECTORY

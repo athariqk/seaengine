@@ -120,8 +120,17 @@ set(DILIGENT_NO_HLSL
 set(DILIGENT_NO_GLSLANG
     ON
     CACHE BOOL "" FORCE)
+if(SE_ENABLE_ASAN)
+  set(DILIGENT_SANITIZER address CACHE STRING "" FORCE)
+else()
+  set(DILIGENT_SANITIZER "" CACHE STRING "" FORCE)
+endif()
 
 add_subdirectory(diligent-core SYSTEM)
+
+if(SE_ENABLE_ASAN AND TARGET Diligent-GraphicsEngineVk-shared)
+  target_link_options(Diligent-GraphicsEngineVk-shared PRIVATE ${SE_ASAN_LINK_OPTIONS})
+endif()
 
 # The ASAN Debug config uses the release CRT (/MD), which cannot link the
 # CRT-debug-heap calls (_CrtSetDbgFlag, _malloc_dbg) that Diligent's
@@ -210,10 +219,12 @@ if(NCORE_ENABLE_TRACY)
   set(TRACY_CALLSTACK 16 CACHE STRING "" FORCE)
 
   target_compile_definitions(flecs_static PUBLIC FLECS_PERF_TRACE)
-endif()
 
-# tracy
-add_subdirectory(tracy SYSTEM EXCLUDE_FROM_ALL)
+  # tracy
+  add_subdirectory(tracy SYSTEM EXCLUDE_FROM_ALL)
+
+  target_link_libraries(ncore PRIVATE TracyClient)
+endif()
 
 target_link_libraries(
   ncore
@@ -228,10 +239,6 @@ target_link_libraries(
           Diligent-GraphicsAccessories
           Diligent-ShaderTools
           slang::slang)
-
-if(NCORE_ENABLE_TRACY AND TARGET TracyClient)
-  target_link_libraries(ncore PRIVATE TracyClient)
-endif()
 
 # Install runtime DLLs (dynamic-only)
 if(NOT NCORE_STATIC_DEPS)

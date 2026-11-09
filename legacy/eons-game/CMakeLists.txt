@@ -35,7 +35,7 @@ set_target_properties(
 )
 
 # ASAN runtime DLL must sit next to the exe (Debug + clang-cl only).
-if(SEA_TRACK_ASAN
+if(NC_ENABLE_ASAN
    AND CMAKE_CXX_COMPILER_ID MATCHES "Clang"
    AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
   set(_asan_runtime

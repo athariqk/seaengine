@@ -79,7 +79,7 @@ foreach(arg IN LISTS args)
 
     # Cosmetic / tooling flags irrelevant to header parsing
     if(arg STREQUAL "-nologo"
-       OR arg MATCHES "^-fsanitize"
+       OR arg MATCHES "^[-/]fsanitize"
        OR arg MATCHES "^-Werror" OR arg STREQUAL "/WX"
        OR arg MATCHES "^-fcolor" OR arg MATCHES "^-fdiagnostics-absolute")
         continue()
@@ -92,6 +92,7 @@ endforeach()
 # that only fire in that mode (pragma once in main file, macros/consts
 # defined for consumers, exit-time singletons already handled in source).
 list(APPEND filtered_args
+	 "-w"
      "-Wno-pragma-once-outside-header"
      "-Wno-unused-macros"
      "-Wno-unused-const-variable"
