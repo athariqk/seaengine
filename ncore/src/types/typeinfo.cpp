@@ -99,6 +99,21 @@ const TypeInfo* FieldInfo::get_type() const
     return TypeDB::find( type_name );
 }
 
+void* FieldInfo::get_void_ptr( void* instance ) const noexcept
+{
+    return instance ? static_cast<uint8_t*>( instance ) + offset : nullptr;
+}
+
+const void* FieldInfo::get_void_ptr( const void* instance ) const noexcept
+{
+    return instance ? static_cast<const uint8_t*>( instance ) + offset : nullptr;
+}
+
+bool FieldInfo::is( PropertyFlags f ) const noexcept
+{
+    return has_flag( flags, f );
+}
+
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wlifetime-safety-invalidation"
 void FieldInfo::to_string( String& out, const void* instance ) const
@@ -278,7 +293,9 @@ const TypeInfo* RecordInfo::element_type() const noexcept
 void RecordInfo::construct( void* instance, const void* data ) const
 {
     for (auto& f : fields()) {
+        auto* src = static_cast<const uint8_t*>( f.get_void_ptr( data ) );
         auto* dst = static_cast<uint8_t*>( f.get_void_ptr( instance ) );
+
         // Pointer fields: only the pointer slot belongs to this object.
         // Never construct the pointee in-place — f.width is sizeof(T*),
         // not sizeof(*T) (constructing a large class here overflows the parent).
@@ -293,15 +310,15 @@ void RecordInfo::construct( void* instance, const void* data ) const
         if (!t)
             continue;
         if (f.qualifier.is_array()) {
-            const uint8_t* src = data ? static_cast<const uint8_t*>( f.get_void_ptr( data ) ) : nullptr;
+            const size_t elem_width = f.width / f.qualifier.array_length;
             for (uint32_t i = 0; i < f.qualifier.array_length; ++i) {
                 t->construct( dst, src );
-                dst += f.width;
+                dst += elem_width;
                 if (src)
-                    src += f.width;
+                    src += elem_width;
             }
         } else {
-            t->construct( dst, data ? f.get_void_ptr( data ) : nullptr );
+            t->construct( dst, src );
         }
     }
 }

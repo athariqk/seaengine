@@ -117,6 +117,13 @@ struct NCAPI FieldInfo {
 
     const TypeInfo* get_type() const;
 
+    void* get_void_ptr( void* instance ) const noexcept;
+    const void* get_void_ptr( const void* instance ) const noexcept;
+
+    bool is( PropertyFlags f ) const noexcept;
+
+    void to_string( String& out, const void* instance ) const;
+
     template<typename T>
     T get_as( void* instance ) const noexcept
     {
@@ -136,31 +143,14 @@ struct NCAPI FieldInfo {
     template<typename T>
     T* get_ptr( void* instance ) const noexcept
     {
-        return reinterpret_cast<T*>( static_cast<uint8_t*>( instance ) + offset );
+        return reinterpret_cast<T*>( get_void_ptr( instance ) );
     }
 
     template<typename T>
     const T* get_ptr( const void* instance ) const noexcept
     {
-        return reinterpret_cast<const T*>( static_cast<const uint8_t*>( instance ) + offset );
+        return reinterpret_cast<const T*>( get_void_ptr( instance ) );
     }
-
-    void* get_void_ptr( void* instance ) const noexcept
-    {
-        return static_cast<uint8_t*>( instance ) + offset;
-    }
-
-    const void* get_void_ptr( const void* instance ) const noexcept
-    {
-        return static_cast<const uint8_t*>( instance ) + offset;
-    }
-
-    bool is( PropertyFlags f ) const noexcept
-    {
-        return has_flag( flags, f );
-    }
-
-    void to_string( String& out, const void* instance ) const;
 };
 
 //------------------------------------------------------------------------------
