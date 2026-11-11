@@ -36,6 +36,8 @@ void AssetImporter::shutdown()
     std::lock_guard<std::mutex> lock( mutex );
     pending_queue.clear();
     ready_queue.clear();
+    in_flight_path.clear();
+    in_flight_superseded = false;
 }
 
 void AssetImporter::init( nc::AssetService& p_assets, AssetPaths p_paths, IAssetImportSink& p_sink )
@@ -59,12 +61,26 @@ void AssetImporter::init( nc::AssetService& p_assets, AssetPaths p_paths, IAsset
                     return;
                 job = std::move( pending_queue.front() );
                 pending_queue.erase( pending_queue.begin() );
+                in_flight_path       = job.path;
+                in_flight_superseded = false;
             }
 
             auto result = job.hash_only ? hash_source( job.path ) : compile_file( job.path );
 
             {
                 std::lock_guard<std::mutex> lock( mutex );
+                in_flight_path.clear();
+
+                // The source changed again while this compile was running. That
+                // edit is what the user is waiting for, so keep the newest state
+                // and discard the now-stale result instead of reloading it (and
+                // instead of queueing another full compile on top).
+                if (in_flight_superseded) {
+                    in_flight_superseded = false;
+                    pending_queue.insert( pending_queue.begin(), PendingJob{ job.path, /*hash_only=*/false } );
+                    continue;
+                }
+
                 results[job.path] = result;
                 ready_queue.push_back( std::move( result ) );
             }
@@ -103,6 +119,19 @@ void AssetImporter::enqueue_job( nc::StringView p_asset_path, bool hash_only )
             job.hash_only = job.hash_only && hash_only;
             return;
         }
+
+        // Already working on this path: the in-flight compile result already
+        // carries a fresh hash, so a hash-only request has nothing left to do.
+        // A compile request means the source moved on — remember that and
+        // re-run once when the current job finishes. Queueing a second full
+        // compile would make every save during a long shader compile pay the
+        // whole compile again.
+        if (in_flight_path == key) {
+            if (!hash_only)
+                in_flight_superseded = true;
+            return;
+        }
+
         pending_queue.push_back( PendingJob{ key, hash_only } );
     }
     cv.notify_one();
@@ -129,13 +158,14 @@ void AssetImporter::pump()
 int AssetImporter::get_pending()
 {
     std::lock_guard<std::mutex> lock( mutex );
-    return static_cast<int>( pending_queue.size() + ready_queue.size() );
+    const int in_flight = in_flight_path.empty() ? 0 : 1;
+    return static_cast<int>( pending_queue.size() + ready_queue.size() ) + in_flight;
 }
 
 bool AssetImporter::busy()
 {
     std::lock_guard<std::mutex> lock( mutex );
-    return !pending_queue.empty() || !ready_queue.empty();
+    return !pending_queue.empty() || !ready_queue.empty() || !in_flight_path.empty();
 }
 
 bool AssetImporter::last_result( nc::StringView p_asset_path, AssetImportResult& out )

@@ -20,8 +20,8 @@ struct CanvasItem {
 struct SpatialItem {
     RID material;
     RID gpu_mesh;
-    Mat4 transform     = Mat4::identity();
-    Mat4 normal_matrix = Mat4::identity();
+    Mat4f transform     = Mat4f::identity();
+    Mat4f normal_matrix = Mat4f::identity();
 };
 
 struct RenderContext {

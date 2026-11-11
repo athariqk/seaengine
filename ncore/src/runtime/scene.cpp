@@ -18,14 +18,14 @@ void Scene::on_enter()
     ecs_world.add_singleton<AppDesc>();
     ecs_world.add_singleton<ConfFile>();
 
-    *ecs_world.get_singleton<AppDesc>()  = app_ctx->app_desc;
-    *ecs_world.get_singleton<ConfFile>() = app_ctx->config;
+    *ecs_world.get_singleton_or_null<AppDesc>()  = app_ctx->app_desc;
+    *ecs_world.get_singleton_or_null<ConfFile>() = app_ctx->config;
 
     ecs_world.system( "Scene_NodeActivenessUpdater" )
         .with<NodeRefComponent>()
         .in( EcsSystemPhase::PRE_UPDATE )
         .each( []( EcsIterState& it ) {
-            auto ref   = it.get_component<NodeRefComponent>();
+            auto ref   = it.get_component_or_null<NodeRefComponent>();
             auto world = reinterpret_cast<ecs_world_t*>( it.world().get_native_handle() );
             ecs_enable( world, it.entity(), ref->node->active );
         } );
@@ -34,7 +34,7 @@ void Scene::on_enter()
         .with<NodeRefComponent>()
         .in( EcsSystemPhase::PRE_UPDATE )
         .each( []( EcsIterState& it ) {
-            auto ref   = it.get_component<NodeRefComponent>();
+            auto ref   = it.get_component_or_null<NodeRefComponent>();
             auto world = reinterpret_cast<ecs_world_t*>( it.world().get_native_handle() );
             for (auto& comp : ref->node->get_components()) {
                 if (comp.Toggleable)
@@ -46,7 +46,7 @@ void Scene::on_enter()
         .in( EcsSystemPhase::UPDATE )
         .with<Transform2DComponent>()
         .each( []( EcsIterState& it ) {
-            auto xform = it.get_component<Transform2DComponent>();
+            auto xform = it.get_component_or_null<Transform2DComponent>();
             ( void ) xform;
             // TODO: implement
         } );

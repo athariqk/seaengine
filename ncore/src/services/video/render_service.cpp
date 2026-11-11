@@ -297,7 +297,7 @@ RenderService::CameraAttribs* RenderService::camera_attribs_get( RID camera )
     return cam;
 }
 
-Mat4 RenderService::camera_perspective_get( RID camera )
+Mat4f RenderService::camera_perspective_get( RID camera )
 {
     return camera_perspective_get_impl( *camera_attribs_get( camera ) );
 }
@@ -321,7 +321,7 @@ RID RenderService::spatial_item_get_mesh( RID p_spatial_item )
     return item ? item->gpu_mesh : RID{};
 }
 
-void RenderService::spatial_item_set_transform( RID p_spatial_item, const Mat4& p_transform )
+void RenderService::spatial_item_set_transform( RID p_spatial_item, const Mat4f& p_transform )
 {
     auto item = ctx.spatial_items.get_or_fail( p_spatial_item );
     if (item->transform == p_transform)
@@ -679,7 +679,7 @@ void RenderService::render_target( const RenderTargetDesc& p_desc )
             const float sx = static_cast<float>( target_size.x );
             const float sy = static_cast<float>( target_size.y );
             CanvasInstanceData instance;
-            instance.view_proj_matrix = Mat4(
+            instance.view_proj_matrix = Mat4f(
                 Vec4f( 2.0f / sx, 0.0f, 0.0f, 0.0f ), Vec4f( 0.0f, -2.0f / sy, 0.0f, 0.0f ),
                 Vec4f( 0.0f, 0.0f, 1.0f, 0.0f ), Vec4f( -1.0f, 1.0f, 0.0f, 1.0f )
             );
@@ -793,7 +793,7 @@ void RenderService::ensure_canvas_index_buf_( uint32_t p_needed_ids )
     canvas_ibo_size = new_capacity;
 }
 
-Mat4 RenderService::camera_perspective_get_impl( CameraAttribs& attribs )
+Mat4f RenderService::camera_perspective_get_impl( CameraAttribs& attribs )
 {
     // Reuse the cached matrix unless a projection input changed. Compare floats bitwise
     // so we recompute exactly when a value changes, without tripping -Wfloat-equal.
@@ -815,7 +815,7 @@ Mat4 RenderService::camera_perspective_get_impl( CameraAttribs& attribs )
     const auto zz       = -f / ( f - n );     // used to remap z to [0,1]
     const auto wz       = -f * n / ( f - n ); // used to remap z [0,1]
 
-    attribs.cached_proj = Mat4(
+    attribs.cached_proj = Mat4f(
         Vec4f( x_scale, 0, 0, 0 ), // scale the x coordinates of the projected point
         Vec4f( 0, y_scale, 0, 0 ), // scale the y coordinates of the projected point
         Vec4f( 0, 0, zz, -1 ),     // set w = -z

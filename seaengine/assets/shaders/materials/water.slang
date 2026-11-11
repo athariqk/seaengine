@@ -168,7 +168,7 @@ public struct WaterMaterial : ISpatialMaterial {
         float3 N = normalize(float3(-gradient.x, 1.0, -gradient.y));
         float3 V = normalize(CAMERA_POSITION - g.WorldPos);
 
-        float foam_factor = smoothstep(0.0, 1.0, gradient.z * 0.75) * exp(-dist * 0.0005);
+        float foam_factor = smoothstep(0.0, 1.0, gradient.z * 0.75);
         float fresnel = lerp(pow(saturate(1.0 - dot(V, N)), 5.0 * exp(-2.69 * roughness)) / (1.0 + 22.7 * pow(roughness, 1.5)), 1.0, REFLECTANCE);
 
         SurfaceOutput o;

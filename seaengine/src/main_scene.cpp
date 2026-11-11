@@ -12,11 +12,10 @@
 #include <ncore/runtime/resources/material.h>
 #include <ncore/runtime/resources/mesh.h>
 #include <ncore/runtime/resources/shader.h>
-#include <ncore/services/io/input_service.h>
 #include <ncore/services/video/render_service.h>
 #include <ncore/utils/config.h>
-#include <ncore/utils/log.h>
 
+#include "components.h"
 #include "editor/editor_bootstrap.h"
 #include "water/water_mesh.h"
 #include "water/water_sim.h"
@@ -28,15 +27,33 @@ namespace sea {
 void MainScene::on_ready()
 {
     get_ecs()
-        .system( "FreeCamUpdater" )
-        .with<ActiveCameraTag, Transform3DComponent, CameraComponent, InputComponent>()
+        .system( "Flycam_Mover" )
+        .with<ActiveCameraTag, Transform3DComponent, CameraComponent, InputComponent, PlayerFlyCamComponent>()
         .in( EcsSystemPhase::UPDATE )
         .each( []( EcsIterState& it ) {
-            auto xform = it.get_component<Transform3DComponent>();
-            auto input = it.get_component<InputComponent>();
+            auto xform  = it.get_component_or_null<Transform3DComponent>();
+            auto input  = it.get_component_or_null<InputComponent>();
+            auto flycam = it.get_component_or_null<PlayerFlyCamComponent>();
 
             auto dt = static_cast<float>( it.delta_time() );
-            xform->translation += xform->rotation * input->direction * input->magnitude * dt;
+
+            float yaw_amount    = input->angular_delta.x * flycam->mouse_sensitivity * dt;
+            float pitch_amount  = input->angular_delta.y * flycam->mouse_sensitivity * dt;
+            float roll_amount   = input->angular_delta.z * flycam->roll_rate * dt;
+            float scroll_amount = input->mouse_wheel.y;
+
+            if (input->is_mouse_captured) {
+                scroll_amount = 0.0f;
+                yaw_amount    = 0.0f;
+                pitch_amount  = 0.0f;
+            }
+
+            const float speed_shift = scroll_amount * flycam->speed_shift_rate * dt;
+            const float new_speed   = std::clamp( flycam->speed + speed_shift, flycam->min_speed, flycam->max_speed );
+            flycam->delta_speed     = new_speed - flycam->speed;
+            flycam->speed           = new_speed;
+
+            xform->translation += xform->rotation * input->direction * flycam->speed * dt;
 
             // 6DOF camera rotation.
             // NOTE: suffers from the so called "holonomy" where if you
@@ -49,10 +66,6 @@ void MainScene::on_ready()
 
             // i can't get the above working correctly without unwanted roll
             // so have the one below for now...
-
-            const float yaw_amount   = input->angular_delta.x * dt;
-            const float pitch_amount = input->angular_delta.y * dt;
-            const float roll_amount  = input->angular_delta.z * dt;
 
             // FPS-style cam
 
@@ -77,9 +90,13 @@ void MainScene::on_ready()
 
     auto main_camera = root()->create_child( "MainCamera" );
     main_camera->add_component<ActiveCameraTag>();
-    main_camera->add_component<Transform3DComponent>();
+    main_camera->add_component<Transform3DComponent>( Transform3DComponent{
+        .translation = Vec3f( 0, 350, 0 ),
+        .rotation    = Quaternion( -60.0f, Vec3f::up() ) * Quaternion( -25.0f, Vec3f::right() )
+    } );
     main_camera->add_component<CameraComponent>( CameraComponent{ .z_near = 1.0f, .z_far = 500000.0f } );
     main_camera->add_component<InputComponent>();
+    main_camera->add_component<PlayerFlyCamComponent>();
 
     create_environment();
     create_water( main_camera );
@@ -156,7 +173,7 @@ void MainScene::create_water( Node* camera )
     NC_VERIFY( camera );
     NC_FAIL_MSG_RET( skybox_cubemap, "Skybox cubemap must be created before water" );
 
-    auto cam_component = camera->get_component<CameraComponent>();
+    auto cam_component = camera->get_component_or_null<CameraComponent>();
 
     auto water_sim = register_water_sim( this );
 
@@ -197,7 +214,7 @@ void MainScene::create_water( Node* camera )
     material->set_param( "horizonDistance", cam_component->z_far * horizon_fade_threshold );
     material->set_param( "morphTransitionWidth", morph_width );
 
-    auto* sim     = water_sim->get_component<WaterSimComponent>();
+    auto* sim     = water_sim->get_component_or_null<WaterSimComponent>();
     sim->material = material;
     water_sim->notify_changed<WaterSimComponent>();
 

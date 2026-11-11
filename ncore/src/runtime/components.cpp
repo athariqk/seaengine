@@ -2,13 +2,13 @@
 
 namespace nc {
 
-Mat4 nc::Transform3DComponent::to_matrix() const
+Mat4f nc::Transform3DComponent::to_matrix() const
 {
-    Mat3 r = rotation.to_rotation_matrix();
+    Mat3f r = rotation.to_rotation_matrix();
 
     // clang-format off
 	// TransformMatrix = Translation * Rotation * scale
-	Mat4 matrix = Mat4(
+	Mat4f matrix = Mat4f(
 		Vec4f( scale.x * r.col0.x, scale.x * r.col1.x, scale.x * r.col2.x, 0 ),
 		Vec4f( scale.y * r.col0.y, scale.y * r.col1.y, scale.y * r.col2.y, 0 ),
 		Vec4f( scale.z * r.col0.z, scale.z * r.col1.z, scale.z * r.col2.z, 0 ),
@@ -19,7 +19,7 @@ Mat4 nc::Transform3DComponent::to_matrix() const
     return matrix;
 }
 
-void Transform3DComponent::from_matrix( const Mat4& xform )
+void Transform3DComponent::from_matrix( const Mat4f& xform )
 {
     // this is adapted from ImGuizmo::DecomposeMatrixToComponents
 
@@ -27,7 +27,7 @@ void Transform3DComponent::from_matrix( const Mat4& xform )
     scale.y = Vec3f( xform.col1.x, xform.col1.y, xform.col1.z ).length();
     scale.z = Vec3f( xform.col2.x, xform.col2.y, xform.col2.z ).length();
 
-    Mat4 r = xform.ortho_normalize();
+    Mat4f r = xform.ortho_normalize();
 
     Vec3f euler;
     euler.x  = atan2f( r.col1.z, r.col2.z );
@@ -46,19 +46,19 @@ static inline float col_length( const Vec4f& c )
     return std::sqrt( c.x * c.x + c.y * c.y + c.z * c.z );
 }
 
-Mat4 Transform3DComponent::parent_contrib( const Mat4& parent_global ) const
+Mat4f Transform3DComponent::parent_contrib( const Mat4f& parent_global ) const
 {
-    Mat4 T = Mat4::identity();
+    Mat4f T = Mat4f::identity();
     if (inherit_position)
         T.col3 = Vec4f( parent_global.col3.x, parent_global.col3.y, parent_global.col3.z, 1.0f );
 
-    Mat4 R = Mat4::identity();
+    Mat4f R = Mat4f::identity();
     if (inherit_rotation) {
-        R      = Mat4::ortho_normalize( parent_global );
+        R      = Mat4f::ortho_normalize( parent_global );
         R.col3 = Vec4f( 0, 0, 0, 1 );
     }
 
-    Mat4 S = Mat4::identity();
+    Mat4f S = Mat4f::identity();
     if (inherit_scale) {
         S.col0.x = col_length( parent_global.col0 );
         S.col1.y = col_length( parent_global.col1 );

@@ -21,7 +21,9 @@ struct WindowService::Impl {
     SDL_Window* get_sdl_window( uint32_t id )
     {
         auto window = SDL_GetWindowFromID( static_cast<SDL_WindowID>( id ) );
-        NC_VERIFY_MSG( window, std::format( "FAIL to get SDL window with ID {}: {}", id, SDL_GetError() ).c_str() );
+        NC_FAIL_MSG_RETVAL(
+            window, nullptr, std::format( "FAIL to get SDL window with ID {}: {}", id, SDL_GetError() ).c_str()
+        );
         return window;
     }
 
@@ -112,36 +114,36 @@ uint32_t WindowService::window_create( WindowFlag flags )
     return static_cast<uint32_t>( id );
 }
 
-void WindowService::window_set_parent( uint32_t window_id, uint32_t parent ) const
+void WindowService::window_set_parent( WinID p_window_id, uint32_t parent ) const
 {
-    auto window     = pImpl->get_sdl_window( window_id );
+    auto window     = pImpl->get_sdl_window( p_window_id );
     auto parent_win = pImpl->get_sdl_window( parent );
     if (!SDL_SetWindowParent( window, parent_win )) {
         NC_LOG_ERROR_C(
-            log::GRAPHICS, "FAIL to set parent for window {} to {}: {}", window_id, parent, SDL_GetError()
+            log::GRAPHICS, "FAIL to set parent for window {} to {}: {}", p_window_id, parent, SDL_GetError()
         );
     }
 }
 
-void WindowService::window_set_position( uint32_t window_id, Vec2i position ) const
+void WindowService::window_set_position( WinID p_window_id, Vec2i position ) const
 {
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     if (!SDL_SetWindowPosition( window, position.x, position.y )) {
-        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set position for window {}: {}", window_id, SDL_GetError() );
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set position for window {}: {}", p_window_id, SDL_GetError() );
     }
 }
 
-void WindowService::window_set_centered( uint32_t window_id ) const
+void WindowService::window_set_centered( WinID p_window_id ) const
 {
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     if (!SDL_SetWindowPosition( window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED )) {
-        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set centered for window {}: {}", window_id, SDL_GetError() );
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set centered for window {}: {}", p_window_id, SDL_GetError() );
     }
 }
 
-void WindowService::window_set_visible( uint32_t window_id, bool visible ) const
+void WindowService::window_set_visible( WinID p_window_id, bool visible ) const
 {
-    auto window  = pImpl->get_sdl_window( window_id );
+    auto window  = pImpl->get_sdl_window( p_window_id );
     bool success = false;
     if (visible) {
         success = SDL_ShowWindow( window );
@@ -149,133 +151,135 @@ void WindowService::window_set_visible( uint32_t window_id, bool visible ) const
         success = SDL_HideWindow( window );
     }
     if (!success)
-        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set visibility for window {}: {}", window_id, SDL_GetError() );
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set visibility for window {}: {}", p_window_id, SDL_GetError() );
 }
 
-Vec2i WindowService::window_get_resolution( uint32_t window_id ) const
+Vec2i WindowService::window_get_resolution( WinID p_window_id ) const
 {
     int width = 0, height = 0;
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     if (!SDL_GetWindowSizeInPixels( window, &width, &height )) {
-        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to get resolution for window {}: {}", window_id, SDL_GetError() );
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to get resolution for window {}: {}", p_window_id, SDL_GetError() );
     }
     return Vec2i( width, height );
 }
 
-void WindowService::window_set_resolution( uint32_t window_id, Vec2i resolution )
+void WindowService::window_set_resolution( WinID p_window_id, Vec2i resolution )
 {
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     if (!SDL_SetWindowSize( window, resolution.x, resolution.y )) {
-        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set resolution for window {}: {}", window_id, SDL_GetError() );
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set resolution for window {}: {}", p_window_id, SDL_GetError() );
     }
 }
 
-void WindowService::window_set_icon( uint32_t window_id, const IconDesc& p_icon ) const
+void WindowService::window_set_icon( WinID p_window_id, const IconDesc& p_icon ) const
 {
-    auto window     = pImpl->get_sdl_window( window_id );
+    auto window     = pImpl->get_sdl_window( p_window_id );
     const auto size = p_icon.rgba.size();
     auto dst        = memalloc( size );
     std::memcpy( dst, p_icon.rgba.data(), size );
     auto surf = SDL_CreateSurfaceFrom( p_icon.width, p_icon.height, SDL_PIXELFORMAT_RGBA32, dst, p_icon.width * 4 );
     if (!SDL_SetWindowIcon( window, surf )) {
-        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set icon for window {}: {}", window_id, SDL_GetError() );
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set icon for window {}: {}", p_window_id, SDL_GetError() );
     }
     SDL_DestroySurface( surf );
     memfree( dst );
 }
 
-void WindowService::window_set_title( uint32_t window_id, StringView title ) const
+void WindowService::window_set_title( WinID p_window_id, StringView title ) const
 {
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     if (!SDL_SetWindowTitle( window, title.data() )) {
-        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set title for window {}: {}", window_id, SDL_GetError() );
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set title for window {}: {}", p_window_id, SDL_GetError() );
     }
 }
 
-void WindowService::window_set_fullscreen( uint32_t window_id, bool fullscreen )
+void WindowService::window_set_fullscreen( WinID p_window_id, bool fullscreen )
 {
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     if (!SDL_SetWindowFullscreen( window, fullscreen )) {
-        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set fullscreen for window {}: {}", window_id, SDL_GetError() );
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set fullscreen for window {}: {}", p_window_id, SDL_GetError() );
     }
 }
 
-void WindowService::window_set_mouse_confinement( uint32_t window_id, const Rect2f& rect ) const
+void WindowService::window_set_mouse_confinement( WinID p_window_id, const Rect2f& rect ) const
 {
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     SDL_Rect sdl_rect{
         static_cast<int>( rect.x ), static_cast<int>( rect.y ), static_cast<int>( rect.w ), static_cast<int>( rect.h )
     };
     if (!SDL_SetWindowMouseRect( window, &sdl_rect )) {
-        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to confine mouse for window {}: {}", window_id, SDL_GetError() );
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to confine mouse for window {}: {}", p_window_id, SDL_GetError() );
     }
 }
 
-void WindowService::window_clear_mouse_confinement( uint32_t window_id ) const
+void WindowService::window_clear_mouse_confinement( WinID p_window_id ) const
 {
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     if (!SDL_SetWindowMouseRect( window, nullptr )) {
-        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to clear mouse confinement for window {}: {}", window_id, SDL_GetError() );
+        NC_LOG_ERROR_C(
+            log::GRAPHICS, "FAIL to clear mouse confinement for window {}: {}", p_window_id, SDL_GetError()
+        );
     }
 }
 
-void WindowService::window_set_mouse_grab( uint32_t window_id, bool grabbed ) const
+void WindowService::window_set_mouse_grab( WinID p_window_id, bool grabbed ) const
 {
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     if (!SDL_SetWindowMouseGrab( window, grabbed )) {
-        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set mouse grab for window {}: {}", window_id, SDL_GetError() );
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set mouse grab for window {}: {}", p_window_id, SDL_GetError() );
     }
 }
 
-void WindowService::window_set_mouse_position( uint32_t window_id, Vec2f position ) const
+void WindowService::window_set_mouse_position( WinID p_window_id, Vec2f position ) const
 {
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     SDL_WarpMouseInWindow( window, position.x, position.y );
 }
 
-bool WindowService::window_get_mouse_locked( uint32_t window_id ) const
+bool WindowService::window_get_relative_mouse_mode( WinID p_window_id ) const
 {
-    auto window = pImpl->get_sdl_window( window_id );
-    return SDL_GetWindowRelativeMouseMode( window );
+    auto window = pImpl->get_sdl_window( p_window_id );
+    return window ? SDL_GetWindowRelativeMouseMode( window ) : false;
 }
 
-void WindowService::window_set_mouse_locked( uint32_t window_id, bool enabled ) const
+void WindowService::window_set_relative_mouse_mode( WinID p_window_id, bool enabled ) const
 {
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     SDL_SetWindowRelativeMouseMode( window, enabled );
 }
 
-void WindowService::window_text_input_start( uint32_t window_id ) const
+void WindowService::window_text_input_start( WinID p_window_id ) const
 {
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     SDL_StartTextInput( window );
 }
 
-void WindowService::window_text_input_stop( uint32_t window_id ) const
+void WindowService::window_text_input_stop( WinID p_window_id ) const
 {
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     SDL_StopTextInput( window );
 }
 
-bool WindowService::window_pop( uint32_t window_id )
+bool WindowService::window_pop( WinID p_window_id )
 {
-    NC_LOG_DEBUG_C( log::GRAPHICS, "Destroying SDL window, ID: {}", window_id );
-    auto window = pImpl->get_sdl_window( window_id );
+    NC_LOG_DEBUG_C( log::GRAPHICS, "Destroying SDL window, ID: {}", p_window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
     if (!window) {
         return false;
     }
     SDL_DestroyWindow( window );
-    auto erased = std::erase( pImpl->window_ids, window_id );
+    auto erased = std::erase( pImpl->window_ids, p_window_id );
     NC_ASSERT_MSG( erased > 0, "FAIL removing window id from cache" );
     return true;
 }
 
-uint32_t WindowService::get_main_window_id() const
+WinID WindowService::get_main_window_id() const
 {
-    return pImpl->window_ids.empty() ? -1 : pImpl->window_ids.front();
+    return pImpl->window_ids.empty() ? INVALID_WIN_ID : pImpl->window_ids.front();
 }
 
-void WindowService::set_cursor_type( CursorType cursor_type )
+void WindowService::cursor_set_type( CursorType cursor_type )
 {
     auto cursor = pImpl->mouse_cursors[cursor_type];
     if (cursor) {
@@ -283,7 +287,7 @@ void WindowService::set_cursor_type( CursorType cursor_type )
     }
 }
 
-void WindowService::set_cursor_visible( bool visible )
+void WindowService::cursor_set_visible( bool visible )
 {
     if (visible) {
         SDL_ShowCursor();
@@ -292,7 +296,7 @@ void WindowService::set_cursor_visible( bool visible )
     }
 }
 
-bool WindowService::get_cursor_visible() const
+bool WindowService::cursor_get_visible() const
 {
     return SDL_CursorVisible();
 }
@@ -317,9 +321,9 @@ bool WindowService::show_message_box( MessageBoxType type, const String& title, 
     return SDL_ShowSimpleMessageBox( flags, title.c_str(), message.c_str(), window );
 }
 
-void* WindowService::get_native_handle( uint32_t window_id ) const
+void* WindowService::get_native_handle( WinID p_window_id ) const
 {
-    auto window = pImpl->get_sdl_window( window_id );
+    auto window = pImpl->get_sdl_window( p_window_id );
 
     void* native_handle = nullptr;
     if (auto props = SDL_GetWindowProperties( window )) {

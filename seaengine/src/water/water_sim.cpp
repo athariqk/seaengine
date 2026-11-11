@@ -84,8 +84,7 @@ static void apply_cascade_params( const WaterSimComponent& p_sim, nc::Ref<nc::Ma
     for (int i = 0; i < p_sim.cascade_count; ++i) {
         const auto& c = p_sim.cascades[i];
         scales[i]     = nc::Vec4f(
-            1.0f / c.scale.tile_length.x, 1.0f / c.scale.tile_length.y, c.scale.displacement_scale,
-            c.scale.normal_scale
+            1.0f / c.scale.tile_length.x, 1.0f / c.scale.tile_length.y, c.scale.displacement_scale, c.scale.normal_scale
         );
     }
     p_material->set_param( "numCascades", static_cast<unsigned int>( p_sim.cascade_count ) );
@@ -104,7 +103,7 @@ nc::Node* register_water_sim( nc::Scene* p_scene )
         .observer( "WaterSim_OnSet" )
         .on<WaterSimComponent>( nc::ecs::ON_SET )
         .each( []( nc::EcsIterState& it ) {
-            auto sim = it.get_component<WaterSimComponent>();
+            auto sim = it.get_component_or_null<WaterSimComponent>();
             for (int i = 0; i < sim->cascade_count; i++) {
                 sim->cascades[i].should_generate_spectrum = true;
             }
@@ -115,7 +114,7 @@ nc::Node* register_water_sim( nc::Scene* p_scene )
 
     auto result = p_scene->root()->create_child( "WaterSim" );
     result->add_component<WaterSimComponent>();
-    auto ws_cmp           = result->get_component<WaterSimComponent>();
+    auto ws_cmp           = result->get_component_or_null<WaterSimComponent>();
     ws_cmp->cascade_count = 1;
 
     auto& app_cfg = p_scene->get_app_ctx()->config;
@@ -138,8 +137,8 @@ nc::Node* register_water_sim( nc::Scene* p_scene )
         .with<WaterSimComponent>()
         .in( nc::EcsSystemPhase::UPDATE )
         .each( []( nc::EcsIterState& it ) {
-            auto vid = it.world().get_singleton<nc::VideoServices>();
-            auto sim = it.get_component<WaterSimComponent>();
+            auto vid = it.world().get_singleton_const_or_null<nc::VideoServices>();
+            auto sim = it.get_component_or_null<WaterSimComponent>();
             g_waves.update(
                 *vid->renderer, static_cast<float>( it.delta_time() ),
                 { sim->cascades, static_cast<size_t>( sim->cascade_count ) }

@@ -72,7 +72,7 @@ void ToolbarPanel::draw_contents( nc::Scene& )
         // resolved instance so every entity referencing it picks the change up.
         auto query = ecs_world.query( "MaterialComponentOwners" ).with<nc::MaterialOverrideComponent>().build();
         for (auto entity : query.entities()) {
-            auto* override = entity.get_component<nc::MaterialOverrideComponent>();
+            auto* override = entity.get_component_or_null<nc::MaterialOverrideComponent>();
             if (!override->material)
                 continue;
 

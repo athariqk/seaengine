@@ -1,5 +1,6 @@
 #include "slang_module_compiler.h"
 
+#include <chrono>
 #include <filesystem>
 #include <sstream>
 #include <vector>
@@ -271,8 +272,19 @@ Error SlangModuleCompiler::compile( StringView p_input, StringView p_output, Ass
 
     set_search_paths( ctx.search_paths );
 
+    // A source reload cannot reuse a session: Slang's module cache is keyed by
+    // module name and refuses to replace a module whose source digest changed
+    // (`ModuleAlreadyLoadedWithDifferentSource`), and there is no public
+    // invalidation API. `ctx.skip_cache` means "the file on disk changed", so it
+    // has to rebuild the session. Everything else (including the standard
+    // library already loaded into the global session) is still shared.
     if (!ensure_session( ctx.skip_cache ))
         return Error::FAIL;
+
+    const auto compile_start = std::chrono::steady_clock::now();
+    auto elapsed_ms          = [&]( const std::chrono::steady_clock::time_point& p_from ) {
+        return std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - p_from ).count();
+    };
 
     auto fs_path      = std::filesystem::path( p_input.data() );
     auto fullpath_str = fs_path.string();
@@ -280,6 +292,7 @@ Error SlangModuleCompiler::compile( StringView p_input, StringView p_output, Ass
 
     slang::IModule* module = nullptr;
     {
+        const auto parse_start = std::chrono::steady_clock::now();
         Slang::ComPtr<slang::IBlob> diags;
         module = compile_session->loadModule( fullpath_str.c_str(), diags.writeRef() );
 
@@ -291,6 +304,10 @@ Error SlangModuleCompiler::compile( StringView p_input, StringView p_output, Ass
         if (!module) {
             return Error::FAIL;
         }
+
+        NC_LOG_INFO_C(
+            log::IO, "Shader '{}' parsed (module + includes) in {:.1f} ms", path_key, elapsed_ms( parse_start )
+        );
     }
 
     // See also https://docs.shader-slang.org/en/latest/compilation-api.html#get-target-kernel-code
@@ -318,6 +335,7 @@ Error SlangModuleCompiler::compile( StringView p_input, StringView p_output, Ass
 
     for (auto& entry_point : entry_points) {
         slang::IEntryPoint* ep = entry_point.get();
+        const auto stage_start = std::chrono::steady_clock::now();
 
         slang::IComponentType* components[] = { module, ep };
         Slang::ComPtr<slang::IComponentType> composed;
@@ -398,13 +416,13 @@ Error SlangModuleCompiler::compile( StringView p_input, StringView p_output, Ass
         const auto stage = linked_ep_layout->getStage();
 
         NC_LOG_INFO_C(
-            log::IO, "Shader '{}' entry point '{}' compiled (stage={}, {} bytes)", path_key,
+            log::IO, "Shader '{}' entry point '{}' compiled (stage={}, {} bytes, {:.1f} ms)", path_key,
             ep->getFunctionReflection()->getName(),
             stage == SLANG_STAGE_VERTEX     ? "VS"
             : stage == SLANG_STAGE_FRAGMENT ? "PS"
             : stage == SLANG_STAGE_COMPUTE  ? "CS"
                                             : "?",
-            spirv_code->getBufferSize()
+            spirv_code->getBufferSize(), elapsed_ms( stage_start )
         );
         ShaderModuleDesc entry_out;
         entry_out.entrypoint = ep->getFunctionReflection()->getName();
@@ -480,6 +498,7 @@ Error SlangModuleCompiler::compile( StringView p_input, StringView p_output, Ass
         return err;
     }
 
+    NC_LOG_INFO_C( log::IO, "Shader '{}' fully compiled in {:.1f} ms", path_key, elapsed_ms( compile_start ) );
     return Error::OK;
 }
 
@@ -505,10 +524,16 @@ bool SlangModuleCompiler::ensure_session( bool p_recreate_session )
     sd.searchPaths             = search_path_ptrs_.data();
     sd.searchPathCount         = static_cast<SlangInt>( search_path_ptrs_.size() );
 
+    const auto session_start = std::chrono::steady_clock::now();
     if (SLANG_FAILED( global_session->createSession( sd, compile_session.writeRef() ) )) {
         NC_LOG_ERROR_C( log::GRAPHICS, "SlangModuleCompiler: failed to create compile session" );
         return false;
     }
+
+    NC_LOG_INFO_C(
+        log::GRAPHICS, "Slang compile session created in {:.1f} ms",
+        std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - session_start ).count()
+    );
 
     session_created = true;
     return true;

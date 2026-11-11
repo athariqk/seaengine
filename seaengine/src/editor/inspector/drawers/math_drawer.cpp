@@ -200,7 +200,7 @@ bool draw_rect2i_property( PropertyDrawContext& ctx )
 
 bool draw_matrix3f_property( PropertyDrawContext& ctx )
 {
-    auto m       = ctx.edit<nc::Mat3>();
+    auto m       = ctx.edit<nc::Mat3f>();
     bool changed = false;
     ImGui::PushID( "mat" );
 
@@ -223,7 +223,7 @@ bool draw_matrix3f_property( PropertyDrawContext& ctx )
 
 bool draw_matrix4f_property( PropertyDrawContext& ctx )
 {
-    auto m       = ctx.edit<nc::Mat4>();
+    auto m       = ctx.edit<nc::Mat4f>();
     bool changed = false;
     ImGui::PushID( "mat" );
 

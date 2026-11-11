@@ -118,11 +118,11 @@ void EditorSelection::draw_gizmos( Editor& p_editor )
     auto& scene   = p_editor.get_scene();
     auto renderer = scene.get_app_ctx()->services.resolve<nc::RenderService>();
 
-    auto* xform = selected->get_component<nc::Transform3DComponent>();
+    auto* xform = selected->get_component_or_null<nc::Transform3DComponent>();
     if (!xform)
         return;
 
-	const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
 
     ImGuizmo::SetDrawlist( ImGui::GetBackgroundDrawList() );
     ImGuizmo::SetRect( vp->Pos.x, vp->Pos.y, vp->Size.x, vp->Size.y );
@@ -136,7 +136,7 @@ void EditorSelection::draw_gizmos( Editor& p_editor )
     if (!cam_node)
         return;
 
-    auto cam = cam_node->get_component_const<nc::CameraComponent>();
+    auto cam = cam_node->get_component_const_or_null<nc::CameraComponent>();
     if (!cam)
         return;
 
@@ -144,14 +144,14 @@ void EditorSelection::draw_gizmos( Editor& p_editor )
     auto projection_mat = renderer->camera_perspective_get( cam->source );
     auto view_mat       = cam_attribs->transform.affine_inverse();
 
-    auto* parent           = selected->get_parent();
-    auto* parent_xform     = parent ? parent->get_component<nc::Transform3DComponent>() : nullptr;
-    nc::Mat4 parent_global = parent_xform ? parent_xform->global : nc::Mat4::identity();
-    nc::Mat4 contrib       = xform->parent_contrib( parent_global );
+    auto* parent            = selected->get_parent();
+    auto* parent_xform      = parent ? parent->get_component_or_null<nc::Transform3DComponent>() : nullptr;
+    nc::Mat4f parent_global = parent_xform ? parent_xform->global : nc::Mat4f::identity();
+    nc::Mat4f contrib       = xform->parent_contrib( parent_global );
 
-    nc::Mat4 world = xform->global;
-    auto mode      = p_editor.get_settings().global_xform_gizmo ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
-    auto operation = static_cast<ImGuizmo::OPERATION>( p_editor.get_settings().xform_gizmo_operation );
+    nc::Mat4f world = xform->global;
+    auto mode       = p_editor.get_settings().global_xform_gizmo ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
+    auto operation  = static_cast<ImGuizmo::OPERATION>( p_editor.get_settings().xform_gizmo_operation );
 
     if (ImGuizmo::Manipulate( view_mat.data(), projection_mat.data(), operation, mode, world.data() ))
         xform->from_matrix( contrib.affine_inverse() * world );

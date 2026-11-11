@@ -1,10 +1,6 @@
 #pragma once
 
-#include <memory>
-#include <span>
-
 #include <ncore/core/collection.h>
-#include <ncore/object/reference.h>
 #include <ncore/services/service.h>
 #include <ncore/structs/rect.h>
 #include <ncore/structs/vector.h>
@@ -26,6 +22,9 @@ struct NCAPI IconDesc {
     int height = 0;
     Span<const std::byte> rgba;
 };
+
+using WinID                           = uint32_t;
+static constexpr WinID INVALID_WIN_ID = UINT32_MAX;
 
 /**
  * @brief WindowService defines an interface for OS window/display management.
@@ -64,33 +63,33 @@ public:
     void set_default_icon( const IconDesc& p_icon );
 
     uint32_t window_create( WindowFlag flags = DEFAULT_WINDOW_FLAGS );
-    void window_set_parent( uint32_t window_id, uint32_t parent ) const;
+    void window_set_parent( WinID p_window_id, uint32_t parent ) const;
     /**
      * @brief Request that the window's position be set.
      *
      * If the window is in an exclusive fullscreen or maximized state, this
      * request has no effect.
      */
-    void window_set_position( uint32_t window_id, Vec2i position ) const;
+    void window_set_position( WinID p_window_id, Vec2i position ) const;
     /**
      * @brief Center the window's position.
      *
      * If the window is in an exclusive fullscreen or maximized state, this
      * request has no effect.
      */
-    void window_set_centered( uint32_t window_id ) const;
-    void window_set_visible( uint32_t window_id, bool visible ) const;
-    Vec2i window_get_resolution( uint32_t window_id ) const;
+    void window_set_centered( WinID p_window_id ) const;
+    void window_set_visible( WinID p_window_id, bool visible ) const;
+    Vec2i window_get_resolution( WinID p_window_id ) const;
     /**
      * @brief Request that the size of a window's client area be set.
      *
      * If the window is in a fullscreen or maximized state, this request has no
      * effect.
      */
-    void window_set_resolution( uint32_t window_id, Vec2i resolution );
-    void window_set_icon( uint32_t window_id, const IconDesc& p_icon ) const;
-    void window_set_title( uint32_t window_id, StringView title ) const;
-    void window_set_fullscreen( uint32_t window_id, bool fullscreen );
+    void window_set_resolution( WinID p_window_id, Vec2i resolution );
+    void window_set_icon( WinID p_window_id, const IconDesc& p_icon ) const;
+    void window_set_title( WinID p_window_id, StringView title ) const;
+    void window_set_fullscreen( WinID p_window_id, bool fullscreen );
 
     /**
      * @brief Confines the mouse cursor to a rectangle within the window.
@@ -99,12 +98,12 @@ public:
      * @param rect Bounds in window coordinates; the rect does not scale with
      * the window, so it must be updated after window resizes.
      */
-    void window_set_mouse_confinement( uint32_t window_id, const Rect2f& rect ) const;
+    void window_set_mouse_confinement( WinID p_window_id, const Rect2f& rect ) const;
 
     /**
      * @brief Removes the mouse confinement rect set for the window.
      */
-    void window_clear_mouse_confinement( uint32_t window_id ) const;
+    void window_clear_mouse_confinement( WinID p_window_id ) const;
 
     /**
      * @brief Grabs the mouse cursor to the window, unlike confinement which
@@ -113,46 +112,46 @@ public:
      * becomes visible again only once ungrab (and focus) returns.
      * @see window_set_mouse_confinement
      */
-    void window_set_mouse_grab( uint32_t window_id, bool grabbed ) const;
+    void window_set_mouse_grab( WinID p_window_id, bool grabbed ) const;
 
     /**
      * @brief Warps the mouse cursor to a position inside the window.
      * Generates a mouse motion event. No-op on some platforms (e.g. Remote
      * Desktop).
      */
-    void window_set_mouse_position( uint32_t window_id, Vec2f position ) const;
+    void window_set_mouse_position( WinID p_window_id, Vec2f position ) const;
 
-    bool window_get_mouse_locked( uint32_t window_id ) const;
-    void window_set_mouse_locked( uint32_t window_id, bool enabled ) const;
+    bool window_get_relative_mouse_mode( WinID p_window_id ) const;
+    void window_set_relative_mouse_mode( WinID p_window_id, bool enabled ) const;
 
-    void window_text_input_start( uint32_t window_id ) const;
-    void window_text_input_stop( uint32_t window_id ) const;
+    void window_text_input_start( WinID p_window_id ) const;
+    void window_text_input_stop( WinID p_window_id ) const;
 
     /**
      * @brief Destroy the window with given ID.
      * @return True if success, false if an error occured.
      */
-    bool window_pop( uint32_t window_id );
+    bool window_pop( WinID p_window_id );
 
     /**
-     * @return The first window ID, or MAX_UINT32 if none exist.
+     * @return The first window ID, or INVALID_WIN_ID if none exist.
      */
-    uint32_t get_main_window_id() const;
+    WinID get_main_window_id() const;
 
     /**
      * @brief Sets the mouse cursor visual type globally.
      */
-    void set_cursor_type( CursorType cursor_type );
+    void cursor_set_type( CursorType cursor_type );
 
     /**
      * @brief Sets the mouse cursor visibility globally.
      */
-    void set_cursor_visible( bool visible );
+    void cursor_set_visible( bool visible );
 
     /**
      * @return True if the mouse cursor is currently visible.
      */
-    bool get_cursor_visible() const;
+    bool cursor_get_visible() const;
 
     /**
      * @brief Shows a message box on the main window.
@@ -162,7 +161,7 @@ public:
     /**
      * @return The window's native OS handle.
      */
-    void* get_native_handle( uint32_t window_id ) const;
+    void* get_native_handle( WinID p_window_id ) const;
 
     /**
      * @brief Updates the internal event queue.

@@ -457,6 +457,8 @@ ReflectionVisitor::build_record( const RecordDecl* rd, const std::string& qualif
             QualType pointee = elem_type->getPointeeType();
             f.is_cstring     = pointee->isCharType() && pointee.isConstQualified();
             elem_type        = pointee;
+        } else if (f.array_length > 0 && elem_type->isCharType()) {
+            f.is_cstring = true;
         }
 
         // Always desugar: typedef / using / elaborated → canonical type.

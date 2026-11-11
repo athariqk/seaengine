@@ -117,23 +117,24 @@ void Node::destroy_children()
     }
 }
 
-void Node::add_component( const types::TypeInfo* type, const void* data )
+void Node::add_component( const ConstTypedPtr& p_component_val )
 {
+    auto type = p_component_val.get_type();
     if (has_component_impl( type ))
         return;
     auto& ecs = scene->get_ecs();
-    ecs.set_component_impl( internal_id, type, data );
+    ecs.set_component_impl( internal_id, p_component_val );
     track_ecs_component( type, ecs.register_component_type( type ) );
 }
 
-const void* Node::get_component_const( const types::TypeInfo* type ) const
+const void* Node::get_component_const_or_null( const types::TypeInfo* type ) const
 {
-    return scene->get_ecs().get_component_const( internal_id, type );
+    return scene->get_ecs().get_component_const_or_null( internal_id, type );
 }
 
-void* Node::get_component( const types::TypeInfo* type ) const
+void* Node::get_component_or_null( const types::TypeInfo* type ) const
 {
-    return scene->get_ecs().get_component_impl( internal_id, type );
+    return scene->get_ecs().get_component_impl_or_null( internal_id, type );
 }
 
 Span<Component> Node::get_components()

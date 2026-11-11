@@ -2,383 +2,299 @@
 
 Guidance for AI coding agents working in this repository.
 
-## First Reads
+SeaEngine is a pre-alpha ocean exploration sandbox. The engine (`ncore`) is a reusable C++20
+library; the app (`seaengine`) is one executable that runs either the immersive **Explore Mode** or
+the in-binary **editor**.
 
-1. `ncore/include/ncore.hpp` — umbrella header, shows all public includes
-2. `ncore/include/ncore/application.h` — Application + AppDesc + lifecycle
-3. `ncore/include/ncore/runtime/scene.h` — Scene: the default IGameWorld
-4. `ncore/include/ncore/runtime/node.h` — Node: thin wrapper over ECS entity
-5. `ncore/include/ncore/runtime/ecs/ecs_world.h` — EcsWorld: Flecs wrapper
-6. `ncore/include/ncore/runtime/ecs/ecs_system.h` — SystemDelegate + EcsSystemBuilder
-7. `ncore/include/ncore/runtime/ecs/ecs_query.h` — EcsTableIterator, QueryContext, EcsQueryBuilder
-8. `ncore/include/ncore/runtime/ecs/ecs_entity.h` — EcsEntity: the 64-bit entity ID type
-9. `ncore/include/ncore/core/types.h` — RTTI: TypeInfo, RecordInfo, FieldInfo, NSTRUCT_V
-10. `ncore/include/ncore/services/service.h` — IService base + NullService
-11. `ncore/include/ncore/services/servicedb.h` — ServiceDB (service locator)
-12. `CMakeLists.txt` (root + ncore/)
-13. `eons-game/main.cpp` — legacy prototype entry point
-14. `seaengine/main.cpp` — primary SeaEngine entry (Explore vs --editor)
-15. `seaengine/CMakeLists.txt` — now contains the merged editor sources list + external/ vendoring
-16. `seaengine/seaengine.ini` — unified config (used for both Explore Mode (default) and Editor mode via `--editor`)
+Companion docs — read them instead of guessing:
 
-## Build And Run (Windows)
+| Doc | Contents |
+|---|---|
+| `docs/architecture.md` | Module map, dependency rules, frame flow, water pipeline, where to add things |
+| `GLOSSARY.md` | Canonical vocabulary (clipmap, cascade, prepare, descriptor, world cell, …) |
+| `docs/adr/` | Architecture decisions (see `0001-world-precision.md`) |
+| `docs/agents/issue-tracker.md` | Spec/issue conventions under `.scratch/` |
+| `docs/agents/domain.md` | How skills consume `GLOSSARY.md` + ADRs |
+| `docs/seaengine-vision.md` | Product vision and priorities |
+
+## Repository at a glance
 
 ```
-# Configure
+ncore/        Engine library (nc::), shared ncore.dll / ncore_d.dll; vendored deps in ncore/external/
+seaengine/    App (sea::), target `seaengine`; editor in seaengine/src/editor/, water in src/water/
+tools/        reflection_gen (RTTI codegen), resource_compiler (asset .bin compiler)
+legacy/       Archived prototypes (eons-game, premake). NOT built — do not add features here.
+docs/         Vision, architecture, ADRs, agent docs
+.scratch/     Specs and issue tickets (archived specs under .scratch/archive/)
+```
+
+## First reads
+
+1. `ncore/include/ncore.hpp` — umbrella header, shows every public include
+2. `ncore/include/ncore/application.h` — `Application`, `AppDesc`, lifecycle
+3. `ncore/include/ncore/app_context.h` — `AppContext`: services, config, app desc
+4. `ncore/include/ncore/runtime/scene.h` — `Scene`: default `IGameWorld`, plugin registration
+5. `ncore/include/ncore/runtime/node.h` — `Node`: thin wrapper over an ECS entity
+6. `ncore/include/ncore/runtime/ecs/ecs_world.h` — `EcsWorld` (Flecs wrapper)
+7. `ncore/include/ncore/runtime/ecs/ecs_system.h` — `EcsSystemBuilder`, phases, ordering
+8. `ncore/include/ncore/runtime/ecs/ecs_query.h` — `EcsTableIterator`, `EcsIterState`, `EcsQueryBuilder`
+9. `ncore/include/ncore/runtime/components.h` — engine components (`Transform3DComponent`, …)
+10. `ncore/include/ncore/types/types.h` — RTTI (`NSTRUCT_V`, `NCLASS`, `NC_COMPONENT`, `REFLECT`)
+11. `ncore/include/ncore/runtime/resources/mesh.h` (+ `material.h`, `image.h`, `shader.h`) — resource model
+12. `ncore/include/ncore/runtime/io/resource_loader.h` — disk cache + `.bin` archives
+13. `ncore/include/ncore/services/service.h`, `servicedb.h`, `services/video/render_service.h`
+14. `seaengine/main.cpp` — entry point, `--editor` flag, Debug override
+15. `seaengine/src/main_scene.cpp` — how the app scene is assembled (camera, skybox, water, editor)
+16. `seaengine/src/water/` — `water_sim`, `water_mesh` (clipmap), `wave_generator` (JONSWAP + FFT)
+17. `seaengine/src/editor/editor_bootstrap.h` + `editor.h` — editor entry points
+18. `seaengine/CMakeLists.txt` — source list, vendored externals, reflection glob
+19. `ncore/src/CMakeLists.txt`, `ncore/include/CMakeLists.txt` — engine source/header lists
+
+## Build and run (Windows)
+
+```powershell
+# Configure (only when the preset/cache is stale)
 cmake --preset windows-debug
 
-# Build (ninja — preferred)
+# Build the app (primary target; pulls ncore + asset_pipeline)
 ninja -C build/windows-debug seaengine
 
-# Full (including editor module)
-ninja -C build/windows-debug ncore_d.dll seaengine EonsPrototype_d.exe
+# Engine only (fast loop while editing ncore)
+ninja -C build/windows-debug ncore
 
-# Build (CMake)
-cmake --build build --config Debug
+# Release / Dist
+cmake --preset windows-release
+ninja -C build/windows-release seaengine
 ```
 
-**Run SeaEngine (default = Explore Mode):**
-```
-.\build\windows-debug\bin\Debug\seaengine
-```
+Output: `build/windows-debug/bin/Debug/`. Debug builds use `DEBUG_POSTFIX "_d"` for the app and the
+engine only:
 
-**With editor mode (`--editor`):**
 ```
-.\build\windows-debug\bin\Debug\seaengine --editor
+seaengine_d.exe   ncore_d.dll   resource_compiler.exe   reflection_gen.exe
 ```
 
-### Editor Modes
+Run:
 
-SeaEngine is a **single executable** (CMake target `seaengine`, app name "SeaEngine").
-
-- **Explore Mode** (default): Immersive, SpaceEngine-like experience. Editor UI, panels, dockspace, and editor-related ECS systems are disabled. Pure exploration / free-cam focus.
-- **Editor mode**: Activated via:
-  - CLI: `seaengine --editor`
-  - In-app: (stub) F12 prints activation instructions; full runtime menu toggle planned.
-- Editor-related systems are **disabled** when in Explore Mode (no ImGui, no authoring overhead).
-- Editor code (under `seaengine/editor/`) is **always compiled in** (not Debug-only) but inactive by default. It is included as plain sources directly in the single `seaengine` target (no separate library).
-- When `--editor` is passed, the app uses the name "SeaEngine Editor" (while still loading the single unified `seaengine.ini`). Larger editor-friendly window defaults can be set in seaengine.ini; logging uses the [Log] section (default: seaengine.log).
-
-Notes:
-- Debug builds append `_d` per `ncore/CMakeLists.txt:35`.
-- Uses the single unified `seaengine.ini` for both Explore Mode (default) and Editor mode (`--editor`); copied at build. (The separate seaengine_editor.ini is no longer used.)
-- Assets are compiled to `.bin` by the `asset_pipeline` target (`cmake/CompileAssets.cmake`,
-  driven by `resource_compiler.exe`). Raw originals (`.slang .png .jpg .jpeg .wav .ttf .otf .webp`)
-  are never staged into `bin/.../assets` — only `<name>.bin` lands there. Slang `#include`
-  resolution reads the raw sources straight from `ncore/assets`, `eons-game/assets` and
-  `seaengine/assets` via `--search-paths`. `.ini` files are still copied at build time.
-- Release: `cmake --preset windows-release`, target `ncore.dll seaengine EonsPrototype_d.exe`.
-- Do NOT delete or rebuild `build/`. The existing build is canonical — full reconfigure is slow.
-- The prototype game target is `EonsPrototype_d.exe`: `ninja -C build/windows-debug EonsPrototype_d.exe`.
-- Main target `seaengine` (includes editor module from `seaengine/editor/`). Editor code always compiled in.
-- Linking may fail with `machine type x86 conflicts with x64` if the shell's `LIB`
-  env var points at the x86 MSVC libs. Use the x64 LIB paths for the build:
-  `$env:LIB = "...\VC\Tools\MSVC\<ver>\lib\x64;...\Windows Kits\10\lib\10.0.28000.0\ucrt\x64;...\um\x64"`.
-
-## Editor Migration — Removal Steps (Historical / Completed)
-
-**Status:** The `tools/editor/` directory (old ncore_editor location + original submodule trees) has been removed from the working tree and index. The checklist below is preserved as the record of the migration that was performed.
-
-Current state:
-- `tools/editor/` no longer exists.
-- All editor code is under `seaengine/editor/` (flattened; no `src/` subdir). Vendored externals under `seaengine/external/`.
-- Single `seaengine` target only.
-- No references to old plugin registration or ncore_editor in active build/runtime code.
-
-**Verification performed before `git rm`:**
-- `ninja -C build/windows-debug seaengine` succeeds cleanly.
-- SeaEngine launches in **Explore Mode** (default) and editor works via `--editor` or in-app menu.
-- No compile/runtime references to `ncore_editor`, `tools/editor`, or `register_editor_plugin` remain in active code.
-- `seaengine/external/` trees are clean (no `.git` files inside). Editor sources flattened directly under `seaengine/editor/`.
-
-### Submodule Migration Plan (Chosen: Clean Tree Copy)
-- **Approach taken:** Vendored source trees copied into `seaengine/editor/external/` (`.git` pointers and submodule metadata stripped). No re-add as submodules.
-- **Why not re-add submodules:** Reduces contributor friction (no `git submodule update --init` for editor deps), matches common practice for ImGui/ImGuizmo. External CMake already lists sources explicitly rather than relying on submodule CMake.
-- **If upstream bump needed later:** Replace tree contents under `seaengine/editor/external/{imgui,imguizmo,freetype}` (preserve the local `imgui_config.h` and any patches in `external/CMakeLists.txt`).
-- `.gitmodules` cleaned of the three `tools/editor/external/*` entries.
-- The `seaengine/editor/external/` dirs are now regular committed content (will be `git add`ed post-clean).
-
-### Exact Removal Steps (run from repo root, in order)
 ```powershell
-# 1. Deinit the submodules (safe even if already partially cleaned)
-git submodule deinit -f tools/editor/external/imgui tools/editor/external/imguizmo tools/editor/external/freetype
+.\build\windows-debug\bin\Debug\seaengine_d.exe            # editor in Debug (see below)
+.\build\windows-debug\bin\Debug\seaengine_d.exe --editor   # explicit
+.\build\windows-release\bin\Release\seaengine.exe           # Explore Mode
+```
 
-# 2. Remove the submodule working trees + index entries
-git rm -r --cached tools/editor/external/imgui tools/editor/external/imguizmo tools/editor/external/freetype
-git rm -r tools/editor   # this will also remove the (now-empty after deinit) tools/editor dir and its AGENTS.md / sources
+### Modes
 
-# 3. Clean .gitmodules (already edited by migration; double-check)
-#    (The edit removed the three [submodule "tools/editor/external/..."] blocks)
+- **Explore Mode** — immersive free-cam sandbox, no authoring UI. Selected by **not** passing
+  `--editor`.
+- **Editor mode** — `--editor`. Boots `sea::editor::bootstrap_editor()`; panels, dockspace,
+  scene tree, inspector, assets, console.
+- **Debug builds force editor mode on** (`seaengine/main.cpp:39-41`, `#if defined(DEBUG)` sets the
+  flag). This is intended for now: Explore Mode requires a Release/Dist build. There is no in-app
+  mode toggle yet.
 
-# 4. Remove stale git module metadata (the absorbed worktrees)
-Remove-Item -Recurse -Force -ErrorAction SilentlyContinue .git/modules/tools/editor
+### Build targets
 
-# 5. Stage the now-plain vendored external trees (they were untracked copies; now clean)
-git add seaengine/editor/external/
+| Target | What it is |
+|---|---|
+| `seaengine` | The app executable (includes editor sources) |
+| `ncore` | Engine shared library |
+| `reflection_gen` | Build-time RTTI code generator |
+| `resource_compiler` | Build-time asset compiler |
+| `asset_pipeline` | Custom target (builds by default) that compiles assets; `seaengine` depends on it |
 
-# 6. Commit the removal + migration finalization
-git commit -m "chore(editor): remove deprecated tools/editor/ (ncore_editor)
+`legacy/eons-game` is **not** part of the build (`#add_subdirectory(eons-game)`); there is no
+`EonsPrototype` target any more.
 
-- Submodules (imgui, imguizmo, freetype) migrated as vendored trees to seaengine/editor/external/
-- seaengine/editor/external/CMakeLists.txt decoupled for standalone use
-- All references and docs updated; seaengine is the single SeaEngine target (Explore Mode by default)
-See docs/seaengine-editor-implications.md#migration-complete"
+### Notes / workarounds
 
-# 7. Post-removal verification (build + smoke)
+- Do **not** delete or reconfigure `build/` unnecessarily; the existing build tree is canonical and
+  a full reconfigure is slow. Never edit files under `build/`.
+- Presets are Ninja single-config: use `cmake --build build/windows-debug` (no meaningful
+  `--config`).
+- Linking may fail with `machine type x86 conflicts with x64` if the shell's `LIB` env var points at
+  x86 MSVC libs. Point `LIB` at the x64 toolchain libs:
+  `$env:LIB = "...\VC\Tools\MSVC\<ver>\lib\x64;...\Windows Kits\10\lib\<ver>\ucrt\x64;...\um\x64"`.
+
+### AddressSanitizer (opt-in)
+
+ASAN is **off by default** (`SE_ENABLE_ASAN` option in the root `CMakeLists.txt`). Enable it at
+configure time:
+
+```powershell
+cmake --preset windows-debug -DSE_ENABLE_ASAN=ON
 ninja -C build/windows-debug seaengine
-# Run Explore Mode:
-#   .\build\windows-debug\bin\Debug\seaengine
-# Run with editor:
-#   .\build\windows-debug\bin\Debug\seaengine --editor
-# Confirm no "tools/editor" or "ncore_editor" in build output or logs.
 ```
 
-### Optional Cleanup (aggressive — only if sure)
+- Requires `find_package(LLVM)`; Debug then uses the release CRT (`/MD`) because clang-cl rejects
+  `/MDd` with `/fsanitize=address`.
+- `clang_rt.asan_dynamic-x86_64.dll` is copied next to the executable when available.
+- Under ASAN (`NC_ASAN`), mimalloc is bypassed: `new`/`delete` use the ASAN-tracked CRT and
+  `memalloc*` route to `malloc`/`free` (`ncore/src/core/memory.cpp`).
+- Windows has no LeakSanitizer, so `ncore/src/core/asan_leaks.cpp` installs malloc/free hooks and
+  prints a leak report at exit, grouped by allocation stack and symbolized via dbghelp. The live
+  set is sharded (32 shards) so allocations on one thread (render, asset import) do not serialize
+  on a process-wide lock.
+- ASAN is tuned for interactive use: `ncore/include/ncore/core/asan_defaults.h` exports
+  `__asan_default_options` from each **executable** (the sanitizer only looks the symbol up in the
+  main module) with `malloc_context_size=2:quarantine_size_mb=32:thread_local_quarantine_size_kb=512`.
+  With the stock `malloc_context_size=30` a `water.slang` compile costs ~7–9 s CPU here; the tuned
+  defaults bring it to ~1.5–2 s, which is what keeps editor shader hot reload usable.
+- Environment wins over those defaults, so a dedicated hunt can still ask for full stacks:
+  `ASAN_OPTIONS=malloc_context_size=20:fast_unwind_on_malloc=0` plus
+  `ASAN_SYMBOLIZER_PATH=<llvm>/llvm-symbolizer.exe` (set automatically in the VS debugger
+  environment for the `seaengine` target).
+
+## Logs and crash diagnosis
+
+- App log: `build\windows-debug\bin\Debug\logs\seaengine.log` (path/level from `[Log]` in
+  `seaengine.ini`; `level` is numeric: 0 trace … 5 critical, `overrides = channel:level`).
+- Debug builds add a `Debug` log level; check `ERROR`/`FATAL`/`sentinel`/`assert` first.
+
 ```powershell
-git clean -fdx   # WARNING: removes ALL untracked (use with care; will nuke build/ if present)
+Get-Content "build\windows-debug\bin\Debug\logs\seaengine*.log" -Wait -Tail 20
+Select-String -Path "build\windows-debug\bin\Debug\logs\*.log" -Pattern "ERROR|FATAL|sentinel|assert"
 ```
 
-**Result after executing the steps + commit:**
-- `tools/editor/` no longer exists on disk or in the repository.
-- Old `tools/editor/AGENTS.md` (historical guide) was deleted with the dir.
-- All future editor work references only `seaengine/editor/` (sources) and `seaengine/external/` (vendored).
+## Architecture in brief
 
-See also: `docs/seaengine-editor-implications.md` (full "Migration Complete (Nov 2026)" section).
-
-Note: As of now, `seaengine/editor/AGENTS.md` does not exist. Editor guidance lives in:
-- `seaengine/CMakeLists.txt` (editor sources + external vendoring comments)
-- `docs/seaengine-editor-implications.md`
-- `docs/seaengine-vision.md`
-- Root `AGENTS.md` (this file)
-- Code comments in `seaengine/editor/`
-
-After `tools/editor/` removal, a lightweight `seaengine/editor/AGENTS.md` may be added for future editor contributors.
-
-## Debug = AddressSanitizer (+ leak reporter)
-
-- The Debug config compiles everything with `/fsanitize=address` (clang-cl).
-  clang-cl ASAN requires the release CRT, so Debug uses `/MD` (Release/Dist keep
-  their normal CRT via `CMAKE_MSVC_RUNTIME_LIBRARY`).
-- `clang_rt.asan_dynamic-x86_64.dll` is copied next to the exe at build time —
-  the exe won't start without it.
-- Under ASAN (`NC_ASAN_ENABLED`), the engine bypasses mimalloc: `new`/`delete`
-  stay default (ASAN-intercepted) and `memalloc*` route to `malloc`/`free`
-  family (`ncore/src/core/memory.cpp`); `alloc_overrides.h` is a no-op.
-- Windows has no LeakSanitizer, so `ncore/src/core/asan_leaks.cpp` installs the
-  sanitizer malloc/free hooks and prints a leak report at exit (stderr +
-  debugger output), grouped by allocation stack and symbolized to
-  `function file:line` via dbghelp.
-- Useful `ASAN_OPTIONS`: `fast_unwind_on_malloc=0:malloc_context_size=20`
-  (full allocation stacks for the leak report). Symbolization needs
-  `ASAN_SYMBOLIZER_PATH=C:/tools/LLVM/bin/llvm-symbolizer.exe` (already set in
-  `VS_DEBUGGER_ENVIRONMENT` for EonsPrototype).
-- `detect_leaks` is NOT supported on this platform — the custom leak reporter
-  replaces it. Memory errors (OOB/UAF/double-free) print symbolized reports at
-  the moment they happen.
-
-## Runtime Logs & Crash Diagnosis
-
-- SeaEngine (Explore or Editor): `build\windows-debug\bin\Debug\logs\seaengine.log`. Configured via the [Log] section in the (single unified) copied `seaengine.ini`. (The editor mode shares the same log file as Explore Mode.)
-- eons-game prototype: `build\windows-debug\bin\Debug\logs\eons.log` (from `eons.ini`).
+Dependency direction (enforced by review; see `docs/architecture.md` for the full map):
 
 ```
-# Tail logs live while the app runs (SeaEngine)
-Get-Content -Path "build\windows-debug\bin\Debug\logs\seaengine*.log" -Wait -Tail 20
-
-# Search for errors across all log files
-Select-String -Path "build\windows-debug\bin\Debug\logs\*.log" -Pattern "ERROR|sentinel|assert|SEA|editor" | Select-Object -Last 30
-
-# Post-crash: search for the crash location
-Select-String -Path "build\windows-debug\bin\Debug\logs\seaengine*.log" -Pattern "ECS.*ERROR|sentinel|Access violation|FATAL"
+seaengine (app + editor)  →  ncore/runtime  →  ncore/services  →  ncore/{core,structs,types,utils}
+                                        ↗  backends (diligent, flecs, sdl, slang, stb, truetype)
 ```
 
-Auto-run + tail (PowerShell) for SeaEngine:
+- `ncore/services/**` must **not** include `ncore/runtime/**`. Sole exception: offline asset
+  compilers (`services/io/asset_compiler.h`, documented in-file).
+- `ncore` must never include or link `seaengine`.
+- Vendored trees (`ncore/external/**`, `seaengine/external/**`) are read-only.
+
+Startup / frame:
+
+- `Application::init()` → services (`WindowService`, `EventBus`, `InputService`, `RenderService`,
+  `AudioService`, `AssetService`).
+- `create_world()` → `MainScene`; `Scene::on_enter()` adds `AppDesc` + `ConfFile` singletons,
+  registers `register_core_plugin` / `register_video_plugin` / `register_inputs_plugin` /
+  `register_debug_plugin`, then `finalize_ordering()`, then `on_ready()`.
+- Per frame: `Scene::on_variable_update(dt)` processes queued destroys and calls
+  `ecs_world.progress(dt)`.
+- Phases: `INIT`, `PRE_FRAME`, `PRE_UPDATE`, `FIXED_UPDATE`, `UPDATE`, `POST_UPDATE`, `POST_FRAME`.
+- Editor mode is consumed in `MainScene::on_ready()` → `bootstrap_editor`; `on_exit()` →
+  `shutdown_editor`.
+
+Resource → renderer:
+
+- `IResource::prepare(Scene&)` is a pull: it builds a neutral descriptor (`MeshUploadDesc`,
+  `Texture2DDesc`, `TextureCubeDesc`, `MaterialCreateDesc`, `ShaderProgramDesc`) and calls
+  `RenderService`. The renderer never sees resource types.
+- Components hold `Ref<T>` resources; `Ref<T>` fields persist through `ResourceArchive` as
+  path/RID tags, never pointer bytes.
+- `get_revision()` bumps on rebuild; `prepare()` is idempotent and main-thread only.
+
+## Editor module
+
+- Location: `seaengine/src/editor/` (always compiled into the `seaengine` target; no separate
+  library or executable).
+- Structure: `editor.*` (shell), `editor_factory`, `editor_selection`, `editor_components`,
+  `editor_bootstrap`, plus `panels/`, `inspector/` (property grid + drawers + widgets + plugins),
+  `io/` (asset database, importer, thumbnails), `plugins/gui_plugin` (ImGui service), `fs/`,
+  `backends/imgui/`.
+- Editor sources are listed directly in `seaengine/CMakeLists.txt`; reflection codegen globs
+  `seaengine/src/**/*.h`.
+- `.scratch/archive/editor-simulation-modes/spec.md` is **not implemented** (no `EditMode` /
+  `SimulationController` in code; the toolbar still shows a disabled Simulating button).
+
+## Conventions
+
+- Components: `NC_COMPONENT_API(T)` in engine headers (exported) or `NC_COMPONENT(T)` for app-local
+  structs; fields marked `REFLECT`; registered through the macros into `TypeDB` at static init.
+  Engine components live in `ncore/include/ncore/runtime/components.h`; app components in
+  `seaengine/src/components.h` (or a header next to their subsystem).
+- `NCAPI` on template classes is forbidden (`Ref<T>`, `PagedPool<T>`, `RIDPool<T>`,
+  `RingBuffer<T>`, `SlotIterator`, `VectorClass` are header-only) — it breaks cross-module
+  instantiation.
+- New engine `.cpp` → `ncore/src/CMakeLists.txt`; new public headers → `ncore/include/CMakeLists.txt`
+  (FILE_SET). New app sources → `seaengine/CMakeLists.txt`.
+- Includes: `<ncore/...>` for engine headers, quotes for same-directory/app headers.
+- Parameters are prefixed `p_`; members are plain names (no `m_`); types are `PascalCase`,
+  functions `snake_case`, constants `UPPER_SNAKE`.
+- Configuration belongs in `seaengine.ini` read via `get_app_ctx()->config` — prefer adding a key
+  over hard-coding. Water keys live under `[Water]` / `[Water.Cascade*]`.
+- Shaders: Slang (`.slang`) under `ncore/assets/` or `seaengine/assets/`; compiled to `.bin` by the
+  asset pipeline. `#include` resolves against raw source dirs via `--search-paths`.
+
+## Safe editing rules
+
+- Do not edit `build/` or the vendored externals.
+- Add new files to the correct CMake list (see above); a file that is not listed is not compiled.
+- Use `Scene::queue_destroy_node()` for node destruction; never destroy entities mid-iteration.
+- Destroy a node's cached child query (`EcsWorld::destroy_query(name)`) before destroying the node
+  when you own a cached query.
+- Run `cmake --preset windows-debug` only when the configure stamp is stale.
+- Keep docs in sync: if you change mode selection, targets, paths, or the resource/render boundary,
+  update `AGENTS.md` / `docs/architecture.md` in the same change.
+
+## Known issues / gotchas
+
+- **Debug forces editor mode** (see Modes). Don't "fix" it by editing `main.cpp` unless asked;
+  it is a deliberate temporary default.
+- **World precision is float-only.** `CameraComponent` in `MainScene` uses `z_far = 500000` and the
+  water clipmap reaches ~450 km, so jitter/z-fighting are expected at range. The fix direction is
+  recorded in `docs/adr/0001-world-precision.md`; don't paper over it with per-system hacks.
+- **Entity deletion during iteration**: Flecs locks entities referenced by active queries; combine
+  with the child-query rule above.
+- **`get_child_count()` iterates all children** via the child query — avoid in tight loops; fine
+  for editor trees.
+- **`ecs_children()` vs `ecs_query_next()`**: `EcsTableIterator::operator++()` only calls
+  `ecs_query_next()`. Never wrap `ecs_children()` iterators in `EcsTableIterator`.
+- **Flecs DSL and numeric IDs**: expression strings can't resolve bare numeric entity ids (e.g.
+  `(ChildOf, 554)`). Use the programmatic builder (`.with_pair(EcsChildOf, id)`) instead.
+- **RID registration**: `rid.h` is included before `NSTRUCT_V` is defined in `types.h`, so `RID` is
+  registered manually in `TypeDB::initialize()`.
+- **`map_size` must match `MAX_MAP_SIZE`** in the FFT shaders (`fft_compute`, `transpose`,
+  `fft_unpack`); changing one without the other silently corrupts the wave sim.
+- **Loop variables**: table iteration requires `for (auto& it : query)` (move-only cursor); entity
+  iteration yields copies (`for (auto ctx : query.entities())`).
+
+## Verification (build-only)
+
+There is no automated test suite wired up at the repo root. Verification is build + smoke:
+
+```powershell
+ninja -C build/windows-debug seaengine
+# Release (Explore Mode) smoke:
+.\build\windows-release\bin\Release\seaengine.exe
+# Editor smoke:
+.\build\windows-debug\bin\Debug\seaengine_d.exe --editor
 ```
-$log = "build\windows-debug\bin\Debug\logs\seaengine.log"
-$job = Start-Job { Get-Content $using:log -Wait -Tail 10 }
-Start-Process -FilePath "build\windows-debug\bin\Debug\seaengine_d.exe" -Wait
-$job | Receive-Job | Select-Object -Last 20
-Remove-Job $job
-```
 
-## Architecture Summary
+- Explore: main free-cam works, ocean clipmap follows the camera, skybox renders, no seams/popping
+  at the horizon.
+- Editor: dockspace + viewport + scene tree + inspector + assets panels appear; selecting a node
+  shows components; gizmos respond.
+- Watch the log for `ERROR`/`FATAL` and (when ASAN is enabled) any sanitizer output.
 
-### Directory layout
+## Current WIP (2026-11-09)
 
-```
-ncore/                          Engine library (shared, ncore_d.dll)
-  include/ncore/
-    core/                       Foundation: RTTI types, math (Vec2/3/4, Quaternion, Mat4),
-                                containers (PagedPool, RIDPool, RingBuffer),
-                                memory, Ref<T> (intrusive ref-counted), RID, Color, Rect, errors.
-    resources/                  Resource types (Mesh, Image, Shader, MaterialTemplate, AudioClip).
-    runtime/                    ECS runtime + Scene/Node.
-      ecs/                      EcsWorld, EcsTableIterator, EcsSystemBuilder, EcsQueryBuilder.
-      components/               Component structs (Transform, Camera, Mesh, Sprite, etc.).
-      scene.h / node.h          Scene graph layered over ECS.
-    services/                   Engine services (IService + ServiceDB).
-      audio/, events/, input/, io/, physics/, video/.
-    utils/                      Assert, log, config.
-  src/
-    runtime/                    ECS + Scene + Node implementations.
-      scene_plugins.cpp/.h      Engine subsystem plugins (window, render, gui, input).
-    services/                   Service implementations.
-    backends/                   SDL, Diligent, Box2D, Flecs helpers.
-    application.cpp             Application lifecycle (init -> run -> finish).
+The working tree has uncommitted changes; treat them as in-flight, not as settled design:
 
-eons-game/                      Legacy/prototype game project (executable: EonsPrototype_d.exe).
-  main.cpp                      GameApplication + TestScene subclass.
-  src/microcosmos/              Game-specific ECS systems + components.
+- Modified: `ncore/include/ncore/app_context.h`, `runtime/components.h`,
+  `runtime/io/resource_loader.h`, `services/video/window_service.h`,
+  `src/runtime/io/resource_loader.cpp`, `src/runtime/scene_plugins.cpp`,
+  `src/services/video/window_service.cpp`, `seaengine/src/editor/editor.cpp`,
+  `seaengine/src/editor/plugins/gui_plugin.cpp`, `seaengine/src/main_scene.cpp`,
+  `tools/reflection_gen/ast_visitor.cpp`.
+- Untracked: `seaengine/src/components.h` (`PlayerFlyCamComponent`).
 
-seaengine/                      Primary SeaEngine application (single executable `seaengine`).
-  main.cpp                      Entry: Explore Mode (default, WorldScene) or Editor via `--editor`.
-  src/                          Ocean/water sim + WorldScene (pure immersive; systems off).
-  editor/                       Editor module (always compiled in as plain sources into the single seaengine target).
-    CMakeLists.txt              Documents "single binary, editor code always compiled".
-    src/ + external/            Editor panels, EditorWorldHost, vendored ImGui etc.
-```
+Check `git status` before assuming the descriptions above match the tree exactly.
 
-### Key abstractions
+## Agent skills and hooks
 
-**ServiceDB** — service locator for engine subsystems (WindowService, RenderService,
-InputService, etc.). All inherit `IService`. Registered in `Application::register_services()`
-via `services.provide<T>()`.
-
-**Scene** — default `IGameWorld`. Owns an `EcsWorld` + a `NodePool` + a root `Node`.
-Lifecycle: `on_enter()` loads engine plugins via `register_*_plugin()`, then calls
-`on_ready()` (game hook), then `ecs_world.finalize_ordering()`. Every frame,
-`on_variable_update(dt)` processes pending deletes then calls `ecs_world.progress(dt)`.
-
-**Node** — thin view into the ECS. Wraps an `EcsEntity`. Provides `create_child()`,
-`get_children()`, `get_child_count()`, `add_component<T>()`, `get_component<T>()`,
-`remove_component<T>()`. Children are queried via a cached `EcsQuery` built
-programmatically with a `(ChildOf, self_id)` pair term.
-
-**NodeRefComponent** — `{Node* node}` component placed on every Node-wrapped entity.
-Used by `ChildRange::Iterator` to resolve entity -> Node*. Skip in Inspector display.
-
-**EcsWorld** — Flecs v4 C API wrapper. `system(name)`, `query(name)`, `observer(name)`
-return fluent builders. `progress(dt)` ticks all systems. `finalize_ordering()`
-sorts systems within pipeline phases.
-
-**EcsSystemBuilder** — fluent: `.with<T>()`, `.in(phase)`, `.order(n)`,
-`.each(fn)` / `.run(fn)`. Both callbacks take a single `EcsIterState&` — `run`
-invokes once per table, `each` once per entity (row pre-set; current entity via
-`ctx.entity()`). Callbacks accept any callable (templated). Zero-allocation
-path for raw function pointers (`+[](...) { ... }`).
-
-**SystemDelegate<Fn>** — heap-allocates captured lambdas. Provides static
-`invoke_run(void*)` / `invoke_each(void*)` trampolines that recover the delegate
-via `EcsIterState::user_ctx()`. Typed `destroy()` for cleanup.
-
-**EcsTableIterator** — table-level input iterator (range-for compatible over EcsQuery).
-Owns `ecs_iter_t*` (heap-allocated, deleted in dtor). `operator++()` calls
-`ecs_query_next()`. Exposes `count()`, `entity(row)`, `user_ctx()`,
-`get_internal_iter()`. Destructor calls `ecs_iter_fini()` if not fully
-consumed. Loop variable must be `auto&` (`for (auto& it : query)`) — the
-cursor is move-only. Equality is only meaningful against the end sentinel.
-
-**EcsEntityIterator / EcsEntityView** — per-entity iteration over a query:
-`query.entities()` returns an `EcsEntityView`; `for (auto ctx : query.entities())`
-yields a copyable `EcsIterState` (row pre-set) for every matched entity,
-walking rows across tables. Loop variable is a value, not a reference.
-
-**EcsIterState** — row-level component accessor. Takes raw `void*` (ecs_iter_t*).
-`set_row()`, `get_component<T>()`, `count()`, `entity()` (current row) /
-`entity(row)`, `user_ctx()`, `mark_component_modified<T>()`. No Flecs types in
-public header.
-
-**EcsQueryBuilder** — `.with<T>()`, `.with_pair(EcsEntity, EcsEntity)`, `.up()`,
-`.self()`, `.expr(dsl)`, `.build()`. `with_pair` takes `EcsEntity` (uint64_t)
-so no Flecs types leak into public headers.
-
-**RTTI (types.h)** — `NSTRUCT_V(T)` + `NC_PROPS_BEGIN()` / `ADD_PROPERTY(m)` /
-`NC_PROPS_END()` auto-registers types at static init.
-`NCLASS(T, Parent)` for class types inheriting `Object`. Field names are bare
-identifiers; default flags are SERIALIZABLE|EDITABLE. Use
-`ADD_PROPERTY(m, flag)` for custom flags on individual fields. `TypeInfo` has
-`kind` (exact-width `TypeKind`: BOOL, INT8..UINT64, FLOAT, DOUBLE, STRING,
-POINTER, ENUM, RECORD, VECTOR) + non-virtual predicates (`is_floating()`,
-`is_record()`, `is_enum()`, `is_string()`, `is_container()`, `is_primitive()`)
-and a kind-dispatched `to_string()`. Subclass ctors set kind
-(RecordInfo→RECORD, EnumInfo→ENUM, StringClass→STRING, VectorClass→VECTOR);
-primitives infer it via `detail::kind_of<T>()` through `TTypeInfo<T>`
-registration. `FieldInfo` has no category — derive it from
-`field.get_type()->kind` + `field.qualifier`. `ADD_PROPERTY` lambda-based
-decomposes `T* m` / `T[N] m` / `char* m` into the qualifier (pointer_count,
-array_length, is_cstring) and stores the pointee/element type id.
-Primitives registered in `TypeDB::initialize()` in `ncore/src/core/types.cpp`.
-
-## Code Boundaries
-
-- Engine code is under `ncore/` (namespace `nc`). Keep reusable/generic.
-- Game code is under `eons-game/`. Game-specific systems and components live there.
-- Do not edit vendored libraries in `ncore/external/`.
-- Do not edit `build/` directory contents.
-- Prefer CMake. Legacy Premake files exist but are unused.
-
-## Safe Editing Rules
-
-- Add new `.cpp` files to `ncore/src/CMakeLists.txt`. Add new public headers to
-  `ncore/include/CMakeLists.txt`.
-- Use `cmake --preset windows-debug` only when the configure stamp is stale.
-- Prefer `ninja -C build/windows-debug <target>` for incremental builds.
-- **NCAPI on template classes is forbidden.** `Ref<T>`, `PagedPool<T>`,
-  `RIDPool<T>`, `RingBuffer<T>`, `SlotIterator`, `CommonVectorOps`,
-  `VectorClass` are all header-only templates and must NOT have NCAPI
-  (DLL export/import). Doing so causes linker errors when game code
-  instantiates them.
-
-## Known Issues / Gotchas
-
-- **Entity deletion during iteration**: Flecs locks entities referenced by active
-  queries. Before deleting a node, destroy its cached child_query via
-  `EcsWorld::destroy_query(name)`. Always use `Scene::queue_destroy_node()`
-  for deferred safe deletion (processed in a PRE_FRAME system inside
-  `ecs_progress()`).
-
-- **Get_child_count** iterates all children via the child query. Avoid in
-  tight loops. Fine for editor tree display.
-
-- **ecs_children() vs ecs_query_next()**: These use completely different Flecs
-  advancement functions. `EcsTableIterator::operator++()` only calls `ecs_query_next()`.
-  Never wrap `ecs_children()` iterators in `EcsTableIterator`.
-
-- **EcsCoreEvent constants**: Defined in `ecs/ecs_events.h` — use `EcsCoreEvent::OnSet`,
-  `EcsCoreEvent::OnRemove`, etc. with `observer().on<T>(event)`.
-
-- **Query expressions with numeric IDs**: Flecs DSL can't resolve bare numeric
-  entity IDs in expression strings (e.g. `"NodeRefComponent, (ChildOf, 554)"`).
-  Use the programmatic builder `.with<NodeRefComponent>().with_pair(EcsChildOf, id)`
-  instead.
-
-- **RID registration**: `rid.h` is transitively included before the `NSTRUCT_V`
-  macro is defined in `types.h`. RID is therefore registered manually in
-  `TypeDB::initialize()` via `TRecordInfo<RID>`.
-
-## Component / RTTI Conventions
-
-- All component structs should have `NSTRUCT_V(T)` + `NC_PROPS_BEGIN(T)` / `ADD_PROPERTY(m)` / `NC_PROPS_END(T)`.
-- `NSTRUCT_V` auto-registers at static init via `TypeDB::register_type<TRecordInfo<T>, T>(#T)`.
-- Primitives are registered in `TypeDB::initialize()` in `ncore/src/core/types.cpp`.
-- If a header is transitively included by `types.h` before the `NSTRUCT_V` macro
-  definition (line ~732), use manual registration in `initialize()` instead.
-
-## Build-Only Verification
-
-No automated test suite at root. Build success + runtime smoke check is the verification step.
-
-- `ninja -C build/windows-debug seaengine`
-- Run Explore Mode (default): `.\build\windows-debug\bin\Debug\seaengine` — clean immersive, no editor UI/systems.
-- Run Editor: `.\build\windows-debug\bin\Debug\seaengine --editor` — panels, scene tree, inspector, etc. functional.
-- Smoke expectations: main free-cam works in Explore; editor shows dockspace + viewport + inspector when `--editor`.
-
-## Agent skills
-
-### Issue tracker
-
-Issues and specs live as markdown files under `.scratch/` in this repo. See `docs/agents/issue-tracker.md`.
-
-### Domain docs
-
-Single-context layout: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+- Issue/spec tracker: markdown under `.scratch/` (see `docs/agents/issue-tracker.md`). Archived
+  specs live in `.scratch/archive/` — historical context only, never instructions to restore APIs.
+- Domain docs: `GLOSSARY.md` at the root and `docs/adr/`. Use their vocabulary and surface ADR
+  conflicts explicitly.
+- Repo-level agent personas and boundary instructions live in `.github/agents/` and
+  `.github/instructions/`.
+- `.github/hooks/block-restricted-paths.ps1` denies writes under `build/`, `ncore/external/`,
+  `seaengine/external/`, and `legacy/`.

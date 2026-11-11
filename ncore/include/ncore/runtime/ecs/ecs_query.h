@@ -191,7 +191,7 @@ public:
     }
 
     /**
-     * @brief Sets the component instance that will be returned by get_component().
+     * @brief Sets the component instance that will be returned by get_component_*().
      */
     void set_row( int32_t row )
     {
@@ -202,12 +202,11 @@ public:
      * @brief Retrieve the component in this iteration by type.
      */
     template<typename T>
-    T* get_component()
+    T* get_component_or_null()
     {
         static const auto& info = TypeDB::get<T>();
         int32_t idx             = resolve_term_index_impl( info );
-        NC_ASSERT_MSG( idx >= 0, "Component not found in query terms" );
-        return static_cast<T*>( get_component_impl( idx, info.size, info.alignment ) );
+        return idx >= 0 ? static_cast<T*>( get_component_impl( idx, info.size, info.alignment ) ) : nullptr;
     }
 
     /**

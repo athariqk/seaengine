@@ -26,9 +26,9 @@ void register_gui_plugin( nc::Scene& scene )
         .in( nc::EcsSystemPhase::INIT )
         .order( 10 )
         .run( [&scene]( nc::EcsIterState& it ) {
-            auto io    = it.world().get_singleton<nc::IoServices>();
-            auto vid   = it.world().get_singleton<nc::VideoServices>();
-            auto state = it.get_component<EditorGuiComponent>();
+            auto io    = it.world().get_singleton_const_or_null<nc::IoServices>();
+            auto vid   = it.world().get_singleton_const_or_null<nc::VideoServices>();
+            auto state = it.get_component_or_null<EditorGuiComponent>();
 
             IMGUI_CHECKVERSION();
             state->imgui_ctx  = ImGui::CreateContext();
@@ -100,8 +100,8 @@ void register_gui_plugin( nc::Scene& scene )
         .observer( "GuiPlugin_Cleanup" )
         .on<EditorGuiComponent>( nc::ecs::ON_REMOVE )
         .run( []( nc::EcsIterState& it ) {
-            auto state = it.get_component<EditorGuiComponent>();
-            auto vid   = it.world().get_singleton<nc::VideoServices>();
+            auto vid   = it.world().get_singleton_const_or_null<nc::VideoServices>();
+            auto state = it.get_component_or_null<EditorGuiComponent>();
 
             // The editor plugin may have already nulled the current context
             // during its own cleanup, so make the GUI context current again
@@ -140,22 +140,31 @@ void register_gui_plugin( nc::Scene& scene )
         .in( nc::EcsSystemPhase::PRE_FRAME )
         .with<EditorGuiComponent>()
         .run( []( nc::EcsIterState& it ) {
-            auto io  = it.world().get_singleton<nc::IoServices>();
-            auto vid = it.world().get_singleton<nc::VideoServices>();
+            auto io  = it.world().get_singleton_const_or_null<nc::IoServices>();
+            auto vid = it.world().get_singleton_const_or_null<nc::VideoServices>();
 
-            ImGuiIO& gui_io  = ImGui::GetIO();
-            gui_io.DeltaTime = static_cast<float>( it.delta_time() );
+            auto working_window = vid->window->get_main_window_id();
+
+            ImGuiIO& gio  = ImGui::GetIO();
+            auto vp       = ImGui::GetMainViewport();
+            gio.DeltaTime = static_cast<float>( it.delta_time() );
+
+            const bool accepting_events = !vid->window->window_get_relative_mouse_mode( working_window );
+            gio.SetAppAcceptingEvents( accepting_events );
+
+            nc::Vec2f latest_mouse( gio.MousePos.x, gio.MousePos.y );
 
             for (const auto& ev : io->inputs->get_events()) {
                 std::visit(
                     [&]( auto&& e ) {
                         using T = std::decay_t<decltype( e )>;
                         if constexpr (std::is_same_v<T, nc::MouseMotionEvent>) {
-                            gui_io.AddMouseSourceEvent( ImGuiMouseSource_Mouse );
-                            gui_io.AddMousePosEvent( e.position.x, e.position.y );
+                            gio.AddMouseSourceEvent( ImGuiMouseSource_Mouse );
+                            gio.AddMousePosEvent( e.position.x, e.position.y );
+                            latest_mouse = e.position;
                         } else if constexpr (std::is_same_v<T, nc::MouseWheelEvent>) {
-                            gui_io.AddMouseSourceEvent( ImGuiMouseSource_Mouse );
-                            gui_io.AddMouseWheelEvent( e.scroll_x, e.scroll_y );
+                            gio.AddMouseSourceEvent( ImGuiMouseSource_Mouse );
+                            gio.AddMouseWheelEvent( e.scroll_x, e.scroll_y );
                         } else if constexpr (std::is_same_v<T, nc::MouseButtonEvent>) {
                             int button = -1;
                             if (e.button == nc::ButtonIndex::LEFT)
@@ -165,17 +174,17 @@ void register_gui_plugin( nc::Scene& scene )
                             else if (e.button == nc::ButtonIndex::MIDDLE)
                                 button = 2;
                             if (button != -1) {
-                                gui_io.AddMouseSourceEvent( ImGuiMouseSource_Mouse );
-                                gui_io.AddMouseButtonEvent( button, e.action == nc::ButtonAction::PRESS );
+                                gio.AddMouseSourceEvent( ImGuiMouseSource_Mouse );
+                                gio.AddMouseButtonEvent( button, e.action == nc::ButtonAction::PRESS );
                             }
                         } else if constexpr (std::is_same_v<T, nc::TextInputEvent>) {
-                            gui_io.AddInputCharactersUTF8( e.text );
+                            gio.AddInputCharactersUTF8( e.text );
                         } else if constexpr (std::is_same_v<T, nc::KeyEvent>) {
                             ImGuiKey key = key_to_imgui_key( e.key );
                             if (key != ImGuiKey_None) {
                                 bool down = e.action == nc::ButtonAction::PRESS;
-                                gui_io.AddKeyEvent( key, down );
-                                gui_io.SetKeyEventNativeData(
+                                gio.AddKeyEvent( key, down );
+                                gio.SetKeyEventNativeData(
                                     key, static_cast<int>( e.key ), 0, static_cast<int>( e.key )
                                 );
                             }
@@ -185,9 +194,46 @@ void register_gui_plugin( nc::Scene& scene )
                 );
             }
 
+            // mouse wrap around logic.
+            ImVec2 latest_mouse_but_imvec2_type( latest_mouse.x, latest_mouse.y );
+            if (accepting_events && !gio.AppFocusLost && ImGui::IsMousePosValid( &latest_mouse_but_imvec2_type ) &&
+                ImGui::IsMouseDragging( ImGuiMouseButton_Left ) && ImGui::IsAnyItemActive()) {
+                const float min_x = vp->Pos.x;
+                const float min_y = vp->Pos.y;
+                const float max_x = vp->Pos.x + vp->Size.x - 1.0f;
+                const float max_y = vp->Pos.y + vp->Size.y - 1.0f;
+
+                // land 1px inside the opposite edge so we don't immediately re-trigger.
+                nc::Vec2f wp = latest_mouse;
+                if (latest_mouse.x >= max_x)
+                    wp.x = min_x + 1.0f;
+                else if (latest_mouse.x <= min_x)
+                    wp.x = max_x - 1.0f;
+                if (latest_mouse.y >= max_y)
+                    wp.y = min_y + 1.0f;
+                else if (latest_mouse.y <= min_y)
+                    wp.y = max_y - 1.0f;
+
+                if (wp != latest_mouse) {
+                    const nc::Vec2f offset( wp.x - latest_mouse.x, wp.y - latest_mouse.y );
+
+                    vid->window->window_set_mouse_position( working_window, wp );
+
+                    // make the warped position the last queued one, then shift ImGui's history by
+                    // the same offset so next frame's MouseDelta is the real motion, not the jump.
+                    gio.AddMousePosEvent( wp.x, wp.y );
+                    if (ImGui::IsMousePosValid( &gio.MousePosPrev )) {
+                        gio.MousePosPrev.x += offset.x;
+                        gio.MousePosPrev.y += offset.y;
+                    }
+                    gio.MouseClickedPos[ImGuiMouseButton_Left].x += offset.x;
+                    gio.MouseClickedPos[ImGuiMouseButton_Left].y += offset.y;
+                }
+            }
+
             for (const auto& ev : vid->window->window_events()) {
                 if (auto focus = std::get_if<nc::WindowFocusEvent>( &ev )) {
-                    gui_io.AddFocusEvent( focus->focused );
+                    gio.AddFocusEvent( focus->focused );
                 }
             }
 
@@ -195,17 +241,17 @@ void register_gui_plugin( nc::Scene& scene )
             // SDL_Window* sdl_window =
             //    SDL_GetWindowFromID( static_cast<SDL_WindowID>( vid->Window->get_main_window_id() ) );
             // if (sdl_window) {
-            //    if (gui_io.WantTextInput) {
+            //    if (gio.WantTextInput) {
             //        SDL_StartTextInput( sdl_window );
             //    } else {
             //        SDL_StopTextInput( sdl_window );
             //    }
             //}
             // !!!! HACKKKKK
-            if (gui_io.WantTextInput) {
-                vid->window->window_text_input_start( vid->window->get_main_window_id() );
+            if (gio.WantTextInput) {
+                vid->window->window_text_input_start( working_window );
             } else {
-                vid->window->window_text_input_stop( vid->window->get_main_window_id() );
+                vid->window->window_text_input_stop( working_window );
             }
         } );
 
@@ -218,8 +264,8 @@ void register_gui_plugin( nc::Scene& scene )
         // viewport still reports WorkSize=1x1 and docking layouts bake 1px nodes.
         .order( -1000 )
         .each( []( nc::EcsIterState& it ) {
-            auto win = it.get_component<nc::WindowComponent>();
-            auto vid = it.world().get_singleton<nc::VideoServices>();
+            auto vid = it.world().get_singleton_const_or_null<nc::VideoServices>();
+            auto win = it.get_component_or_null<nc::WindowComponent>();
 
             nc::Vec2i size = vid->renderer->swapchain_get_size( win->swapchain );
 
@@ -235,13 +281,13 @@ void register_gui_plugin( nc::Scene& scene )
         .with<nc::MainWindowTag, nc::WindowComponent>()
         .in( nc::EcsSystemPhase::POST_UPDATE )
         .each( []( nc::EcsIterState& it ) {
-            auto vid   = it.world().get_singleton<nc::VideoServices>();
-            auto state = it.world().get_singleton<EditorGuiComponent>();
+            auto vid   = it.world().get_singleton_const_or_null<nc::VideoServices>();
+            auto state = it.world().get_singleton_const_or_null<EditorGuiComponent>();
 
             ImGui::Render();
 
             auto wanted_cursor = state->cursor_map.at( ImGui::GetMouseCursor() );
-            vid->window->set_cursor_type( wanted_cursor );
+            vid->window->cursor_set_type( wanted_cursor );
 
             ImDrawData* dd = ImGui::GetDrawData();
             if (!dd || dd->DisplaySize.x <= 0 || dd->DisplaySize.y <= 0 || !state->canvas_item) {

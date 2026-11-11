@@ -259,10 +259,7 @@ void Editor::draw_menu_bar()
     auto& app_desc = scene.get_app_ctx()->app_desc;
 
     char version[64];
-    std::snprintf(
-        version, sizeof( version ), "%d.%d.%d-%s", app_desc.version.major, app_desc.version.minor,
-        app_desc.version.patch, app_desc.version.identifier.c_str()
-    );
+    app_desc.version.get_formatted( version, sizeof( version ) );
 
     ImGui::SameLine();
     const float text_w = ImGui::CalcTextSize( version ).x;

@@ -16,19 +16,24 @@ namespace nc {
  * @brief A semantic version representation for the application.
  */
 struct REFLECT NCAPI AppVersion {
-    REFLECT int major         = 0;
-    REFLECT int minor         = 0;
-    REFLECT int patch         = 0;
-    REFLECT String identifier = "n";
+    REFLECT int major           = 0;
+    REFLECT int minor           = 0;
+    REFLECT int patch           = 0;
+    REFLECT char identifier[32] = "n";
+
+    void get_formatted( char* p_buffer, size_t p_size ) const
+    {
+        std::snprintf( p_buffer, p_size, "v%d.%d.%d-%s", major, minor, patch, identifier );
+    }
 };
 
 /**
  * @brief AppDesc can be used to initialize an app with the given specification.
  */
 struct REFLECT NCAPI AppDesc {
-    REFLECT String name;                     // Name of the application.
+    REFLECT char name[64];                   // Name of the application.
     REFLECT AppVersion version;              // Semantic version of the application.
-    REFLECT String config_file;              // Relative path to the application's config file.
+    REFLECT char config_file[64];            // Relative path to the application's config file.
     REFLECT CommandLineParser* cmdline_args; // The command-line arguments provided to the application.
 };
 

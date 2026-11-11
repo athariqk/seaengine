@@ -149,7 +149,7 @@ public:
     void compute_dispatch( uint32_t x, uint32_t y, uint32_t z );
 
     struct CameraAttribs {
-        Mat4 transform = Mat4::identity();
+        Mat4f transform = Mat4f::identity();
         float fov      = 1.5708f; // a.k.a angle-of-view (in radians).
         float z_near   = 0.1f;    // Near clipping plane.
         float z_far    = 100.0f;  // Far clipping plane.
@@ -157,7 +157,7 @@ public:
 
         // cached perspective projection.
         // recomputed only when the projection inputs change.
-        Mat4 cached_proj;
+        Mat4f cached_proj;
         float cached_fov     = -1.0f;
         float cached_znear   = 0.0f;
         float cached_zfar    = 0.0f;
@@ -166,7 +166,7 @@ public:
 
     RID camera_create();
     CameraAttribs* camera_attribs_get( RID camera );
-    Mat4 camera_perspective_get( RID camera );
+    Mat4f camera_perspective_get( RID camera );
 
     RID spatial_item_create();
     void spatial_item_set_mesh( RID p_spatial_item, RID p_gpu_mesh );
@@ -174,7 +174,7 @@ public:
      * @brief Get GPU mesh bound to a spatial item (0 when none/unowned).
      */
     RID spatial_item_get_mesh( RID p_spatial_item );
-    void spatial_item_set_transform( RID p_spatial_item, const Mat4& p_transform );
+    void spatial_item_set_transform( RID p_spatial_item, const Mat4f& p_transform );
     void spatial_item_set_material( RID p_spatial_item, RID p_material );
     /**
      * @brief Draw a spatial (3D) item.
@@ -290,7 +290,7 @@ public:
 private:
     void ensure_canvas_vertex_buf_( uint32_t p_needed_verts );
     void ensure_canvas_index_buf_( uint32_t p_needed_ids );
-    Mat4 camera_perspective_get_impl( CameraAttribs& attribs );
+    Mat4f camera_perspective_get_impl( CameraAttribs& attribs );
 
     RenderSettings settings;
     Ptr<GfxInterface> gfx_api;
@@ -313,8 +313,8 @@ private:
     uint32_t canvas_ibo_size = 0;
 
     struct SpatialInstanceData {
-        Mat4 model_matrix;
-        Mat4 normal_matrix;
+        Mat4f model_matrix;
+        Mat4f normal_matrix;
     };
 
     // Keeps the C++ block, the size Diligent publishes to VkPushConstantRange, and
@@ -325,7 +325,7 @@ private:
     );
 
     struct CanvasInstanceData {
-        Mat4 view_proj_matrix; // 2D ortho projection for the canvas pass
+        Mat4f view_proj_matrix; // 2D ortho projection for the canvas pass
     };
 
     static_assert(

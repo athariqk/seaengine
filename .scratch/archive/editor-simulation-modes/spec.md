@@ -1,8 +1,14 @@
 # Spec: Editor Edit / Simulation / Runtime Split
 
-**Status:** Draft (2026-11-06)
-**Owner:** (to be assigned)
-**Related:** Editor plugin (`tools/editor/`), Scene / EcsWorld lifecycle
+> **ARCHIVED — NOT IMPLEMENTED (2026-11-09).** This is design intent only. There is no `EditMode`
+> or `SimulationController` in the code, and the toolbar still shows a disabled "Simulating"
+> button. All `tools/editor/` paths below are historical: the editor now lives in
+> `seaengine/src/editor/` and is booted via `sea::editor::bootstrap_editor()`. Note also that the
+> editor is always compiled in and **Debug builds force editor mode on**.
+
+**Status:** Archived — not implemented (2026-11-06 draft)
+**Owner:** (unassigned)
+**Related:** `seaengine/src/editor/`, Scene / EcsWorld lifecycle
 
 ## 1. Overview & Goals
 

@@ -4,6 +4,7 @@
 #include <ncore/object/object_info.h>
 #include <ncore/runtime/ecs/ecs_entity.h>
 #include <ncore/runtime/ecs/ecs_query.h>
+#include <ncore/types/variant.h>
 
 namespace nc {
 
@@ -120,10 +121,9 @@ public:
 
     /**
      * @brief Create and add a component to this Node.
-     * @param type The runtime type of the component.
-     * @param data Initial data.
+     * @param p_component_val the component type with optional initial data.
      */
-    void add_component( const types::TypeInfo* type, const void* data = nullptr );
+    void add_component( const ConstTypedPtr& p_component_val );
 
     /**
      * @brief Create and add a component to this Node.
@@ -132,44 +132,43 @@ public:
     template<class T, class... Args>
     void add_component( Args&&... args )
     {
-        auto type = TypeDB::find<T>();
         if constexpr (sizeof...( Args ) != 0) {
             T val( std::forward<Args>( args )... );
-            add_component( type, &val );
+            add_component( ConstTypedPtr::create( val ) );
         } else {
-            add_component( type );
+            add_component( TypeDB::find<T>() );
         }
     }
 
     /**
      * @brief Get immutable pointer to component instance, no staging.
      */
-    const void* get_component_const( const types::TypeInfo* type ) const;
+    const void* get_component_const_or_null( const types::TypeInfo* type ) const;
     /**
      * @brief Get mutable pointer to component instance.
-     * @return The matching component owned by this node.
+     * @return The matching component owned by this node or nullptr if no match.
      */
-    void* get_component( const types::TypeInfo* type ) const;
+    void* get_component_or_null( const types::TypeInfo* type ) const;
 
     /**
      * @brief Get read-only pointer to component instance of type T.
-     * @return The matching component owned by this node or null if it does not exist.
+     * @return The matching component owned by this node or nullptr if no match.
      */
     template<class T>
-    const T* get_component_const() const
+    const T* get_component_const_or_null() const
     {
-        auto result = get_component_const( TypeDB::find<T>() );
+        auto result = get_component_const_or_null( TypeDB::find<T>() );
         return static_cast<const T*>( result );
     }
 
     /**
      * @brief Get read-write pointer to component instance of type T.
-     * @return The matching component owned by this node or null if it does not exist.
+     * @return The matching component owned by this node or nullptr if no match.
      */
     template<class T>
-    T* get_component()
+    T* get_component_or_null()
     {
-        auto result = get_component( TypeDB::find<T>() );
+        auto result = get_component_or_null( TypeDB::find<T>() );
         return static_cast<T*>( result );
     }
 

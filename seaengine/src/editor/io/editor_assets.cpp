@@ -550,7 +550,7 @@ void EditorAssets::refresh_materials_using_shader( nc::StringView shader_asset_p
 
     std::function<void( nc::Node& )> walk = [&]( nc::Node& node ) {
         // Check MaterialOverrideComponent
-        if (auto* ov = node.get_component<nc::MaterialOverrideComponent>()) {
+        if (auto* ov = node.get_component_or_null<nc::MaterialOverrideComponent>()) {
             if (ov->material) {
                 auto sh = ov->material->get_shader();
                 if (sh && sh->filepath == target_path) {
@@ -562,7 +562,7 @@ void EditorAssets::refresh_materials_using_shader( nc::StringView shader_asset_p
         }
 
         // Also check direct MeshInstance materials? (rare, most use override or asset mesh material)
-        if (auto* mi = node.get_component<nc::MeshInstanceComponent>()) {
+        if (auto* mi = node.get_component_or_null<nc::MeshInstanceComponent>()) {
             if (mi->mesh) {
                 // Mesh itself may hold a material; if the mesh asset was not reloaded,
                 // its internal material ref may still be old. We leave mesh asset reload

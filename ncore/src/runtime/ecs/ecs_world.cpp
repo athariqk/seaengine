@@ -199,7 +199,7 @@ void* EcsWorld::get_component_ptr( EcsEntity entity, const types::TypeInfo* type
 {
     if (!is_alive( entity ))
         return nullptr;
-    return get_component_impl( entity, type );
+    return get_component_impl_or_null( entity, type );
 }
 
 void EcsWorld::destroy_entity( EcsEntity entity )
@@ -438,10 +438,12 @@ EcsEntity EcsWorld::create_entity_impl( const String& name ) const
     return static_cast<EcsEntity>( result );
 }
 
-void EcsWorld::set_component_impl( EcsEntity eid, const types::TypeInfo* type, const void* data )
+void EcsWorld::set_component_impl( EcsEntity eid, const ConstTypedPtr& p_component_val )
 {
-    NC_VERIFY( type );
-    NC_FAIL_MSG_RET( type->is_record(), "Adding a non-record component is not possible." );
+    auto type = p_component_val.get_type();
+
+    NC_VERIFY_MSG( type, "Component must have valid type." );
+    NC_FAIL_MSG_RET( type->is_record(), "Adding a non-record component is not supported." );
     ecs_trace( "setting component %s to an entity (ID %d)", type->name, eid );
 
     EcsComponent cid = register_component_type( type );
@@ -456,6 +458,7 @@ void EcsWorld::set_component_impl( EcsEntity eid, const types::TypeInfo* type, c
         ecs_add_id( pImpl->world, eid, EcsSingleton );
     }
 
+    auto data = p_component_val.get_ptr();
     if (data) {
         ecs_set_id( pImpl->world, eid, cid, type->size, data );
     } else {
@@ -463,7 +466,7 @@ void EcsWorld::set_component_impl( EcsEntity eid, const types::TypeInfo* type, c
     }
 }
 
-void* EcsWorld::get_component_impl( EcsEntity cid, const types::TypeInfo* type ) const
+void* EcsWorld::get_component_impl_or_null( EcsEntity cid, const types::TypeInfo* type ) const
 {
     auto it = pImpl->comp_type_to_id.find( type );
     if (it == pImpl->comp_type_to_id.end())
@@ -474,7 +477,7 @@ void* EcsWorld::get_component_impl( EcsEntity cid, const types::TypeInfo* type )
     return ecs_get_mut_id( pImpl->world, cid, it->second );
 }
 
-const void* EcsWorld::get_component_const( EcsEntity cid, const types::TypeInfo* type ) const
+const void* EcsWorld::get_component_const_or_null( EcsEntity cid, const types::TypeInfo* type ) const
 {
     auto it = pImpl->comp_type_to_id.find( type );
     if (it == pImpl->comp_type_to_id.end())

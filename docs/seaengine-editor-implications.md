@@ -4,38 +4,45 @@ This document extracts key implications from [seaengine-vision.md](./seaengine-v
 
 The editor is not a neutral technical tool. For SeaEngine, it is a creative sanctuary where the same sense of wonder, awe, and inspiration must be preservable during creation.
 
-**Current Architecture (as of late 2026):**
+**Current Architecture (as of 2026-11-09):**
 
-- SeaEngine is a **single executable**.
-- Editor code lives as a module under `seaengine/editor/` (not a separate application).
-- Default launch is an immersive, SpaceEngine-like experience.
-- Editor mode is activated via `--editor` command-line flag (or in-app menu / toggle planned; currently F12 in Explore prints the hint).
-- Editor-related systems are **disabled** when editor mode is off.
-- Editor code is **always compiled in** (not Debug-only) but remains inactive by default.
+- SeaEngine is a **single executable** (CMake target `seaengine`, app name "SeaEngine").
+- Editor code is a module under `seaengine/src/editor/` (always compiled into the target, no
+  separate library or executable).
+- Release/Dist default launch is an immersive, SpaceEngine-like experience (**Explore Mode**).
+- Editor mode is activated with the `--editor` command-line flag.
+- **Debug builds force editor mode on** (`seaengine/main.cpp:39-41`): Explore Mode currently
+  requires a Release/Dist build. This is intentional for development.
+- There is **no in-app mode toggle yet** (no F12/menu switch; earlier notes about one are stale).
+- Editor-related systems are only registered when editor mode is on.
 
-**Migration status:** Old `ncore_editor` shared library + `register_editor_plugin` model retired. The previous separate `seaengine-editor` executable direction was superseded in favor of a single unified "SeaEngine" binary.
+**Migration status:** Old `ncore_editor` shared library + `register_editor_plugin` model retired.
+The previous separate `seaengine-editor` executable direction was superseded in favor of a single
+unified "SeaEngine" binary.
 
-`tools/editor/` (old location) is archived/deprecated. `eons-game` no longer references the editor plugin. See root `AGENTS.md` and `seaengine/editor/`.
+`tools/editor/` (old location) and `legacy/eons-game/` are archived/deprecated and not built. See
+root `AGENTS.md`, `docs/architecture.md`, and `seaengine/src/editor/`.
 
 ## Current Editor Mode Model
 
 SeaEngine uses a mode-based approach for the editor:
 
-- **Explore Mode** (default): Immersive, SpaceEngine-like experience. Editor UI and editor-related systems are disabled.
-- **Editor mode** can be activated in two ways:
-  1. Command line: `SeaEngine --editor`
-  2. In-app: A menu option to enable editor capability at runtime.
-- Editor-related systems are **disabled** when not in editor mode.
-- The editor code is **always compiled into the binary** (not guarded behind `DEBUG`). It is simply not active by default.
-- When switched to Explore Mode, all editor systems, UI, and related processing are turned off to keep the experience clean and performant.
+- **Explore Mode**: Immersive, SpaceEngine-like experience. No editor UI or editor systems.
+  Selected by omitting `--editor` (currently unreachable in Debug builds, see above).
+- **Editor mode**: `SeaEngine --editor` (or any Debug build). Boots
+  `sea::editor::bootstrap_editor()` from `MainScene::on_ready()`; panels, dockspace, scene tree,
+  inspector, assets, console, gizmos.
+- The editor code is **always compiled into the binary** (not guarded behind `DEBUG`). It is simply
+  not activated unless editor mode is on.
+- Shutdown is symmetric: `MainScene::on_exit()` → `sea::editor::shutdown_editor()`.
 
-This model prioritizes a high-quality default immersive experience while still making powerful authoring tools easily accessible.
+This model prioritizes a high-quality default immersive experience while still keeping powerful
+authoring tools in the same binary.
 
 Confirmed decisions:
 - Default mode is named **Explore Mode**.
-- Only `--editor` on the command line (plus an in-app menu to activate editor capability).
-- Editor-related systems are disabled when switched to Explore Mode.
-- Editor code is always compiled in (not Debug-only) and not active by default.
+- Mode selection is command-line only (`--editor`); Debug forces it on.
+- Editor code is always compiled in (not Debug-only) and not active outside editor mode.
 
 ---
 
@@ -192,15 +199,21 @@ This is cleaner for branding ("SeaEngine") and deployment, while still allowing 
 
 ### Alignment with Existing Work
 
-The `.scratch/editor-simulation-modes/spec.md` (Edit / Simulate / RuntimePreview + snapshot/revert) is already well-aligned with the vision. The "feeling" and "live editing during simulation" requirements in that spec are even more important in light of SeaEngine's goals.
+The archived spec `.scratch/archive/editor-simulation-modes/spec.md` (Edit / Simulate / RuntimePreview + snapshot/revert) is aligned with the vision but **not implemented**: there is no `EditMode` or `SimulationController` in code yet, and the toolbar still shows a disabled "Simulating" button. The "feeling" and "live editing during simulation" requirements in that spec are even more important in light of SeaEngine's goals.
 
 ---
 
 ## Concrete Recommendations for the Migration Architecture
 
+> **Historical (2026).** Everything from here to "Migration Complete (Nov 2026)" records how the
+> old `tools/editor/` + `ncore_editor` architecture was migrated. It is **not** a description of
+> the current tree and must not be executed as instructions. Current layout: editor sources live
+> in `seaengine/src/editor/` and are listed directly in `seaengine/CMakeLists.txt`.
+
 **User decisions (confirmed):**
 
-1. The editor code is **completely merged/absorbed** into `seaengine/editor/` as a module (no separate executable).
+1. The editor code is **completely merged/absorbed** into `seaengine/src/editor/` as a module (no
+   separate executable).
 2. Single executable named "SeaEngine" (CMake target: `seaengine`).
 3. Default mode is named **Explore Mode**.
 4. Only `--editor` command line (plus in-app menu).
@@ -214,12 +227,13 @@ This aligns strongly with the SeaEngine vision. The editor is now a first-class 
 ### 1. Target Structure (Current)
 
 - Single executable (CMake target: `seaengine`, app name "SeaEngine")
-- Editor code lives under `seaengine/editor/` as an internal module (included via `add_subdirectory`)
+- Editor code lives under `seaengine/src/editor/` as an internal module (sources listed directly in
+  `seaengine/CMakeLists.txt`; no `add_subdirectory`)
 - No separate editor executable
 
 **Consequences:**
 - One binary for both Explore Mode and authoring
-- Editor is activated at runtime via `--editor` or in-app menu
+- Editor is activated at runtime via `--editor` (forced on in Debug builds)
 - Simpler build, asset staging, and user experience story
 
 ### 2. Drop the Plugin Model Completely
@@ -236,14 +250,19 @@ The editor code lives under the SeaEngine project as a module (not a separate ex
 
 ```
 seaengine/
-├── editor/                  # Editor systems, panels, EditorWorldHost, etc.
-│   ├── CMakeLists.txt
-│   └── src/
 ├── main.cpp                 # Single SeaEngine entry point (decides mode)
-└── src/
+├── seaengine.ini            # Unified config (Explore + editor)
+├── external/                # Vendored ImGui / ImGuizmo / FreeType
+├── src/
+│   ├── main_scene.*         # Creates camera, skybox, water, then bootstraps the editor
+│   ├── components.h         # App-local components
+│   ├── water/               # Ocean subsystem
+│   └── editor/              # Editor module (panels, inspector, io, plugins, fs, backends)
+└── assets/                  # App raw assets
 ```
 
-Editor capability is activated at runtime (via `--editor` or in-app menu). Editor sources are listed directly as plain files inside `seaengine/CMakeLists.txt` (no separate `add_subdirectory(editor)` or editor CMakeLists.txt). Vendored dependencies live under `seaengine/external/`.
+Editor capability is activated at runtime via `--editor` (and forced on in Debug builds). Editor
+sources are listed directly as plain files inside `seaengine/CMakeLists.txt`.
 
 ### 4. World Ownership Model (Simplified by Decisions)
 
@@ -435,13 +454,13 @@ For SeaEngine specifically:
 
 - (Historical note) The editor (now a compiled-in module) loads components etc. from the unified `seaengine` binary when --editor. No separate loading path was ultimately needed.
 - Move toward a model where SeaEngine can provide a "module" (or just rely on reflection) that the editor can consume.
-- (Historical) Editor systems were never registered into WorldScene; Explore Mode deliberately has zero editor UI/systems. Editor code lives only under seaengine/editor/ and is activated exclusively via EditorWorldHost in the unified binary.
+- (Historical) Editor systems were never registered into WorldScene; Explore Mode deliberately has zero editor UI/systems. Editor code lives only under `seaengine/src/editor/` and is activated from `MainScene` via `bootstrap_editor()` in the unified binary.
 
 ### 8. Simulation Modes Integration
 
 **Recommendation:**
 
-Make the work described in `.scratch/editor-simulation-modes/spec.md` the foundation of the new editor's world management rather than an add-on.
+Make the work described in `.scratch/archive/editor-simulation-modes/spec.md` the foundation of the new editor's world management rather than an add-on.
 
 Specifically:
 
@@ -451,7 +470,7 @@ Specifically:
 
 ### 9. Build & Project Layout Recommendations
 
-- Editor sources are listed directly inside `seaengine/CMakeLists.txt` (the old `seaengine/editor/CMakeLists.txt` has been merged in and removed).
+- Editor sources are listed directly inside `seaengine/CMakeLists.txt` (there is no editor CMakeLists.txt).
 - No `add_subdirectory(editor)`.
 - Vendored externals are under `seaengine/external/` (add_subdirectory(external) from seaengine/CMakeLists.txt).
 - Main target: `seaengine` (plain sources from editor/ + src/)
@@ -477,15 +496,15 @@ Specifically:
 
 **Status:** Migration from the old `ncore_editor` shared library + plugin model to the current architecture is complete.
 
-Current model: Single `seaengine` executable (app name "SeaEngine") with editor as an internal module (`seaengine/editor/`). Default is **Explore Mode**. Editor mode is opt-in via `--editor` or in-app menu. Editor systems are disabled in Explore Mode. Editor code is always compiled in.
+Current model: single `seaengine` executable (app name "SeaEngine") with the editor as an internal module under `seaengine/src/editor/`. Release/Dist default is **Explore Mode**; editor mode is opt-in via `--editor` (Debug builds force it on). There is no in-app toggle yet. Editor systems only exist in editor mode, and editor code is always compiled in.
 
 ### Key Changes Delivered
 - Old `ncore_editor` shared library + `register_editor_plugin` model fully retired.
-- Editor code moved under `seaengine/editor/` as a module (not a separate executable).
+- Editor code moved under `seaengine/src/editor/` as a module (not a separate executable).
 - Single `seaengine` executable (app name "SeaEngine") adopted.
 - Default mode named **Explore Mode**.
-- Editor mode activated via `--editor` flag or in-app menu.
-- Editor systems disabled in Explore Mode.
+- Editor mode activated via `--editor` flag (forced on in Debug builds).
+- Editor systems exist only in editor mode.
 - Editor code always compiled in (not Debug-only) and not active by default.
 - Vendored dependencies (ImGui, ImGuizmo, FreeType) migrated as plain trees under `seaengine/external/` (moved out of editor/ in follow-up structural cleanup; editor/ sources flattened with no `src/` subdir).
 - `tools/editor/` (old top-level location) fully removed (git rm + deinit).

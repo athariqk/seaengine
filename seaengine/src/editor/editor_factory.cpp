@@ -32,8 +32,8 @@ void register_default_panels( Editor& editor )
     editor.register_drawer( nc::TypeDB::find<nc::Quaternion>(), draw_quaternion_property );
     editor.register_drawer( nc::TypeDB::find<nc::Rect2f>(), draw_rect2f_property );
     editor.register_drawer( nc::TypeDB::find<nc::Rect2i>(), draw_rect2i_property );
-    editor.register_drawer( nc::TypeDB::find<nc::Mat3>(), draw_matrix3f_property );
-    editor.register_drawer( nc::TypeDB::find<nc::Mat4>(), draw_matrix4f_property );
+    editor.register_drawer( nc::TypeDB::find<nc::Mat3f>(), draw_matrix3f_property );
+    editor.register_drawer( nc::TypeDB::find<nc::Mat4f>(), draw_matrix4f_property );
     editor.register_drawer( nc::TypeDB::find<nc::Color>(), draw_color_property );
     editor.register_drawer( nc::TypeDB::find<nc::RID>(), draw_rid_property );
 

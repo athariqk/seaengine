@@ -25,6 +25,7 @@ public:
 
     BasicTypedPtr() = default;
 
+    BasicTypedPtr( const types::TypeInfo* p_type ) noexcept : type( p_type ), ptr( nullptr ) {}
     BasicTypedPtr( const types::TypeInfo* p_type, Pointer p_ptr ) noexcept : type( p_type ), ptr( p_ptr ) {}
 
     // Allow implicit conversion from non-const TypedPtr to ConstTypedPtr
@@ -33,9 +34,9 @@ public:
     {}
 
     template<typename T>
-    static BasicTypedPtr create( std::conditional_t<IsConst, const T&, T&> v )
+    static BasicTypedPtr create( T& v )
+        requires( IsConst || !std::is_const_v<T> )
     {
-        static_assert( IsConst || !std::is_const_v<T>, "TypedPtr::create requires a non-const type" );
         const types::TypeInfo* ti = TypeDB::find<T>();
         NC_ASSERT_MSG( ti, "TypedPtr type not reflected" );
         return { ti, std::addressof( v ) };

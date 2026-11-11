@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
-// File: Vector data structure types
+// File: vector.h - math vector data types
 
 #pragma once
 
@@ -309,14 +309,8 @@ struct REFLECT NCAPI Vec2f : CommonVectorOps<Vec2f, float, 2> {
     Vec2f() = default;
     Vec2f( float px, float py ) : x( px ), y( py ) {}
 
-    float* data()
-    {
-        return &x;
-    }
-    const float* data() const
-    {
-        return &x;
-    }
+    float* data();
+    const float* data() const;
 };
 
 /**
@@ -329,14 +323,8 @@ struct REFLECT NCAPI Vec2i : CommonVectorOps<Vec2i, int, 2> {
     Vec2i() = default;
     Vec2i( int px, int py ) : x( px ), y( py ) {}
 
-    int* data()
-    {
-        return &x;
-    }
-    const int* data() const
-    {
-        return &x;
-    }
+    int* data();
+    const int* data() const;
 };
 
 /**
@@ -350,49 +338,17 @@ struct REFLECT NCAPI Vec3f : CommonVectorOps<Vec3f, float, 3> {
     Vec3f() = default;
     Vec3f( float px, float py, float pz ) : x( px ), y( py ), z( pz ) {}
 
-    float* data()
-    {
-        return &x;
-    }
-    const float* data() const
-    {
-        return &x;
-    }
+    float* data();
+    const float* data() const;
 
-    Vec3f cross( const Vec3f& rhs ) const
-    {
-        return { y * rhs.z - z * rhs.y, z * rhs.x - x * rhs.z, x * rhs.y - y * rhs.x };
-    }
+    Vec3f cross( const Vec3f& rhs ) const;
 
-    static Vec3f up()
-    {
-        return Vec3f( 0, 1, 0 );
-    }
-
-    static Vec3f down()
-    {
-        return Vec3f( 0, -1, 0 );
-    }
-
-    static Vec3f forward()
-    {
-        return Vec3f( 0, 0, -1 );
-    }
-
-    static Vec3f backward()
-    {
-        return Vec3f( 0, 0, 1 );
-    }
-
-    static Vec3f right()
-    {
-        return Vec3f( 1, 0, 0 );
-    }
-
-    static Vec3f left()
-    {
-        return Vec3f( -1, 0, 0 );
-    }
+    static Vec3f up();
+    static Vec3f down();
+    static Vec3f forward();
+    static Vec3f backward();
+    static Vec3f right();
+    static Vec3f left();
 };
 
 /**
@@ -407,14 +363,8 @@ struct REFLECT NCAPI Vec4f : CommonVectorOps<Vec4f, float, 4> {
     Vec4f() = default;
     Vec4f( float px, float py, float pz, float pw ) : x( px ), y( py ), z( pz ), w( pw ) {}
 
-    float* data()
-    {
-        return &x;
-    }
-    const float* data() const
-    {
-        return &x;
-    }
+    float* data();
+    const float* data() const;
 };
 
 } // namespace nc

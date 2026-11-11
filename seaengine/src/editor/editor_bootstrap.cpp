@@ -31,7 +31,7 @@ void install_editor_systems( nc::Scene& scene )
         .in( nc::EcsSystemPhase::INIT )
         .order( 20 )
         .run( []( nc::EcsIterState& it ) {
-            ImGuizmo::SetImGuiContext( it.get_component<EditorGuiComponent>()->imgui_ctx );
+            ImGuizmo::SetImGuiContext( it.get_component_or_null<EditorGuiComponent>()->imgui_ctx );
         } );
 
     scene.get_ecs()
@@ -51,7 +51,7 @@ void install_editor_systems( nc::Scene& scene )
         .with<EditorPlugin>()
         .in( nc::EcsSystemPhase::PRE_UPDATE )
         .order( -950 )
-        .run( []( nc::EcsIterState& it ) { it.get_component<EditorPlugin>()->editor->draw_dockspace(); } );
+        .run( []( nc::EcsIterState& it ) { it.get_component_or_null<EditorPlugin>()->editor->draw_dockspace(); } );
 
     // After NewFrame (-1000) and ImGuizmo::BeginFrame (-900), before the
     // engine's camera update (0) so render targets are bound in time.
@@ -61,7 +61,7 @@ void install_editor_systems( nc::Scene& scene )
         .in( nc::EcsSystemPhase::UPDATE )
         .order( -30 )
         .run( []( nc::EcsIterState& it ) {
-            auto edp = it.get_component<EditorPlugin>();
+            auto edp = it.get_component_or_null<EditorPlugin>();
             edp->editor->begin_frame();
             edp->editor->draw();
         } );
@@ -71,7 +71,7 @@ void install_editor_systems( nc::Scene& scene )
         .system( "EditorUiCapture" )
         .with<EditorPlugin>()
         .in( nc::EcsSystemPhase::POST_UPDATE )
-        .run( []( nc::EcsIterState& it ) { it.get_component<EditorPlugin>()->editor->publish_ui_capture(); } );
+        .run( []( nc::EcsIterState& it ) { it.get_component_or_null<EditorPlugin>()->editor->publish_ui_capture(); } );
 }
 
 } // namespace
@@ -79,7 +79,7 @@ void install_editor_systems( nc::Scene& scene )
 void bootstrap_editor( nc::Scene& p_scene )
 {
     auto& world = p_scene.get_ecs();
-    if (world.get_singleton<EditorPlugin>()) {
+    if (world.has_singleton<EditorPlugin>()) {
         NC_LOG_WARN( "Editor already bootstrapped; skipping." );
         return;
     }
@@ -94,7 +94,7 @@ void bootstrap_editor( nc::Scene& p_scene )
     }
 
     world.add_singleton<EditorPlugin>();
-    world.get_singleton<EditorPlugin>()->editor = std::move( editor );
+    world.get_singleton_or_null<EditorPlugin>()->editor = std::move( editor );
 
     install_editor_systems( p_scene );
 
@@ -104,7 +104,7 @@ void bootstrap_editor( nc::Scene& p_scene )
 void shutdown_editor( nc::Scene& p_scene )
 {
     auto& world = p_scene.get_ecs();
-    auto edp    = world.get_singleton_const<EditorPlugin>();
+    auto edp    = world.get_singleton_const_or_null<EditorPlugin>();
     if (!edp) {
         NC_LOG_WARN( "Editor not present for shutdown." );
         return;

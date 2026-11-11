@@ -86,9 +86,9 @@ const types::TypeInfo* type_of( gfx::ParameterType p_type )
         case gfx::ParameterType::INT2:
             return TypeDB::find<Vec2i>();
         case gfx::ParameterType::MAT3:
-            return TypeDB::find<Mat3>();
+            return TypeDB::find<Mat3f>();
         case gfx::ParameterType::MAT4:
-            return TypeDB::find<Mat4>();
+            return TypeDB::find<Mat4f>();
         default:
             return nullptr;
     }

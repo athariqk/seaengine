@@ -5,8 +5,6 @@
 
 #include "scene_plugins.h"
 
-#include <utility>
-
 #include <ncore/application.h>
 #include <ncore/core/collection.h>
 #include <ncore/runtime/components.h>
@@ -37,7 +35,7 @@ void NCAPI register_core_plugin( Scene& scene )
         .with<TimeComponent>()
         .in( EcsSystemPhase::PRE_FRAME )
         .run( []( EcsIterState& it ) {
-            auto time = it.get_component<TimeComponent>();
+            auto time = it.get_component_or_null<TimeComponent>();
             time->ticks++;
             time->frame_count++;
             time->accumulator += it.delta_time();
@@ -50,12 +48,12 @@ void NCAPI register_core_plugin( Scene& scene )
         } );
 
     scene.get_ecs().add_singleton<IoServices>();
-    auto io       = scene.get_ecs().get_singleton<IoServices>();
+    auto io       = scene.get_ecs().get_singleton_or_null<IoServices>();
     io->resources = &scene.get_resource_loader();
     io->inputs    = scene.get_app_ctx()->services.resolve<InputService>();
 
     scene.get_ecs().add_singleton<VideoServices>();
-    auto vid      = scene.get_ecs().get_singleton<VideoServices>();
+    auto vid      = scene.get_ecs().get_singleton_or_null<VideoServices>();
     vid->window   = scene.get_app_ctx()->services.resolve<WindowService>();
     vid->renderer = scene.get_app_ctx()->services.resolve<RenderService>();
 }
@@ -78,10 +76,11 @@ void register_video_plugin( Scene& scene )
         .observer( "SceneVideoPlugin_Window_Init" )
         .on<WindowComponent>( ecs::ON_SET )
         .each( []( EcsIterState& it ) {
-            auto win = it.get_component<WindowComponent>();
-            auto vid = it.world().get_singleton<VideoServices>();
+            auto app_desc = it.world().get_singleton_const_or_null<AppDesc>();
+            auto vid      = it.world().get_singleton_const_or_null<VideoServices>();
+            auto win      = it.get_component_or_null<WindowComponent>();
 
-            if (win->source == UINT32_MAX) {
+            if (win->source == INVALID_WIN_ID) {
                 auto flags = WindowService::DEFAULT_WINDOW_FLAGS;
                 if (win->mode == WindowMode::MAXIMIZED) {
                     flags = static_cast<WindowService::WindowFlag>( flags | WindowService::MAXIMIZED );
@@ -100,7 +99,11 @@ void register_video_plugin( Scene& scene )
                 vid->window->window_set_centered( win->source );
             }
 
-            vid->window->window_set_title( win->source, win->title );
+            char ver[64];
+            app_desc->version.get_formatted( ver, sizeof( ver ) );
+            char title_ver[255];
+            std::snprintf( title_ver, sizeof( title_ver ), "%s | %s", win->title.data(), ver );
+            vid->window->window_set_title( win->source, title_ver );
             vid->window->window_set_visible( win->source, win->visible );
         } );
 
@@ -108,8 +111,8 @@ void register_video_plugin( Scene& scene )
         .observer( "SceneVideoPlugin_Window_Destroy" )
         .on<WindowComponent>( ecs::ON_REMOVE )
         .each( []( EcsIterState& it ) {
-            auto win = it.get_component<WindowComponent>();
-            auto vid = it.world().get_singleton<VideoServices>();
+            auto vid = it.world().get_singleton_const_or_null<VideoServices>();
+            auto win = it.get_component_or_null<WindowComponent>();
             NC_ASSERT_MSG( vid->window->window_pop( win->source ), "Error happened on window destroy." );
         } );
 
@@ -118,7 +121,7 @@ void register_video_plugin( Scene& scene )
         .with<VideoServices>()
         .in( EcsSystemPhase::PRE_FRAME )
         .run( []( EcsIterState& it ) {
-            auto vid = it.get_component<VideoServices>();
+            auto vid = it.get_component_or_null<VideoServices>();
             vid->window->pump_events();
         } );
 
@@ -128,8 +131,8 @@ void register_video_plugin( Scene& scene )
         .in( EcsSystemPhase::POST_FRAME )
         .order( 100 )
         .each( []( EcsIterState& it ) {
-            auto win    = it.get_component<WindowComponent>();
-            auto vid    = it.world().get_singleton<VideoServices>();
+            auto vid    = it.world().get_singleton_const_or_null<VideoServices>();
+            auto win    = it.get_component_or_null<WindowComponent>();
             auto events = vid->window->window_events();
 
             for (const auto& ev : events) {
@@ -153,8 +156,8 @@ void register_video_plugin( Scene& scene )
         .observer( "SceneVideoPlugin_Mesh_Init" )
         .on<MeshInstanceComponent>( ecs::ON_SET )
         .each( [&scene]( EcsIterState& it ) {
-            auto vid      = it.world().get_singleton_const<VideoServices>();
-            auto instance = it.get_component<MeshInstanceComponent>();
+            auto vid      = it.world().get_singleton_const_or_null<VideoServices>();
+            auto instance = it.get_component_or_null<MeshInstanceComponent>();
 
             if (!instance->internal_handle)
                 instance->internal_handle = vid->renderer->spatial_item_create();
@@ -171,9 +174,9 @@ void register_video_plugin( Scene& scene )
         .with<Transform3DComponent>()
         .in( EcsSystemPhase::UPDATE )
         .each( [&scene]( EcsIterState& it ) {
-            auto instance = it.get_component<MeshInstanceComponent>();
-            auto xform    = it.get_component<Transform3DComponent>();
-            auto vid      = it.world().get_singleton<VideoServices>();
+            auto vid      = it.world().get_singleton_const_or_null<VideoServices>();
+            auto instance = it.get_component_or_null<MeshInstanceComponent>();
+            auto xform    = it.get_component_or_null<Transform3DComponent>();
 
             if (!instance->internal_handle)
                 return;
@@ -203,8 +206,8 @@ void register_video_plugin( Scene& scene )
         .observer( "SceneVideoPlugin_Mesh_Cleanup" )
         .on<MeshInstanceComponent>( ecs::ON_REMOVE )
         .each( []( EcsIterState& it ) {
-            auto vid      = it.world().get_singleton_const<VideoServices>();
-            auto instance = it.get_component<MeshInstanceComponent>();
+            auto vid      = it.world().get_singleton_const_or_null<VideoServices>();
+            auto instance = it.get_component_or_null<MeshInstanceComponent>();
 
             if (instance->internal_handle)
                 vid->renderer->destroy_rid( instance->internal_handle );
@@ -221,10 +224,10 @@ void register_video_plugin( Scene& scene )
         .with<SpriteComponent>()
         .in( EcsSystemPhase::UPDATE )
         .each( []( EcsIterState& it ) {
-            //        auto xform    = it.get_component<Transform2DComponent>();
-            //        auto material = it.get_component<MaterialComponent>();
-            //        auto sprite   = it.get_component<SpriteComponent>();
-            //        auto vid      = it.world().get_singleton<VideoServices>();
+            //        auto xform    = it.get_component_or_null<Transform2DComponent>();
+            //        auto material = it.get_component_or_null<MaterialComponent>();
+            //        auto sprite   = it.get_component_or_null<SpriteComponent>();
+            //        auto vid      = it.world().get_singleton_or_null<VideoServices>();
 
             //        float r = math::deg_to_rad( xform->Angle );
 
@@ -264,7 +267,7 @@ void register_video_plugin( Scene& scene )
         .in( EcsSystemPhase::POST_FRAME )
         .order( 0 )
         .run( []( EcsIterState& it ) {
-            auto vid = it.get_component<VideoServices>();
+            auto vid = it.get_component_or_null<VideoServices>();
             vid->renderer->prepare_frame( static_cast<float>( it.delta_time() ) );
         } );
 
@@ -272,8 +275,8 @@ void register_video_plugin( Scene& scene )
         .observer( "SceneVideoPlugin_Camera_Init" )
         .on<CameraComponent>( ecs::ON_SET )
         .each( []( EcsIterState& it ) {
-            auto cam = it.get_component<CameraComponent>();
-            auto vid = it.world().get_singleton<VideoServices>();
+            auto vid = it.world().get_singleton_const_or_null<VideoServices>();
+            auto cam = it.get_component_or_null<CameraComponent>();
 
             auto primary_swapchain = vid->renderer->swapchain_get_primary();
             if (cam->render_to_screen && primary_swapchain) {
@@ -307,9 +310,9 @@ void register_video_plugin( Scene& scene )
         .with<CameraComponent, Transform3DComponent>()
         .in( EcsSystemPhase::UPDATE )
         .each( []( EcsIterState& it ) {
-            auto vid   = it.world().get_singleton<VideoServices>();
-            auto cam   = it.get_component<CameraComponent>();
-            auto xform = it.get_component<Transform3DComponent>();
+            auto vid   = it.world().get_singleton_const_or_null<VideoServices>();
+            auto cam   = it.get_component_or_null<CameraComponent>();
+            auto xform = it.get_component_or_null<Transform3DComponent>();
 
             auto primary_swapchain = vid->renderer->swapchain_get_primary();
             if (cam->render_to_screen && primary_swapchain) {
@@ -354,8 +357,8 @@ void register_video_plugin( Scene& scene )
         .observer( "SceneVideoPlugin_Camera_Cleanup" )
         .on<CameraComponent>( ecs::ON_REMOVE )
         .each( []( EcsIterState& it ) {
-            auto cam = it.get_component<CameraComponent>();
-            auto vid = it.world().get_singleton<VideoServices>();
+            auto vid = it.world().get_singleton_const_or_null<VideoServices>();
+            auto cam = it.get_component_or_null<CameraComponent>();
             if (cam->render_texture)
                 vid->renderer->destroy_rid( cam->render_texture );
             if (cam->depth_texture)
@@ -368,8 +371,8 @@ void register_video_plugin( Scene& scene )
         .in( EcsSystemPhase::POST_FRAME )
         .order( 10 )
         .each( []( EcsIterState& it ) {
-            auto cam = it.get_component<CameraComponent>();
-            auto vid = it.world().get_singleton<VideoServices>();
+            auto vid = it.world().get_singleton_const_or_null<VideoServices>();
+            auto cam = it.get_component_or_null<CameraComponent>();
 
             RenderService::RenderTargetDesc pass{};
             pass.color_texture = cam->render_texture;
@@ -391,7 +394,7 @@ void register_video_plugin( Scene& scene )
         .in( EcsSystemPhase::POST_FRAME )
         .order( 20 )
         .run( []( EcsIterState& it ) {
-            auto vid = it.get_component<VideoServices>();
+            auto vid = it.get_component_or_null<VideoServices>();
             vid->renderer->present();
         } );
 
@@ -431,7 +434,7 @@ void register_inputs_plugin( Scene& scene )
         .with<IoServices>()
         .in( EcsSystemPhase::PRE_UPDATE )
         .run( []( EcsIterState& it ) {
-            auto io = it.get_component<IoServices>();
+            auto io = it.get_component_or_null<IoServices>();
             io->inputs->update();
         } );
 
@@ -440,15 +443,10 @@ void register_inputs_plugin( Scene& scene )
         .with<InputComponent>()
         .in( EcsSystemPhase::PRE_UPDATE )
         .each( []( EcsIterState& it ) {
-            auto io    = it.world().get_singleton_const<IoServices>();
-            auto input = it.get_component<InputComponent>();
+            auto io    = it.world().get_singleton_const_or_null<IoServices>();
+            auto input = it.get_component_or_null<InputComponent>();
 
             input->direction.zero();
-
-            if (io->inputs->is_ui_keyboard_captured()) {
-                input->angular_delta.z = 0.0f;
-                return;
-            }
 
             Vec2f xz = io->inputs->action_get_vector(
                 InputService::LEFT_ACTION_NAME, InputService::RIGHT_ACTION_NAME, InputService::BACKWARD_ACTION_NAME,
@@ -458,7 +456,7 @@ void register_inputs_plugin( Scene& scene )
             input->direction = Vec3f( -xz.x, -y, xz.y ); // (-LeftRight, -UpDown, ForwardBackward)
 
             float r                = io->inputs->action_get_axis( "G_LeftRoll", "G_RightRoll" );
-            input->angular_delta.z = -r * input->roll_rate;
+            input->angular_delta.z = -r;
         } );
 
     scene.get_ecs()
@@ -466,29 +464,22 @@ void register_inputs_plugin( Scene& scene )
         .with<InputComponent>()
         .in( EcsSystemPhase::PRE_UPDATE )
         .each( []( EcsIterState& it ) {
-            auto io    = it.world().get_singleton_const<IoServices>();
-            auto vid   = it.world().get_singleton_const<VideoServices>();
-            auto input = it.get_component<InputComponent>();
+            auto io    = it.world().get_singleton_const_or_null<IoServices>();
+            auto vid   = it.world().get_singleton_const_or_null<VideoServices>();
+            auto input = it.get_component_or_null<InputComponent>();
 
-            auto win_id = vid->window->get_main_window_id();
+            input->is_mouse_captured =
+                io->inputs->is_ui_mouse_captured() ||
+                !vid->window->window_get_relative_mouse_mode( vid->window->get_main_window_id() );
 
-            if (io->inputs->is_ui_keyboard_captured()) {
-                input->angular_delta.x = 0;
-                input->angular_delta.y = 0;
-                return;
-            }
-
-            if (vid->window->window_get_mouse_locked( win_id )) {
-                // per-frame deltas
-                auto md                = io->inputs->get_mouse_delta();
-                auto dt                = static_cast<float>( it.delta_time() );
-                float inv_dt           = ( dt > 0.0f ) ? ( 1.0f / dt ) : 0.0f;
-                input->angular_delta.x = -md.x * inv_dt * input->mouse_sensitivity;
-                input->angular_delta.y = -md.y * inv_dt * input->mouse_sensitivity;
-            } else {
-                input->angular_delta.x = 0;
-                input->angular_delta.y = 0;
-            }
+            // per-frame deltas
+            auto md                = io->inputs->get_mouse_delta();
+            auto wheel             = io->inputs->get_mouse_wheel();
+            auto dt                = static_cast<float>( it.delta_time() );
+            float inv_dt           = ( dt > 0.0f ) ? ( 1.0f / dt ) : 0.0f;
+            input->angular_delta.x = -md.x * inv_dt;
+            input->angular_delta.y = -md.y * inv_dt;
+            input->mouse_wheel     = wheel * inv_dt;
         } );
 
     scene.get_ecs()
@@ -496,29 +487,28 @@ void register_inputs_plugin( Scene& scene )
         .with<CameraComponent, ActiveCameraTag>()
         .in( EcsSystemPhase::UPDATE )
         .each( []( EcsIterState& it ) {
-            auto vid = it.world().get_singleton_const<VideoServices>();
-            auto io  = it.world().get_singleton_const<IoServices>();
-            auto cam = it.get_component<CameraComponent>();
+            auto vid = it.world().get_singleton_const_or_null<VideoServices>();
+            auto io  = it.world().get_singleton_const_or_null<IoServices>();
+            auto cam = it.get_component_or_null<CameraComponent>();
 
             if (!cam->allow_mouse_capture) {
-                // Editor (and other special) cameras drive their own input via ImGui.
-                // Never let the generic handler toggle capture or lock the cursor for them.
                 cam->mouse_captured = false;
                 return;
             }
 
             auto win_id = vid->window->get_main_window_id();
 
-            auto rmb_clicked = io->inputs->is_mouse_button_pressed( ButtonIndex::RIGHT );
+            bool prev_captured = cam->mouse_captured;
+            auto rmb_clicked   = io->inputs->is_mouse_button_pressed( ButtonIndex::RIGHT );
             if (io->inputs->is_key_pressed( Key::ESC )) {
                 cam->mouse_captured = false;
             } else if (rmb_clicked && !io->inputs->is_ui_mouse_captured()) {
                 cam->mouse_captured = !cam->mouse_captured;
             }
-            vid->window->window_set_mouse_locked( win_id, cam->mouse_captured );
+            vid->window->window_set_relative_mouse_mode( win_id, cam->mouse_captured );
 
-            if (cam->mouse_captured) {
-                // confine to center each frame
+            if (prev_captured && !cam->mouse_captured) {
+                // confine to center when relative mode ends.
                 auto win_res = vid->window->window_get_resolution( win_id );
                 vid->window->window_set_mouse_position(
                     win_id, Vec2f( static_cast<float>( win_res.x ), static_cast<float>( win_res.y ) ) / 2

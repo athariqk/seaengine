@@ -1,9 +1,8 @@
 #pragma once
 
-#include <memory>
-
 #include <ncore/object/object_info.h>
 #include <ncore/types/typedb.h>
+#include <ncore/types/variant.h>
 
 #include "ecs_entity.h"
 #include "ecs_query.h"
@@ -143,48 +142,55 @@ public:
     template<class T, class... Args>
     void add_singleton( Args&&... p_args )
     {
-        auto type = TypeDB::find<T>();
         if constexpr (sizeof...( p_args ) == 0) {
-            set_component_impl( INVALID_ENTITY_ID, type, nullptr );
+            set_component_impl( INVALID_ENTITY_ID, ConstTypedPtr( TypeDB::find<T>() ) );
         } else {
             T temp{ std::forward<Args>( p_args )... };
-            set_component_impl( INVALID_ENTITY_ID, type, &temp );
+            set_component_impl( INVALID_ENTITY_ID, ConstTypedPtr::create( temp ) );
         }
     }
 
     /**
-     * @brief Return a read-only singleton component of the given type owned by EcsWorld.
+     * @brief Return a read-only singleton component of the given type owned by EcsWorld,
+     * or nullptr if not found.
      */
     template<class T>
-    const T* get_singleton_const() const
+    const T* get_singleton_const_or_null() const
     {
-        auto result = get_component_const( INVALID_ENTITY_ID, TypeDB::find<T>() );
+        auto result = get_component_const_or_null( INVALID_ENTITY_ID, TypeDB::find<T>() );
         return static_cast<const T*>( result );
     }
     /**
-     * @brief Return a read-only singleton component of the given type owned by EcsWorld.
+     * @brief Return a read-only singleton component of the given type owned by EcsWorld,
+     * or nullptr if not found.
      */
     template<class T>
-    const T* get_singleton() const
+    const T* get_singleton_or_null() const
     {
-        auto result = get_component_const( INVALID_ENTITY_ID, TypeDB::find<T>() );
+        auto result = get_component_const_or_null( INVALID_ENTITY_ID, TypeDB::find<T>() );
         return static_cast<const T*>( result );
     }
     /**
-     * @brief Return a read-write singleton component of the given type owned by EcsWorld.
+     * @brief Return a read-write singleton component of the given type owned by EcsWorld,
+     * or nullptr if not found.
      */
     template<class T>
-    T* get_singleton()
+    T* get_singleton_or_null()
     {
-        auto result = get_component_impl( INVALID_ENTITY_ID, TypeDB::find<T>() );
+        auto result = get_component_impl_or_null( INVALID_ENTITY_ID, TypeDB::find<T>() );
         return static_cast<T*>( result );
     }
 
     template<class T>
     void remove_singleton()
     {
-        auto type = TypeDB::find<T>();
-        remove_component_impl( INVALID_ENTITY_ID, type );
+        remove_component_impl( INVALID_ENTITY_ID, TypeDB::find<T>() );
+    }
+
+    template<class T>
+    bool has_singleton()
+    {
+        return has_component_impl( INVALID_ENTITY_ID, TypeDB::find<T>() );
     }
 
     template<class T>
@@ -236,9 +242,10 @@ private:
     friend class Node; // FIXME: kinda hacky, lets remove later
 
     EcsEntity create_entity_impl( const String& name ) const;
-    void set_component_impl( EcsEntity eid, const types::TypeInfo* type, const void* data = nullptr );
-    void* get_component_impl( EcsEntity cid, const types::TypeInfo* type ) const;        // returns mutable ptr
-    const void* get_component_const( EcsEntity cid, const types::TypeInfo* type ) const; // returns const ptr, no staging
+    void set_component_impl( EcsEntity eid, const ConstTypedPtr& p_component_val );
+    void* get_component_impl_or_null( EcsEntity cid, const types::TypeInfo* type ) const; // returns mutable ptr
+    const void*
+    get_component_const_or_null( EcsEntity cid, const types::TypeInfo* type ) const; // returns const ptr, no staging
     bool has_component_impl( EcsEntity cid, const types::TypeInfo* type ) const;
     bool remove_component_impl( EcsEntity cid, const types::TypeInfo* type ) const;
     EcsQuery create_query_impl( const String& name, void* data ) NC_LIFETIME_BOUND;

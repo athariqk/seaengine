@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
+// File: resource_loader.cpp
 
 #include <algorithm>
 #include <filesystem>
@@ -31,7 +32,7 @@ RID ResourceLoader::load( const String& p_path, bool p_skip_cache )
     auto cached           = path_map.find( p_path );
     const bool has_cached = cached != path_map.end();
     if (!p_skip_cache && has_cached) {
-        NC_LOG_DEBUG_C( log::IO, "load: cache HIT, RID={} filepath={}", cached->second.value, cached->first );
+        NC_LOG_TRACE_C( log::IO, "load: cache HIT, RID={} filepath={}", cached->second.value, cached->first );
         auto ref = storage.get( cached->second );
         NC_VERIFY( ref );
         LoadEvent e;
@@ -41,9 +42,7 @@ RID ResourceLoader::load( const String& p_path, bool p_skip_cache )
         return cached->second;
     }
 
-    // Compiled resources live next to their source files as "<path>.bin".
-    // Callers keep asking for the source path; raw originals are never staged
-    // into the runtime tree, so every asset — fonts included — loads from here.
+    // compiled resources live next to their source files as "<path>.bin".
     auto fs_path = std::filesystem::path( get_asset_root() ) / ( p_path + ".bin" );
 
     // Cycle guard: a resource whose Ref<T> field points back into the load that

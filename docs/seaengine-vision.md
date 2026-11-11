@@ -89,11 +89,13 @@ Right now, the priority is the **sandbox exploration experience**:
 
 ### Editor Integration
 
-SeaEngine is a single executable (CMake target `seaengine`). The editor lives as a module under `seaengine/editor/`.
+SeaEngine is a single executable (CMake target `seaengine`). The editor lives as a module under
+`seaengine/src/editor/`.
 
-- **Explore Mode** (default): Immersive, SpaceEngine-like experience with authoring UI and editor-related systems disabled.
-- Editor mode can be activated via the `--editor` command-line flag or an in-app menu.
-- Editor-related systems are disabled when editor mode is switched off.
+- **Explore Mode**: Immersive, SpaceEngine-like experience with authoring UI and editor-related
+  systems disabled. Default in Release/Dist builds; Debug builds currently force editor mode.
+- Editor mode is activated via the `--editor` command-line flag (there is no in-app toggle yet).
+- Editor-related systems only exist when editor mode is on.
 - Editor code is always compiled in (not Debug-only) but is not active by default.
 
 This unified model keeps the default "Explore Mode" experience clean and focused on wonder while still providing full authoring capability when needed.

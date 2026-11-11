@@ -46,17 +46,28 @@ namespace {
 // must never call malloc.
 // ---------------------------------------------------------------------------
 
-constexpr size_t kSetCapacity        = static_cast<size_t>( 1 ) << 21; // 2M live pointers (16 MB)
-constexpr size_t kAggCapacity        = 1 << 14;                        // 16K distinct allocation stacks
+constexpr size_t kShardCount        = 32;
+constexpr size_t kShardCapacity     = ( static_cast<size_t>( 1 ) << 21 ) / kShardCount; // 64K slots per shard
+constexpr size_t kAggCapacity       = 1 << 14;                                          // 16K distinct allocation stacks
 constexpr uint32_t kMaxTraceDepth    = 16;
 constexpr uint32_t kMaxPrintedStacks = 20;
 
 constexpr uintptr_t kSlotEmpty     = 0;
 constexpr uintptr_t kSlotTombstone = 1;
 
-uintptr_t g_live[kSetCapacity]       = {};
-size_t g_live_count = 0;
-size_t g_dropped                     = 0;
+// The live-pointer set is sharded so the hot path never takes a process-wide
+// lock: the render thread allocates while the asset-import worker compiles a
+// shader, and a single global mutex there serializes the two and dominates the
+// editor's hot-reload latency. Shard selection uses the high bits of a 64-bit
+// mix of the pointer, probing inside the shard uses the low bits.
+struct LiveShard {
+    std::mutex mutex;
+    uintptr_t slots[kShardCapacity] = {};
+    size_t live_count              = 0;
+    size_t dropped                 = 0;
+};
+
+LiveShard g_live[kShardCount];
 
 struct Aggregate {
     uint64_t stack_hash         = 0;
@@ -69,10 +80,9 @@ struct Aggregate {
 Aggregate g_aggs[kAggCapacity]      = {};
 size_t g_agg_count = 0;
 size_t g_agg_overflow               = 0;
+size_t g_dropped                    = 0; // summed from the shards at report time
 size_t g_stackless_blocks           = 0;
 size_t g_stackless_bytes            = 0;
-
-std::mutex g_mutex;
 
 void print_line( const char* text )
 {
@@ -335,25 +345,41 @@ inline uint64_t hash_trace( void* const* trace, uint32_t depth )
     return h;
 }
 
+inline LiveShard& shard_for( uintptr_t p_mixed )
+{
+    // Top bits select the shard; they are independent of the low bits used for
+    // the probe start, so a shard choice and its probe sequence decorrelate.
+    return g_live[( p_mixed >> 40 ) % kShardCount];
+}
+
+inline size_t probe_start( uintptr_t p_mixed )
+{
+    return static_cast<size_t>( p_mixed ) & ( kShardCapacity - 1 );
+}
+
 void on_alloc( const volatile void* ptr, size_t /*size*/ )
 {
     const uintptr_t key = reinterpret_cast<uintptr_t>( ptr );
     if (key == 0)
         return;
 
-    std::lock_guard<std::mutex> lock( g_mutex );
-    for (size_t i = 0; i < kSetCapacity; ++i) {
-        const size_t slot   = ( mix_ptr( key ) + i ) & ( kSetCapacity - 1 );
-        const uintptr_t cur = g_live[slot];
+    const uintptr_t mixed = mix_ptr( key );
+    LiveShard& shard       = shard_for( mixed );
+    const size_t start     = probe_start( mixed );
+
+    std::lock_guard<std::mutex> lock( shard.mutex );
+    for (size_t i = 0; i < kShardCapacity; ++i) {
+        const size_t slot   = ( start + i ) & ( kShardCapacity - 1 );
+        const uintptr_t cur = shard.slots[slot];
         if (cur == key)
             return;
         if (cur == kSlotEmpty || cur == kSlotTombstone) {
-            g_live[slot] = key;
-            ++g_live_count;
+            shard.slots[slot] = key;
+            ++shard.live_count;
             return;
         }
     }
-    ++g_dropped; // table full
+    ++shard.dropped; // shard full
 }
 
 void on_free( const volatile void* ptr )
@@ -362,13 +388,17 @@ void on_free( const volatile void* ptr )
     if (key == 0)
         return;
 
-    std::lock_guard<std::mutex> lock( g_mutex );
-    for (size_t i = 0; i < kSetCapacity; ++i) {
-        const size_t slot   = ( mix_ptr( key ) + i ) & ( kSetCapacity - 1 );
-        const uintptr_t cur = g_live[slot];
+    const uintptr_t mixed = mix_ptr( key );
+    LiveShard& shard       = shard_for( mixed );
+    const size_t start     = probe_start( mixed );
+
+    std::lock_guard<std::mutex> lock( shard.mutex );
+    for (size_t i = 0; i < kShardCapacity; ++i) {
+        const size_t slot   = ( start + i ) & ( kShardCapacity - 1 );
+        const uintptr_t cur = shard.slots[slot];
         if (cur == key) {
-            g_live[slot] = kSlotTombstone;
-            --g_live_count;
+            shard.slots[slot] = kSlotTombstone;
+            --shard.live_count;
             return;
         }
         if (cur == kSlotEmpty)
@@ -382,11 +412,11 @@ void write_report()
     __sanitizer_install_malloc_and_free_hooks( nullptr, nullptr );
 
     size_t final_live_count = 0;
-    {
-        std::lock_guard<std::mutex> lock( g_mutex );
+    for (auto& shard : g_live) {
+        std::lock_guard<std::mutex> lock( shard.mutex );
 
-        for (size_t slot = 0; slot < kSetCapacity; ++slot) {
-            const uintptr_t key = g_live[slot];
+        for (size_t slot = 0; slot < kShardCapacity; ++slot) {
+            const uintptr_t key = shard.slots[slot];
             if (key == kSlotEmpty || key == kSlotTombstone)
                 continue;
 
@@ -429,10 +459,11 @@ void write_report()
             a.bytes += __sanitizer_get_allocated_size( reinterpret_cast<const volatile void*>( ptr ) );
         }
 
-        std::memset( g_live, 0, sizeof( g_live ) );
-        final_live_count = g_live_count;
-        g_live_count     = 0;
-        g_dropped        = 0;
+        final_live_count += shard.live_count;
+        g_dropped += shard.dropped;
+        std::memset( shard.slots, 0, sizeof( shard.slots ) );
+        shard.live_count = 0;
+        shard.dropped    = 0;
     }
 
     // Snapshot is taken — dbghelp (and its internal caches) may allocate now
@@ -561,6 +592,7 @@ void write_report()
     std::memset( g_aggs, 0, sizeof( g_aggs ) );
     g_agg_count        = 0;
     g_agg_overflow     = 0;
+    g_dropped          = 0;
     g_stackless_blocks = 0;
     g_stackless_bytes  = 0;
 }

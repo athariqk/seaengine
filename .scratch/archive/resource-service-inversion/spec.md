@@ -1,9 +1,20 @@
 # Resource/Service Inversion — Implementation Plan
 
-Status: Ready for implementation
+> **ARCHIVED (2026-11-09).** The inversion landed, but in a different shape than this spec
+> describes. Treat it as historical design context only — do **not** restore APIs it mentions.
+>
+> Landed differences:
+> - `ncore/include/ncore/runtime/resources/` is split per type (`mesh.h`, `material.h`, `image.h`,
+>   `shader.h`, `cubemap.h`, `audio_clip.h`, `font.h`); there is no `resources.h`.
+> - `IResource::prepare(Scene&)` — there is no `ResourceContext` / `make_resource_context`.
+> - Loader and archive live under `runtime/io/`, not `runtime/resources/`.
+> - Editor sources live in `seaengine/src/editor/`; every `tools/editor/` path below is historical.
+> - `MaterialShader` still exists; `MaterialTemplate` does not.
+> - `ResourceLoader::add()` and the procedural generator registry are gone (as D7 intended).
+
+Status: Archived — implemented; details superseded
 Date: 2026-10-30
 Area: `ncore` resource system, renderer API, ECS component layer, editor asset pipeline
-Branch state: mid-rewrite working tree (does not compile)
 
 ---
 

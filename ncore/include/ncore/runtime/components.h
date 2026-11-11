@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: components.h - Built-in engine ECS components
+
 #pragma once
 
 #include <ncore/core/collection.h>
@@ -76,11 +81,10 @@ NC_COMPONENT_API( ActiveCameraTag ){};
 
 NC_COMPONENT_API( InputComponent )
 {
-    REFLECT Vec3f direction         = Vec3f(); // normalized deltas of horizontal and vertical axis.
-    REFLECT float magnitude         = 100.0f;  // scales direction - units/s.
-    REFLECT Vec3f angular_delta     = Vec3f(); // yaw, pitch, and roll deltas in degrees.
-    REFLECT float roll_rate         = 65.0f;   // deg/s.
-    REFLECT float mouse_sensitivity = 0.15f;   // deg/px.
+    REFLECT Vec3f direction        = Vec3f(); // normalized deltas of horizontal and vertical axis.
+    REFLECT Vec3f angular_delta    = Vec3f(); // yaw, pitch, and roll deltas in degrees.
+    REFLECT Vec2f mouse_wheel      = Vec2f();
+    REFLECT bool is_mouse_captured = false;
 };
 
 // ----------------------------------------------------------------------------------
@@ -212,7 +216,7 @@ NC_COMPONENT_API( Transform3DComponent )
     /**
      * @brief Global transform, auto-computed.
      */
-    REFLECT_HINT( types::PropertyFlags::READ_ONLY ) Mat4 global = Mat4::identity();
+    REFLECT_HINT( types::PropertyFlags::READ_ONLY ) Mat4f global = Mat4f::identity();
 
     REFLECT bool inherit_position = true;
     REFLECT bool inherit_rotation = true;
@@ -222,14 +226,14 @@ NC_COMPONENT_API( Transform3DComponent )
      * @brief Compose 4x4 transform/model matrix from
      * the local translation, rotation and scale.
      */
-    Mat4 to_matrix() const;
+    Mat4f to_matrix() const;
     /**
      * @brief Decompose 4x4 transform/model matrix to
      * local translation, rotation and scale.
      */
-    void from_matrix( const Mat4& xform );
+    void from_matrix( const Mat4f& xform );
 
-    Mat4 parent_contrib( const Mat4& parent_global ) const;
+    Mat4f parent_contrib( const Mat4f& parent_global ) const;
 };
 
 /**
@@ -248,7 +252,7 @@ NC_COMPONENT_API( Constraints3DComponent )
 
 NC_COMPONENT_API( WindowComponent )
 {
-    REFLECT_HINT( types::PropertyFlags::HIDDEN ) uint32_t source = UINT32_MAX; // The window ID, from WindowService.
+    REFLECT_HINT( types::PropertyFlags::HIDDEN ) WinID source = INVALID_WIN_ID; // The window ID, from WindowService.
     REFLECT_HINT( types::PropertyFlags::HIDDEN ) RID swapchain;
     REFLECT StringView title       = "NCORE Engine";
     REFLECT Vec2i resolution       = Vec2i();

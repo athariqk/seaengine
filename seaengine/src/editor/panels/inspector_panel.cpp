@@ -134,7 +134,7 @@ void InspectorPanel::draw_node( nc::Scene& p_scene, nc::Node& p_selected )
         if (!type || is_internal_component( type ))
             continue;
 
-        void* data_ptr = p_selected.get_component( type );
+        void* data_ptr = p_selected.get_component_or_null( type );
         if (!data_ptr)
             continue;
 

@@ -113,7 +113,9 @@ private:
     nc::DynamicArray<PendingJob> pending_queue;         // guarded by mutex
     nc::DynamicArray<AssetImportResult> ready_queue;    // guarded by mutex
     nc::HashMap<nc::String, AssetImportResult> results; // guarded by mutex
-    bool shutting_down = false;                         // guarded by mutex
+    nc::String in_flight_path;                          // guarded by mutex
+    bool in_flight_superseded = false;                  // guarded by mutex
+    bool shutting_down        = false;                  // guarded by mutex
     std::jthread worker;                                // declared last: destroyed first, so it joins before the above
 };
 

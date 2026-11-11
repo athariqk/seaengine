@@ -86,10 +86,19 @@ if (-not $isEditCapable) {
     exit 0
 }
 
-$restrictedPathPattern = '(?i)(?:^|[\\/])(vendors|build)(?:[\\/]|$)'
-if ($raw -match $restrictedPathPattern) {
-    Write-Deny -Reason 'Hook policy blocked this write action because it targets a restricted path under vendors/ or build/.'
-    exit 0
+# Generated build output, archived prototypes, and vendored dependency trees are off limits.
+$restrictedPathPatterns = @(
+    '(?i)(?:^|[\\/])build(?:[\\/]|$)',
+    '(?i)(?:^|[\\/])legacy(?:[\\/]|$)',
+    '(?i)(?:^|[\\/])ncore[\\/]external(?:[\\/]|$)',
+    '(?i)(?:^|[\\/])seaengine[\\/]external(?:[\\/]|$)'
+)
+
+foreach ($pattern in $restrictedPathPatterns) {
+    if ($raw -match $pattern) {
+        Write-Deny -Reason 'Hook policy blocked this write action because it targets a restricted path: build/ output, legacy/ prototypes, or a vendored external/ tree. Edit ncore/ or seaengine/src/ instead.'
+        exit 0
+    }
 }
 
 Write-Allow

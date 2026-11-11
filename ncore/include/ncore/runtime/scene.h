@@ -65,9 +65,9 @@ public:
         auto name = std::format( "Scene_Sys_{}", ++system_counter );
         ecs_world.system( name ).with<NodeRefComponent, Comps...>().in( p_phase ).order( p_order ).each(
             [fn = std::forward<Fn>( p_callback )]( EcsIterState& ctx ) {
-                auto ref = ctx.get_component<NodeRefComponent>();
+                auto ref = ctx.get_component_or_null<NodeRefComponent>();
                 NC_ASSERT_MSG( ref && ref->node, "Entity missing NodeRefComponent" );
-                fn( *ref->node, ( *ctx.get_component<Comps>() )..., ctx.delta_time() );
+                fn( *ref->node, ( *ctx.get_component_or_null<Comps>() )..., ctx.delta_time() );
             }
         );
     }
@@ -89,8 +89,8 @@ public:
             .with<NodeRefComponent>()
             .on<T>( p_event )
             .each( [fn = std::forward<Fn>( p_callback )]( EcsIterState& ctx ) {
-                auto ref = ctx.get_component<NodeRefComponent>();
-                fn( *ref->node, *ctx.get_component<T>() );
+                auto ref = ctx.get_component_or_null<NodeRefComponent>();
+                fn( *ref->node, *ctx.get_component_or_null<T>() );
             } );
     }
 

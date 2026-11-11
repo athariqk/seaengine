@@ -92,7 +92,7 @@ public:
      * @brief Size of the canvas [[vk::push_constant]] block, in 4-byte constants.
      *
      * Must match `ConstantBuffer<CanvasInstance>` in shaders/ncore/canvas.slang and
-     * RenderService::CanvasInstanceData (a single Mat4).
+     * RenderService::CanvasInstanceData (a single Mat4f).
      */
     static constexpr uint32_t CANVAS_PUSH_CONSTANT_UINTS = 16; // 64 bytes
 
@@ -135,10 +135,10 @@ public:
         uint32_t render_height;
         uint32_t std140_pad0[2];
         // The current camera's transform.
-        Mat4 camera_matrix;
-        Mat4 view_matrix;
+        Mat4f camera_matrix;
+        Mat4f view_matrix;
         // The current camera's inverse matrix pre-multiplied with the projection matrix.
-        Mat4 view_proj_matrix;
+        Mat4f view_proj_matrix;
         // Elapsed time in seconds.
         float time;
         // Elapsed time between frames.

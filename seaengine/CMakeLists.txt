@@ -81,7 +81,7 @@ set_target_properties(
     DEBUG_POSTFIX "_d"
     VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:seaengine>"
     VS_DEBUGGER_ENVIRONMENT
-    "ASAN_OPTIONS=fast_unwind_on_malloc=0:malloc_context_size=20:halt_on_error=0;ASAN_SYMBOLIZER_PATH=C:/tools/LLVM/bin/llvm-symbolizer.exe")
+    "ASAN_OPTIONS=malloc_context_size=2:quarantine_size_mb=32:thread_local_quarantine_size_kb=512:halt_on_error=0;ASAN_SYMBOLIZER_PATH=C:/tools/LLVM/bin/llvm-symbolizer.exe")
 
 target_compile_definitions(seaengine PRIVATE $<$<CONFIG:Debug>:DEBUG=1>
                                              $<$<CONFIG:Dist>:DIST=1>)
@@ -130,8 +130,7 @@ add_custom_command(
 file(
   GLOB_RECURSE SE_HEADERS
   LIST_DIRECTORIES false
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/editor/*.h")
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h")
 
 generate_headers_reflection(seaengine HEADERS ${SE_HEADERS} FLAGS_FROM
                       "seaengine/src")
