@@ -40,7 +40,7 @@ AABB bounds_from_vertices( Span<const std::byte> p_vertices, uint32_t p_stride )
 
 Mesh::Mesh( const MeshDesc& p_desc ) : desc( p_desc )
 {
-    on_deserialized();
+    on_loaded();
 }
 
 Mesh::~Mesh()
@@ -48,7 +48,7 @@ Mesh::~Mesh()
     release();
 }
 
-void Mesh::on_deserialized()
+void Mesh::on_loaded()
 {
     // synthesize a whole-mesh layer when no mesh layer were provided.
     if (desc.layer_count == 0 && !desc.indices.empty()) {
@@ -63,11 +63,6 @@ void Mesh::on_deserialized()
     }
 
     NC_ASSERT_MSG( desc.layer_count > 0, "Mesh must have at least one layer" );
-}
-
-ResourceFormatID Mesh::get_format_id() const
-{
-    return "nmsh";
 }
 
 size_t Mesh::get_size_bytes() const
@@ -218,7 +213,7 @@ MeshDesc PlaneMesh::build_mesh_desc( uint32_t x_segments, uint32_t z_segments )
 
     const uint32_t vert_count = ( x_segments + 1 ) * ( z_segments + 1 );
 
-    BytesBuffer vertices( static_cast<size_t>( vert_count ) * sizeof( Vertex3D ) );
+    Blob vertices( static_cast<size_t>( vert_count ) * sizeof( Vertex3D ) );
     auto* verts = reinterpret_cast<Vertex3D*>( vertices.data() );
 
     for (uint32_t j = 0; j <= z_segments; j++) {

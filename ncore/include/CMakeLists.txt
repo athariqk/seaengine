@@ -1,11 +1,15 @@
+# Public headers.
+#
+# Listed here so they appear under the ncore target in IDEs (VS, etc.).
+# The include directory itself is added via target_include_directories()
+# in ncore/CMakeLists.txt (using BUILD_INTERFACE so it works for
+# add_subdirectory consumers and for future install() rules).
+#
+# To add a new public header: append it to this list (relative to this
+# directory) and make sure any new subdir is covered by consumers if needed.
 target_sources(
   ncore
-  PUBLIC FILE_SET
-         HEADERS
-         BASE_DIRS
-         ${CMAKE_CURRENT_SOURCE_DIR}
-         FILES
-         "ncore.h"
+  PUBLIC
          "ncore.hpp"
          "ncore/application.h"
          "ncore/app_context.h"
@@ -13,21 +17,27 @@ target_sources(
          "ncore/core/alloc_overrides.h"
          "ncore/core/collection.h"
          "ncore/core/errors.h"
+         "ncore/core/filesystem.h"
          "ncore/core/memory.h"
          "ncore/core/random.h"
          "ncore/core/typedefs.h"
+         "ncore/core/version.h"
          "ncore/object/object.h"
          "ncore/object/object_info.h"
          "ncore/object/reference.h"
+         "ncore/object/serialization.h"
          "ncore/runtime/ecs/ecs_component.h"
          "ncore/runtime/ecs/ecs_entity.h"
          "ncore/runtime/ecs/ecs_events.h"
          "ncore/runtime/ecs/ecs_system.h"
          "ncore/runtime/ecs/ecs_query.h"
          "ncore/runtime/ecs/ecs_world.h"
+         "ncore/runtime/io/data_path.h"
          "ncore/runtime/io/resource.h"
-         "ncore/runtime/io/resource_archive.h"
+         "ncore/runtime/io/resource_factory.h"
          "ncore/runtime/io/resource_loader.h"
+         "ncore/runtime/io/resource_pack.h"
+         "ncore/runtime/io/pack_manifest.h"
          "ncore/runtime/resources/audio_clip.h"
          "ncore/runtime/resources/cubemap.h"
          "ncore/runtime/resources/font.h"
@@ -37,7 +47,7 @@ target_sources(
          "ncore/runtime/resources/shader.h"
          "ncore/runtime/components.h"
          "ncore/runtime/node.h"
-		 "ncore/runtime/register_base_types.h"
+         "ncore/runtime/register_base_types.h"
          "ncore/runtime/scene.h"
          "ncore/services/service.h"
          "ncore/services/servicedb.h"
@@ -46,8 +56,6 @@ target_sources(
          "ncore/services/events/events.h"
          "ncore/services/events/event_base.h"
          "ncore/services/events/event_bus.h"
-         "ncore/services/io/asset_compiler.h"
-         "ncore/services/io/asset_service.h"
          "ncore/services/io/input_event.h"
          "ncore/services/io/input_service.h"
          "ncore/services/video/renderer/render_context.h"
@@ -64,16 +72,17 @@ target_sources(
          "ncore/services/video/gfx_types.h"
          "ncore/services/video/render_service.h"
          "ncore/services/video/window_service.h"
-		 "ncore/structs/aabb.h"
-		 "ncore/structs/color.h"
-		 "ncore/structs/matrix.h"
-		 "ncore/structs/quaternion.h"
-		 "ncore/structs/rect.h"
-		 "ncore/structs/rid.h"
-		 "ncore/structs/vector.h"
+		 "ncore/shaders/shader_lib.h"
+         "ncore/structs/aabb.h"
+         "ncore/structs/color.h"
+         "ncore/structs/matrix.h"
+         "ncore/structs/quaternion.h"
+         "ncore/structs/rect.h"
+         "ncore/structs/rid.h"
+         "ncore/structs/vector.h"
          "ncore/types/classinfo.h"
          "ncore/types/typedb.h"
-		 "ncore/types/typeinfo.h"
+         "ncore/types/typeinfo.h"
          "ncore/types/types.h"
          "ncore/types/variant.h"
          "ncore/utils/assert.h"

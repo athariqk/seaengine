@@ -21,8 +21,7 @@ struct FlecsQueryBuilder {
     bool built = false;
 
     FlecsQueryBuilder( EcsWorld& w NC_LIFETIME_BOUND, String n ) : world( w ), name( std::move( n ) ) {}
-    FlecsQueryBuilder( EcsEntity e, EcsWorld& w NC_LIFETIME_BOUND, String n ) :
-        assoc_entity( e ), world( w ), name( n )
+    FlecsQueryBuilder( EcsEntity e, EcsWorld& w NC_LIFETIME_BOUND, String n ) : assoc_entity( e ), world( w ), name( n )
     {}
 
     // Wraps our data into Flecs' C struct

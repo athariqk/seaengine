@@ -5,8 +5,7 @@
 
 #pragma once
 
-#include <atomic>
-#include <type_traits>
+#include <concepts>
 
 #include "object.h"
 
@@ -61,7 +60,7 @@ public:
      * @brief Upcast only.
      */
     template<typename U>
-        requires( std::derived_from<U, T> && !std::is_same_v<U, T> )
+        requires( std::derived_from<U, T> && !std::same_as<U, T> )
     Ref( const Ref<U>& other ) : obj( static_cast<T*>( const_cast<U*>( other.get() ) ) )
     {
         acquire();

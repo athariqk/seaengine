@@ -98,7 +98,7 @@ public:
      */
     RID resource_mapping_create( Span<const gfx::ResourceMappingEntry> p_entries ) override;
     void
-    resource_mapping_add_entry( RID p_mapping, const gfx::ResourceMappingEntry& p_entry, bool p_is_unique ) override;
+    resource_mapping_set_entry( RID p_mapping, const gfx::ResourceMappingEntry& p_entry, bool p_is_unique ) override;
 
     RID resource_binding_create( RID p_resource_signature ) override;
     void resource_binding_update(
@@ -169,8 +169,15 @@ private:
     struct ShaderBcKeyHasher {
         std::size_t operator()( const ShaderBcKey& p ) const
         {
-            auto combine = []( size_t a, size_t b ) -> size_t { return a ^ ( b + 0x9e3779b9 + ( a << 6 ) + ( a >> 4 ) ); };
-            return combine( std::hash<uint64_t>{}( p.hash ), combine( std::hash<uint64_t>{}( p.size_bytes ), std::hash<uint8_t>{}( static_cast<uint8_t>( p.stage ) ) ) );
+            auto combine = []( size_t a, size_t b ) -> size_t {
+                return a ^ ( b + 0x9e3779b9 + ( a << 6 ) + ( a >> 4 ) );
+            };
+            return combine(
+                std::hash<uint64_t>{}( p.hash ),
+                combine(
+                    std::hash<uint64_t>{}( p.size_bytes ), std::hash<uint8_t>{}( static_cast<uint8_t>( p.stage ) )
+                )
+            );
         }
     };
     HashMap<ShaderBcKey, RID, ShaderBcKeyHasher> shader_bytecode_cache;

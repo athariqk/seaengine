@@ -1,14 +1,14 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
-// File: types.h - Core RTTI types
+// File: types.h - core runtime type information features
 
 #pragma once
 
 #include <cstdint>
 #include <utility>
 
-#include <ncore.h>
+#include <ncore/core/typedefs.h>
 #include <ncore/core/collection.h>
 
 // C++ reflection schema inspired by Arvid Gerstmann's metareflect:
@@ -69,6 +69,15 @@ struct hash<nc::types::TypeId> {
 
 namespace nc::types {
 
+/**
+ * @brief Convert a gritty-looking canonical type/variable name into a nice displayable text.
+ *
+ * For example: "nc::foo::MyClassType" -> "My Class Type".
+ */
+NCAPI void prettify_type_name( StringView p_input, char* p_output, size_t p_size );
+
+NCAPI String get_base_type_name( const String& p_input );
+
 namespace detail {
 
 constexpr size_t fnv1a( const char* s, size_t n ) noexcept
@@ -115,7 +124,7 @@ constexpr auto type_name_array()
     constexpr auto raw = function.substr( start, ( end - start ) );
 
     // MSVC __FUNCSIG__ prepends "class " or "struct " to user types.
-    // Strip it so type_id<T>() hashes the same string reflection_gen hashes.
+    // Strip it so type_id<T>() hashes the same string cppreflector hashes.
     constexpr bool has_class  = raw.size() > 6 && raw.substr( 0, 6 ) == "class ";
     constexpr bool has_struct = raw.size() > 7 && raw.substr( 0, 7 ) == "struct ";
     constexpr auto name       = has_class ? raw.substr( 6 ) : has_struct ? raw.substr( 7 ) : raw;

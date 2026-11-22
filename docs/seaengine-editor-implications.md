@@ -251,7 +251,7 @@ The editor code lives under the SeaEngine project as a module (not a separate ex
 ```
 seaengine/
 ├── main.cpp                 # Single SeaEngine entry point (decides mode)
-├── seaengine.ini            # Unified config (Explore + editor)
+├── settings.cfg            # Unified config (Explore + editor)
 ├── external/                # Vendored ImGui / ImGuizmo / FreeType
 ├── src/
 │   ├── main_scene.*         # Creates camera, skybox, water, then bootstraps the editor
@@ -475,7 +475,7 @@ Specifically:
 - Vendored externals are under `seaengine/external/` (add_subdirectory(external) from seaengine/CMakeLists.txt).
 - Main target: `seaengine` (plain sources from editor/ + src/)
 - Binary: `seaengine` (with `_d` in Debug)
-- Uses the single unified `seaengine.ini` (both modes share config + log file)
+- Uses the single unified `settings.cfg` (both modes share config + log file)
 - Asset pipeline stages for the single `seaengine` target
 - Include dir for editor code: `seaengine/editor` (flattened; no src/ subdir)
 

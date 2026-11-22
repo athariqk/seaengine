@@ -173,12 +173,12 @@ void MaterialInspectorPlugin::parse_begin( nc::Scene& p_scene, PropertyGrid& gri
 
     auto shader = mat->get_shader();
 
-    if (shader && !shader->filepath.empty()) {
+    if (shader && !shader->get_path().is_valid()) {
         grid.begin_prop_row( "Shader", p_depth );
         ImGui::Text( "custom" );
         ImGui::SameLine();
         if (ImGui::SmallButton( "Reload" )) {
-            assets.reload( shader->filepath );
+            assets.reload( shader->get_path() );
             // The import driver + refresh_materials_using_shader will pick it up
         }
         ImGui::SetItemTooltip( "Reload shader and refresh materials using it" );
@@ -282,8 +282,7 @@ void MaterialInspectorPlugin::parse_end( nc::Scene& p_scene, PropertyGrid& grid,
             }
 
             if (ImGui::BeginDragDropTarget()) {
-                const ImGuiPayload* payload = nullptr;
-                if (payload = ImGui::AcceptDragDropPayload( PropertyGrid::ASSET_PAYLOAD )) {
+                if (auto payload = ImGui::AcceptDragDropPayload( PropertyGrid::ASSET_PAYLOAD )) {
                     const char* path = static_cast<const char*>( payload->Data );
                     if (const AssetEntry* e = assets.find( path ); e && e->kind == AssetKind::IMAGE) {
                         nc::RID new_tex = assets.ensure( path );

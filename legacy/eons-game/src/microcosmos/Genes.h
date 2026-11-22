@@ -2,10 +2,10 @@
 
 #include <stdint.h>
 
-#include <ncore/structs/color.h>
 #include <ncore/core/random.h>
-#include <ncore/types/types.h>
+#include <ncore/structs/color.h>
 #include <ncore/structs/vector.h>
+#include <ncore/types/types.h>
 
 struct Genes {
 public:

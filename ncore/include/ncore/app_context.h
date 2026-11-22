@@ -15,11 +15,11 @@ namespace nc {
 /**
  * @brief A semantic version representation for the application.
  */
-struct REFLECT NCAPI AppVersion {
-    REFLECT int major           = 0;
-    REFLECT int minor           = 0;
-    REFLECT int patch           = 0;
-    REFLECT char identifier[32] = "n";
+struct NCAPI AppVersion {
+    NC_PROPERTY() int major           = 0;
+    NC_PROPERTY() int minor           = 0;
+    NC_PROPERTY() int patch           = 0;
+    NC_PROPERTY() char identifier[32] = "n";
 
     void get_formatted( char* p_buffer, size_t p_size ) const
     {
@@ -30,23 +30,23 @@ struct REFLECT NCAPI AppVersion {
 /**
  * @brief AppDesc can be used to initialize an app with the given specification.
  */
-struct REFLECT NCAPI AppDesc {
-    REFLECT char name[64];                   // Name of the application.
-    REFLECT AppVersion version;              // Semantic version of the application.
-    REFLECT char config_file[64];            // Relative path to the application's config file.
-    REFLECT CommandLineParser* cmdline_args; // The command-line arguments provided to the application.
+struct NCAPI AppDesc {
+    NC_PROPERTY() char name[64];                   // Name of the application.
+    NC_PROPERTY() AppVersion version;              // Semantic version of the application.
+    NC_PROPERTY() char config_file[64];            // Relative path to the application's config file.
+    NC_PROPERTY() CommandLineParser* cmdline_args; // The command-line arguments provided to the application.
 };
 
 /**
  * @brief State of an Application object.
  */
 struct NCAPI AppContext {
-    AppDesc app_desc;          // Descriptor used to init this application.
-    ConfFile config;           // Parsed application config (loaded once in Application::init).
-    ServiceDB services;        // Registry of all registered engine services.
-    bool is_running   = false; // Whether game loop is still looping.
-    uint64_t ticks    = 0;     // Ticks since first run() frame.
-    double delta_time = 0.0;
+    NC_PROPERTY() AppDesc app_desc;          // Descriptor used to init this application.
+    NC_PROPERTY() Ref<CfgFile> config;       // Parsed application config (loaded once in Application::init).
+    NC_PROPERTY() ServiceDB services;        // Registry of all registered engine services.
+    NC_PROPERTY() bool is_running   = false; // Whether game loop is still looping.
+    NC_PROPERTY() uint64_t ticks    = 0;     // Ticks since first run() frame.
+    NC_PROPERTY() double delta_time = 0.0;
 };
 
 } // namespace nc

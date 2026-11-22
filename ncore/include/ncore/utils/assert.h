@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ncore.h>
+#include <ncore/core/typedefs.h>
 
 #if defined( _MSC_VER )
 #define NC_DEBUGBREAK() __debugbreak()
@@ -55,6 +55,15 @@ NCAPI void assert_fail( const char* expr, const char* msg, const char* file, int
         }                                                                                                              \
     } while (0)
 
+#define NC_FAIL_COND_RETVAL( expr, ret_val )                                                                           \
+    do {                                                                                                               \
+        if (!( expr )) {                                                                                               \
+            nc::assert_fail( #expr, "Condition is not satisfied.", __FILE__, __LINE__ );                               \
+            NC_DEBUGBREAK();                                                                                           \
+            return ret_val;                                                                                            \
+        }                                                                                                              \
+    } while (0)
+
 #define NC_VERIFY_MSG( ptr, msg )                                                                                      \
     do {                                                                                                               \
         if (ptr == nullptr) {                                                                                          \
@@ -63,7 +72,7 @@ NCAPI void assert_fail( const char* expr, const char* msg, const char* file, int
         }                                                                                                              \
     } while (0)
 
-#define NC_VERIFY( ptr ) NC_VERIFY_MSG( ptr, "Pointer is null reference." )
+#define NC_VERIFY( ptr ) NC_VERIFY_MSG( ptr, "Unexpected null reference." )
 
 #else
 
@@ -99,6 +108,14 @@ NCAPI void assert_fail( const char* expr, const char* msg, const char* file, int
         }                                                                                                              \
     } while (0)
 
+#define NC_FAIL_COND_RETVAL( expr, ret_val )                                                                           \
+    do {                                                                                                               \
+        if (!( expr )) {                                                                                               \
+            nc::assert_fail( #expr, "Condition is not satisfied.", __FILE__, __LINE__ );                               \
+            return ret_val;                                                                                            \
+        }                                                                                                              \
+    } while (0)
+
 #define NC_VERIFY_MSG( ptr, msg )                                                                                      \
     do {                                                                                                               \
         if (ptr == nullptr) {                                                                                          \
@@ -107,6 +124,6 @@ NCAPI void assert_fail( const char* expr, const char* msg, const char* file, int
         }                                                                                                              \
     } while (0)
 
-#define NC_VERIFY( ptr ) NC_VERIFY_MSG( ptr, "Pointer is null reference." )
+#define NC_VERIFY( ptr ) NC_VERIFY_MSG( ptr, "Unexpected null reference." )
 
 #endif

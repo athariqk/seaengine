@@ -10,7 +10,6 @@
 #include <string>
 
 #include <ncore/core/errors.h>
-#include <ncore/services/io/asset_service.h>
 #include <ncore/utils/log.h>
 
 namespace sea::editor {
@@ -40,11 +39,10 @@ void AssetImporter::shutdown()
     in_flight_superseded = false;
 }
 
-void AssetImporter::init( nc::AssetService& p_assets, AssetPaths p_paths, IAssetImportSink& p_sink )
+void AssetImporter::init( AssetPaths p_paths, IAssetImportSink& p_sink )
 {
-    assets = &p_assets;
-    paths  = std::move( p_paths );
-    sink   = &p_sink;
+    paths = std::move( p_paths );
+    sink  = &p_sink;
 
     {
         std::lock_guard<std::mutex> lock( mutex );
@@ -203,10 +201,10 @@ AssetImportResult AssetImporter::compile_file( nc::StringView p_asset_path )
     std::error_code ec;
     std::filesystem::remove( temp, ec );
 
-    if (assets->compile( source, nc::String( temp.c_str() ), paths.search_paths, true ) != nc::Error::OK) {
-        std::filesystem::remove( temp, ec );
-        return finish( false, "compile failed (see Logs)" );
-    }
+    // if (assets->compile( source, nc::String( temp.c_str() ), paths.search_paths, true ) != nc::Error::OK) {
+    //     std::filesystem::remove( temp, ec );
+    //     return finish( false, "compile failed (see Logs)" );
+    // }
 
     std::filesystem::remove( compiled, ec );
     std::filesystem::rename( temp, compiled, ec );

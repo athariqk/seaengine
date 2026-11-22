@@ -17,7 +17,6 @@
 #include <ncore/runtime/components.h>
 #include <ncore/runtime/io/resource_loader.h>
 #include <ncore/runtime/scene.h>
-#include <ncore/services/io/asset_service.h>
 #include <ncore/utils/log.h>
 
 #include "asset_importer.h"
@@ -30,7 +29,7 @@ namespace {
 // source-dir change invalidates the manifest and forces one full re-hash.
 nc::String manifest_ctx( const AssetPaths& paths )
 {
-    uint64_t h = fnv1a( paths.asset_root );
+    uint64_t h = fnv1a( paths.asset_root.string() );
     for (const auto& dir : paths.source_dirs)
         h = fnv1a( dir, h );
 
@@ -166,16 +165,12 @@ bool ImportManifest::save( nc::StringView path ) const
 // EditorAssets
 //------------------------------------------------------------------------------
 
-EditorAssets::EditorAssets( nc::Scene& p_scene, nc::AssetService* p_compiler ) : scene( p_scene )
+EditorAssets::EditorAssets( nc::Scene& p_scene ) : scene( p_scene )
 {
     if (auto* app = scene.get_app_ctx()) {
         asset_paths = discover_asset_paths( *app, scene.get_resource_loader() );
         configure( asset_paths );
-
-        if (p_compiler)
-            importer.init( *p_compiler, asset_paths, *this );
-        else
-            NC_LOG_WARN_C( nc::log::IO, "EditorAssets: no AssetService; import is disabled" );
+        importer.init( asset_paths, *this );
     } else {
         NC_LOG_WARN_C( nc::log::IO, "EditorAssets: no AppContext; asset discovery skipped" );
     }
@@ -218,9 +213,9 @@ AssetEntry* EditorAssets::find_mut( nc::StringView path )
     return &assets[it->second];
 }
 
-const AssetEntry* EditorAssets::find( nc::StringView path ) const
+const AssetEntry* EditorAssets::find( const nc::DataPath& p_path ) const
 {
-    const auto it = by_path.find( nc::String( path.data(), path.size() ) );
+    const auto it = by_path.find( p_path );
     if (it == by_path.end())
         return nullptr;
     return &assets[it->second];
@@ -332,7 +327,7 @@ void EditorAssets::rescan()
             p_importer->enqueue_hash( path );
     }
 
-    NC_LOG_INFO_C( nc::log::IO, "EditorAssets: {} assets under '{}'", assets.size(), asset_paths.asset_root.c_str() );
+    NC_LOG_INFO_C( nc::log::IO, "EditorAssets: {} assets under '{}'", assets.size(), asset_paths.asset_root.string() );
 }
 
 void EditorAssets::reimport( nc::StringView p_path )
@@ -340,16 +335,16 @@ void EditorAssets::reimport( nc::StringView p_path )
     importer.enqueue( p_path );
 }
 
-void EditorAssets::reload( nc::StringView p_path )
+void EditorAssets::reload( const nc::DataPath& p_path )
 {
     const AssetEntry* entry = find( p_path );
 
     if (entry && entry->kind == AssetKind::IMAGE) {
-        thumbnails.texture_for( nc::String( p_path.data(), p_path.size() ), scene, true );
+        thumbnails.texture_for( p_path, scene, true );
         return;
     }
 
-    scene.get_resource_loader().load( nc::String( p_path.data(), p_path.size() ), true );
+    scene.get_resource_loader().load( p_path, true );
 
     if (entry && ( entry->kind == AssetKind::MATERIAL_SHADER || entry->kind == AssetKind::SHADER ||
                    nc::StringView( p_path ).ends_with( ".slang" ) )) {
@@ -359,7 +354,7 @@ void EditorAssets::reload( nc::StringView p_path )
 
 nc::RID EditorAssets::ensure( nc::StringView p_path, bool force )
 {
-    return scene.get_resource_loader().load( nc::String( p_path.data(), p_path.size() ), force );
+    return scene.get_resource_loader().load( p_path, force );
 }
 
 nc::RefCounted* EditorAssets::resolve( nc::StringView p_path )
@@ -553,7 +548,7 @@ void EditorAssets::refresh_materials_using_shader( nc::StringView shader_asset_p
         if (auto* ov = node.get_component_or_null<nc::MaterialOverrideComponent>()) {
             if (ov->material) {
                 auto sh = ov->material->get_shader();
-                if (sh && sh->filepath == target_path) {
+                if (sh && sh->get_path() == nc::DataPath( target_path )) {
                     ov->material->set_shader( fresh );
                     // Force dirty so uniforms get re-uploaded next frame
                     // (the material will detect layout change via revision inside set_shader path)

@@ -73,9 +73,10 @@ public:
     static constexpr gfx::BindingSet BINDING_SET_MATERIAL      = 1;
     static constexpr gfx::BindingSet BINDING_SET_INSTANCE      = 2;
 
-    static constexpr const char* SCENE_CBUFFER_NAME    = "g_Scene";
-    static constexpr const char* LIGHTING_CBUFFER_NAME = "g_LightEnv";
-    static constexpr const char* MATERIAL_CBUFFER_NAME = "g_Material";
+    static constexpr const char* SHADER_SCENE_VARNAME    = "g_Scene";
+    static constexpr const char* SHADER_LIGHTING_VARNAME = "g_LightEnv";
+    static constexpr const char* SHADER_MATERIAL_VARNAME = "g_Material";
+    static constexpr const char* SHADER_INSTANCE_VARNAME = "g_Instance";
 
     /**
      * @brief Size of the spatial [[vk::push_constant]] block, in 4-byte constants.
@@ -106,9 +107,17 @@ public:
     RID shader_program_create( const ShaderProgramDesc& p_desc );
 
     /**
-     * @brief Create binding and mapping of resources on the given binding set for a shader program.
+     * @brief Create the binding and mapping of a resource set.
+     *
+     * A resource set is associated with a particular shader program on a specific binding set.
      */
     RID resource_set_create( RID p_shader, gfx::BindingSet p_set, Span<const gfx::ResourceMappingEntry> p_resources );
+    /**
+     * @brief Rebind an existing resource set to new resources.
+     *
+     * The resource entry count and kinds must match the original set.
+     */
+    void resource_set_update( RID p_resource_set, Span<const gfx::ResourceMappingEntry> p_resources );
     /**
      * @brief Get the resource signature RID for a given resource set.
      *
@@ -130,7 +139,7 @@ public:
      */
     RID compute_pipeline_create( RID p_shader, Span<const RID> p_resource_sets );
 
-    struct SceneData {
+    struct alignas( 16 ) SceneData {
         uint32_t render_width;
         uint32_t render_height;
         uint32_t std140_pad0[2];
@@ -259,6 +268,10 @@ private:
         RenderType render_type = RenderType::SPATIAL;
         ShaderParamLayout params;
         HashMap<StringView, size_t> material_param_to_index;
+        GfxInterface* gfx_api;
+
+        ShaderProgramData( GfxInterface* p_gfx_api ) : gfx_api( p_gfx_api ) {}
+        ~ShaderProgramData();
     };
 
     /**
@@ -293,17 +306,27 @@ private:
         // Last texture bound to each named parameter, so repeated binds of the same
         // resource can skip the descriptor update.
         // HashMap<String, RID> texture_bindings;
+
+        RenderStorage* owner;
+
+        MaterialData( RenderStorage* p_owner ) : owner( p_owner ) {}
+        ~MaterialData();
     };
 
     /**
      * @brief A shader's resource (uniform) set.
      */
     struct ResourceSet {
+        RID shader;
         RID signature;
         RID mapping;
         RID binding;
         uint16_t set = 0;
         DynamicArray<gfx::ResourceType> slot_kinds;
+        GfxInterface* gfx_api;
+
+        ResourceSet( GfxInterface* p_gfx_api ) : gfx_api( p_gfx_api ) {}
+        ~ResourceSet();
     };
 
     struct ResSignatureKey {
@@ -312,6 +335,9 @@ private:
 
         bool operator==( const ResSignatureKey& o ) const;
     };
+    /**
+     * @brief Only hashes the owning shader.
+     */
     struct ResSignatureKeyHasher {
         std::size_t operator()( const ResSignatureKey& p ) const;
     };
@@ -327,6 +353,11 @@ private:
         uint32_t index_count;
         uint8_t layer_count                     = 0;
         Array<MeshLayerDesc, MAX_LAYERS> layers = {};
+
+        GfxInterface* gfx_api;
+
+        GPUMesh( GfxInterface* p_gfx_api ) : gfx_api( p_gfx_api ) {}
+        ~GPUMesh();
     };
 
 private:
@@ -345,11 +376,6 @@ private:
     RIDPool<MaterialData> materials;
     RIDPool<GPUMesh> meshes;
     HashSet<RID> pending_destroys;
-
-    // destroy-path helpers (flush_pending_destroys)
-    void release_material_gpu( MaterialData& p_material );
-    void release_shader_program( ShaderProgramData& p_program );
-    void release_resource_set( RID p_resource_set );
 
 private:
     // Combined set-0 "globals" resource set: g_LightEnv (PIXEL CB) and g_Scene

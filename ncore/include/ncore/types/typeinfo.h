@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore.h>
+#include <ncore/core/typedefs.h>
 #include <ncore/core/collection.h>
 
 #include "types.h"
@@ -41,53 +41,19 @@ struct NCAPI TypeInfo : public IValueOps {
     /**
      * @brief Returns true if this type is a composite data structure (class, structs, etc).
      */
-    bool is_record() const noexcept
-    {
-        return kind == TypeKind::RECORD || kind == TypeKind::VECTOR;
-    }
-
-    bool is_primitive() const noexcept
-    {
-        return kind >= TypeKind::BOOL && kind <= TypeKind::DOUBLE;
-    }
-
-    bool is_integral() const noexcept
-    {
-        return kind >= TypeKind::BOOL && kind <= TypeKind::UINT64;
-    }
-
-    bool is_floating() const noexcept
-    {
-        return kind == TypeKind::FLOAT || kind == TypeKind::DOUBLE;
-    }
-
-    bool is_string() const noexcept
-    {
-        return kind == TypeKind::STRING;
-    }
-
-    bool is_enum() const noexcept
-    {
-        return kind == TypeKind::ENUM;
-    }
-
-    bool is_container() const noexcept
-    {
-        return kind == TypeKind::VECTOR;
-    }
-
-    bool is_ref() const noexcept
-    {
-        return kind == TypeKind::REF;
-    }
+    bool is_record() const noexcept;
+    bool is_primitive() const noexcept;
+    bool is_integral() const noexcept;
+    bool is_floating() const noexcept;
+    bool is_string() const noexcept;
+    bool is_enum() const noexcept;
+    bool is_container() const noexcept;
+    bool is_ref() const noexcept;
 
     /**
      * @brief Erased operations for a Ref<T> handle slot, or null.
      */
-    virtual const IRefOps* as_ref() const noexcept
-    {
-        return nullptr;
-    }
+    virtual const IRefOps* as_ref() const noexcept;
 
     virtual void to_string( String& out, const void* instance ) const;
 };
@@ -169,27 +135,11 @@ struct NCAPI EnumInfo : public TypeInfo {
     bool is_unsigned                  = false;
 
     EnumInfo() = default;
-    EnumInfo( const char* type_name, TypeId t_id, size_t type_size, size_t align ) :
-        TypeInfo( type_name, t_id, type_size, align )
-    {
-        kind = TypeKind::ENUM;
-    }
+    EnumInfo( const char* type_name, TypeId t_id, size_t type_size, size_t align );
 
-    Span<const EnumElement> elements() const noexcept
-    {
-        return { elements_begin, elements_end };
-    }
+    Span<const EnumElement> elements() const noexcept;
 
-    bool try_get_value( StringView enum_name, int64_t& out_value ) const noexcept
-    {
-        for (const auto& elem : elements()) {
-            if (elem.name == enum_name) {
-                out_value = elem.value;
-                return true;
-            }
-        }
-        return false;
-    }
+    bool try_get_value( StringView enum_name, int64_t& out_value ) const noexcept;
 
     /**
      * @brief Reads the enum value at instance, honoring the enum's storage width.
@@ -204,22 +154,12 @@ struct NCAPI EnumInfo : public TypeInfo {
     /**
      * @brief Return the name of an enum value as static string view.
      */
-    StringView get_name( int64_t value ) const noexcept
-    {
-        for (const auto& elem : elements()) {
-            if (elem.value == value)
-                return elem.name;
-        }
-        return "<unknown_enum_value>";
-    }
+    StringView get_name( int64_t value ) const noexcept;
 
     /**
      * @brief Return the name of an enum as static string view.
      */
-    StringView get_name( const void* instance ) const noexcept
-    {
-        return get_name( get_value( instance ) );
-    }
+    StringView get_name( const void* instance ) const noexcept;
 
     void to_string( String& out, const void* instance ) const override;
 };
@@ -238,26 +178,13 @@ public:
     const FieldInfo* fields_end   = nullptr;
 
     RecordInfo() = default;
-    RecordInfo( const char* type_name, TypeId t_id, size_t type_size, size_t align ) :
-        TypeInfo( type_name, t_id, type_size, align )
-    {
-        kind = TypeKind::RECORD;
-    }
+    RecordInfo( const char* type_name, TypeId t_id, size_t type_size, size_t align );
 
-    const RecordInfo* get_parent() const noexcept
-    {
-        return resolved_parent;
-    }
+    const RecordInfo* get_parent() const noexcept;
 
-    size_t field_count() const noexcept
-    {
-        return fields().size();
-    }
+    size_t field_count() const noexcept;
 
-    Span<const FieldInfo> fields() const noexcept
-    {
-        return { fields_begin, fields_end };
-    }
+    Span<const FieldInfo> fields() const noexcept;
 
     const FieldInfo* find_field( StringView n ) const noexcept;
 
@@ -354,11 +281,7 @@ struct NCAPI RecordVisitor {
      * Editors use it to display the pointee. The default is a no-op: a visitor
      * that does not understand refs leaves the slot untouched.
      */
-    virtual void reference( const RecordInfo* c, void* instance )
-    {
-        ( void ) c;
-        ( void ) instance;
-    }
+    virtual void reference( const RecordInfo* c, void* instance );
 
     /**
      * @brief Bulk-visit `count` contiguous elements of `elem_type` at `data`.
@@ -368,12 +291,7 @@ struct NCAPI RecordVisitor {
      * to read/write the whole run (e.g. a large byte buffer) in one operation. The
      * default preserves per-element semantics for other visitors.
      */
-    virtual void primitive_array( const TypeInfo* elem_type, void* data, size_t count )
-    {
-        auto bytes = static_cast<uint8_t*>( data );
-        for (size_t i = 0; i < count; ++i)
-            primitive( elem_type, bytes + i * elem_type->size );
-    }
+    virtual void primitive_array( const TypeInfo* elem_type, void* data, size_t count );
 };
 
 /**

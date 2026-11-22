@@ -22,7 +22,8 @@ Companion docs — read them instead of guessing:
 ```
 ncore/        Engine library (nc::), shared ncore.dll / ncore_d.dll; vendored deps in ncore/external/
 seaengine/    App (sea::), target `seaengine`; editor in seaengine/src/editor/, water in src/water/
-tools/        reflection_gen (RTTI codegen), resource_compiler (asset .bin compiler)
+tools/        cppreflector (RTTI codegen), assetc (compiles source folders into .pak)
+scripts/      Build helpers invoked from CMake (reflection codegen, asset pipeline)
 legacy/       Archived prototypes (eons-game, premake). NOT built — do not add features here.
 docs/         Vision, architecture, ADRs, agent docs
 .scratch/     Specs and issue tickets (archived specs under .scratch/archive/)
@@ -39,9 +40,9 @@ docs/         Vision, architecture, ADRs, agent docs
 7. `ncore/include/ncore/runtime/ecs/ecs_system.h` — `EcsSystemBuilder`, phases, ordering
 8. `ncore/include/ncore/runtime/ecs/ecs_query.h` — `EcsTableIterator`, `EcsIterState`, `EcsQueryBuilder`
 9. `ncore/include/ncore/runtime/components.h` — engine components (`Transform3DComponent`, …)
-10. `ncore/include/ncore/types/types.h` — RTTI (`NSTRUCT_V`, `NCLASS`, `NC_COMPONENT`, `REFLECT`)
+10. `ncore/include/ncore/types/types.h` — RTTI (`NSTRUCT_V`, `NCLASS`, `NC_COMPONENT`, `NC_PROPERTY`)
 11. `ncore/include/ncore/runtime/resources/mesh.h` (+ `material.h`, `image.h`, `shader.h`) — resource model
-12. `ncore/include/ncore/runtime/io/resource_loader.h` — disk cache + `.bin` archives
+12. `ncore/include/ncore/runtime/io/resource_loader.h` — disk cache + `.pak` mount via PackManifest
 13. `ncore/include/ncore/services/service.h`, `servicedb.h`, `services/video/render_service.h`
 14. `seaengine/main.cpp` — entry point, `--editor` flag, Debug override
 15. `seaengine/src/main_scene.cpp` — how the app scene is assembled (camera, skybox, water, editor)
@@ -71,7 +72,7 @@ Output: `build/windows-debug/bin/Debug/`. Debug builds use `DEBUG_POSTFIX "_d"` 
 engine only:
 
 ```
-seaengine_d.exe   ncore_d.dll   resource_compiler.exe   reflection_gen.exe
+seaengine_d.exe   ncore_d.dll   assetc.exe   cppreflector.exe
 ```
 
 Run:
@@ -98,8 +99,8 @@ Run:
 |---|---|
 | `seaengine` | The app executable (includes editor sources) |
 | `ncore` | Engine shared library |
-| `reflection_gen` | Build-time RTTI code generator |
-| `resource_compiler` | Build-time asset compiler |
+| `cppreflector` | Build-time RTTI code generator |
+| `assetc` | Build-time asset compiler |
 | `asset_pipeline` | Custom target (builds by default) that compiles assets; `seaengine` depends on it |
 
 `legacy/eons-game` is **not** part of the build (`#add_subdirectory(eons-game)`); there is no
@@ -117,7 +118,7 @@ Run:
 
 ### AddressSanitizer (opt-in)
 
-ASAN is **off by default** (`SE_ENABLE_ASAN` option in the root `CMakeLists.txt`). Enable it at
+ASAN is **off by default** (`SEAENGINE_ENABLE_ASAN` option in the root `CMakeLists.txt`). Enable it at
 configure time:
 
 ```powershell
@@ -128,7 +129,7 @@ ninja -C build/windows-debug seaengine
 - Requires `find_package(LLVM)`; Debug then uses the release CRT (`/MD`) because clang-cl rejects
   `/MDd` with `/fsanitize=address`.
 - `clang_rt.asan_dynamic-x86_64.dll` is copied next to the executable when available.
-- Under ASAN (`NC_ASAN`), mimalloc is bypassed: `new`/`delete` use the ASAN-tracked CRT and
+- Under ASAN (`NCORE_ASAN`), mimalloc is bypassed: `new`/`delete` use the ASAN-tracked CRT and
   `memalloc*` route to `malloc`/`free` (`ncore/src/core/memory.cpp`).
 - Windows has no LeakSanitizer, so `ncore/src/core/asan_leaks.cpp` installs malloc/free hooks and
   prints a leak report at exit, grouped by allocation stack and symbolized via dbghelp. The live
@@ -147,7 +148,7 @@ ninja -C build/windows-debug seaengine
 ## Logs and crash diagnosis
 
 - App log: `build\windows-debug\bin\Debug\logs\seaengine.log` (path/level from `[Log]` in
-  `seaengine.ini`; `level` is numeric: 0 trace … 5 critical, `overrides = channel:level`).
+  `settings.cfg`; `level` is numeric: 0 trace … 5 critical, `overrides = channel:level`).
 - Debug builds add a `Debug` log level; check `ERROR`/`FATAL`/`sentinel`/`assert` first.
 
 ```powershell
@@ -187,8 +188,7 @@ Resource → renderer:
 - `IResource::prepare(Scene&)` is a pull: it builds a neutral descriptor (`MeshUploadDesc`,
   `Texture2DDesc`, `TextureCubeDesc`, `MaterialCreateDesc`, `ShaderProgramDesc`) and calls
   `RenderService`. The renderer never sees resource types.
-- Components hold `Ref<T>` resources; `Ref<T>` fields persist through `ResourceArchive` as
-  path/RID tags, never pointer bytes.
+- Components hold `Ref<T>` resources; `Ref<T>` fields persist as path/RID tags, never pointer bytes.
 - `get_revision()` bumps on rebuild; `prepare()` is idempotent and main-thread only.
 
 ## Editor module
@@ -207,21 +207,22 @@ Resource → renderer:
 ## Conventions
 
 - Components: `NC_COMPONENT_API(T)` in engine headers (exported) or `NC_COMPONENT(T)` for app-local
-  structs; fields marked `REFLECT`; registered through the macros into `TypeDB` at static init.
+  structs; fields marked `NC_PROPERTY`; generated TUs register into `TypeDB` at CRT, `TypeDB::initialize()` seeds the cache.
   Engine components live in `ncore/include/ncore/runtime/components.h`; app components in
   `seaengine/src/components.h` (or a header next to their subsystem).
 - `NCAPI` on template classes is forbidden (`Ref<T>`, `PagedPool<T>`, `RIDPool<T>`,
   `RingBuffer<T>`, `SlotIterator`, `VectorClass` are header-only) — it breaks cross-module
   instantiation.
 - New engine `.cpp` → `ncore/src/CMakeLists.txt`; new public headers → `ncore/include/CMakeLists.txt`
-  (FILE_SET). New app sources → `seaengine/CMakeLists.txt`.
+  (listed via `target_sources` for IDE visibility; include dir declared in `ncore/CMakeLists.txt`).
+  New app sources → `seaengine/CMakeLists.txt`.
 - Includes: `<ncore/...>` for engine headers, quotes for same-directory/app headers.
 - Parameters are prefixed `p_`; members are plain names (no `m_`); types are `PascalCase`,
   functions `snake_case`, constants `UPPER_SNAKE`.
-- Configuration belongs in `seaengine.ini` read via `get_app_ctx()->config` — prefer adding a key
+- Configuration belongs in `settings.cfg` read via `get_app_ctx()->config` — prefer adding a key
   over hard-coding. Water keys live under `[Water]` / `[Water.Cascade*]`.
-- Shaders: Slang (`.slang`) under `ncore/assets/` or `seaengine/assets/`; compiled to `.bin` by the
-  asset pipeline. `#include` resolves against raw source dirs via `--search-paths`.
+- Shaders: Slang (`.slang`) under `seaengine/data/shaders/`; compiled into `shaders.pak` as `.nshd`.
+  Slang `#include` resolves against the data root via assetc `--search-root`.
 
 ## Safe editing rules
 
@@ -283,7 +284,7 @@ The working tree has uncommitted changes; treat them as in-flight, not as settle
   `src/runtime/io/resource_loader.cpp`, `src/runtime/scene_plugins.cpp`,
   `src/services/video/window_service.cpp`, `seaengine/src/editor/editor.cpp`,
   `seaengine/src/editor/plugins/gui_plugin.cpp`, `seaengine/src/main_scene.cpp`,
-  `tools/reflection_gen/ast_visitor.cpp`.
+  `tools/cppreflector/ast_visitor.cpp`.
 - Untracked: `seaengine/src/components.h` (`PlayerFlyCamComponent`).
 
 Check `git status` before assuming the descriptions above match the tree exactly.

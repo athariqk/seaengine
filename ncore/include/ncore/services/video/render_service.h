@@ -28,8 +28,8 @@ class NCAPI RenderService : public IService {
     NCLASS( RenderService, IService )
 
 public:
-    struct REFLECT NCAPI RenderSettings {
-        REFLECT bool vsync = true;
+    struct NCAPI RenderSettings {
+        NC_PROPERTY() bool vsync = true;
     };
 
     const RenderSettings& get_settings() const NC_LIFETIME_BOUND
@@ -37,12 +37,12 @@ public:
         return settings;
     }
 
-    Error init( ConfFile& cfg_file ) override;
+    Error init( const Ref<CfgFile>& p_cfg_file ) override;
     void shutdown() override;
 
     RID swapchain_create(
-        void* whnd, Vec2i size, gfx::TextureFormat color_format = gfx::TextureFormat::RGBA8_UNORM_SRGB,
-        gfx::TextureFormat depth_format = gfx::TextureFormat::D32_FLOAT
+        void* p_whnd, Vec2i p_size, gfx::TextureFormat p_color_format = gfx::TextureFormat::RGBA8_UNORM_SRGB,
+        gfx::TextureFormat p_depth_format = gfx::TextureFormat::D32_FLOAT
     );
     /**
      * @brief Set the width and height of given swapchain.
@@ -84,7 +84,7 @@ public:
     /**
      * @brief Copy data from source texture into destination texture.
      * @param p_src Source texture to copy from.
-     * @param p_dest Destination texture. If none (0), target is the primary swapchain.
+     * @param p_dest Destination texture, or if none (RID=0), will be the primary swapchain.
      */
     void texture_blit( RID p_src, RID p_dest = 0 );
 
@@ -106,9 +106,22 @@ public:
      */
     void buffer_blit( RID p_src_buffer, RID p_dst_buffer );
 
+    /**
+     * @brief Create the binding and mapping of a resource set.
+     *
+     * A resource set is associated with
+     * a particular shader program on a specific binding set.
+     */
     RID resource_set_create( RID p_shader, gfx::BindingSet p_set, Span<const gfx::ResourceMappingEntry> p_resources );
     /**
-     * @brief Commit resources in the set to the device context.
+     * @brief Rebind an existing resource set to new resources.
+     *
+     * The resource entry count and kinds
+     * must match the original set.
+     */
+    void rseource_set_update( RID p_resource_set, Span<const gfx::ResourceMappingEntry> p_resources );
+    /**
+     * @brief Commit resources in the given set to the device context.
      */
     void resource_set_bind( RID p_resource_set );
 
@@ -150,9 +163,9 @@ public:
 
     struct CameraAttribs {
         Mat4f transform = Mat4f::identity();
-        float fov      = 1.5708f; // a.k.a angle-of-view (in radians).
-        float z_near   = 0.1f;    // Near clipping plane.
-        float z_far    = 100.0f;  // Far clipping plane.
+        float fov       = 1.5708f; // a.k.a angle-of-view (in radians).
+        float z_near    = 0.1f;    // Near clipping plane.
+        float z_far     = 100.0f;  // Far clipping plane.
         Vec2i display_size;
 
         // cached perspective projection.
@@ -206,32 +219,41 @@ public:
     );
 
     /**
-     * @brief Prepare a new frame. Must be called once before render_target().
+     * @brief Prepare a new frame. Must be called once before render_spatial_target().
      */
     void prepare_frame( float delta_time );
 
     /**
-     * @brief Describes a single render target and camera.
+     * @brief Describes one spatial render pass of a camera.
      */
-    struct RenderTargetDesc {
-        RID color_texture; // Target color render_texture RID.
+    struct RenderSpatialDesc {
+        RID color_texture; // Target color render_texture RID. Uses the primary swapchain if unset.
         RID depth_texture; // Target depth render_texture RID.
         Rect2i rectangle;  // Target render dimensions.
         Color clear_color = Color( 0, 0, 0, 255 );
         bool clear        = true;
-        bool draw_canvas  = true; // Skips 2D render if false.
-        bool draw_spatial = true; // Skips 3D render if false.
-        bool to_screen    = false;
-        RID camera;               // A spatial camera. Ignored during canvas draw.
+        RID camera; // A spatial camera.
     };
 
     /**
-     * @brief Execute one render operation into the described target.
+     * @brief Describes a canvas render pass.
      */
-    void render_target( const RenderTargetDesc& p_desc );
+    struct RenderCanvasDesc {
+        RID screen_texture; // Target render_texture RID. Uses the primary swapchain if unset.
+        Vec2i size;         // Required for off-screen targets. Ignored for the swapchain.
+    };
 
     /**
-     * @brief Present and end the frame. Must be called after all render_target() calls.
+     * @brief Execute one spatial render operation into the described target.
+     */
+    void render_spatial_target( const RenderSpatialDesc& p_desc );
+    /**
+     * @brief Execute one canvas render operation into the described target.
+     */
+    void render_canvas_target( const RenderCanvasDesc& p_desc );
+
+    /**
+     * @brief Present and end the frame. Must be called after all render_spatial_target() calls.
      */
     void present();
 
@@ -271,12 +293,13 @@ public:
     }
 
     struct RenderStats {
-        static constexpr int kMaxPassTimestamps = 8;
+        static constexpr int MAX_PASS_TIMESTAMPS = 8;
 
-        // Per-frame render-pass durations (one entry per render_target call) in ms.
+        // Per-frame render-pass durations (one entry per render_spatial_target call) in ms.
         // Only pass_count entries are valid.
-        uint32_t pass_count                         = 0;
-        double pass_duration_ms[kMaxPassTimestamps] = {};
+        uint32_t pass_count                          = 0;
+        const char* pass_name[MAX_PASS_TIMESTAMPS]   = {};
+        double pass_duration_ms[MAX_PASS_TIMESTAMPS] = {};
     };
 
     /**
@@ -300,10 +323,21 @@ private:
     HashSet<RID> swapchains;
     RID primary_swapchain;
     RIDPool<CameraAttribs> cameras{ 16 };
-    float time;
+    float time    = 0.0f;
     float last_dt = 0.0f;
 
-    // Per-frame GPU timing of each render_target() pass (see get_stats()).
+    class GpuTimerScope {
+    public:
+        GpuTimerScope( RenderService& p_rs NC_LIFETIME_BOUND, const char* p_name );
+        ~GpuTimerScope();
+        GpuTimerScope( const GpuTimerScope& )            = delete;
+        GpuTimerScope& operator=( const GpuTimerScope& ) = delete;
+
+    private:
+        RenderService& rs;
+        uint32_t slot = 0;
+        bool active   = false;
+    };
     RenderStats m_stats;
 
     // Canvas

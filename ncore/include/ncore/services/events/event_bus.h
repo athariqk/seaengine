@@ -30,7 +30,7 @@ public:
     EventBus( const EventBus& )            = delete;
     EventBus& operator=( const EventBus& ) = delete;
 
-    Error init( ConfFile& cfg_file ) override;
+    Error init( const Ref<CfgFile>& p_cfg_file ) override;
     void shutdown() override;
 
     /**

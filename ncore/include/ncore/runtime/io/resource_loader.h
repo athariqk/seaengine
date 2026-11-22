@@ -7,19 +7,24 @@
 
 #include <variant>
 
+#include "data_path.h"
+#include "pack_manifest.h"
 #include "resource.h"
 
 namespace nc {
 
 class Scene;
 
+/**
+ * @brief ResourceLoader handles runtime resource loading and subsequent caching.
+ */
 class NCAPI ResourceLoader : public Object {
     NCLASS( ResourceLoader, Object )
 
 public:
     struct LoadEvent {
         RID handle;
-        ResourceFormatID format_id;
+        ResourceFormatId format_id;
         RID replaced = 0; // previous handle when this load was a forced reload.
     };
 
@@ -30,7 +35,7 @@ public:
     /**
      * @brief Get the absolute path of the runtime `assets/` directory.
      */
-    const char* get_asset_root() const NC_LIFETIME_BOUND;
+    FileSystemPath get_asset_root() const;
 
     /**
      * @brief Loads a resource format from disk at given path and
@@ -44,24 +49,18 @@ public:
      *
      * @return Stable opaque handle as RID. Use get(RID) to access it.
      */
-    RID load( const String& p_path, bool p_skip_cache = false );
-
-    /**
-     * @brief Inverse of load(). Returns the asset path a handle was loaded from.
-     * @return Empty view for handles that were not loaded from disk.
-     */
-    StringView get_path_of( RID p_rid ) const NC_LIFETIME_BOUND;
+    RID load( const DataPath& p_path, bool p_skip_cache = false );
 
     /**
      * @brief Resolve a path to its cached RID without emitting a LoadEvent.
      * @return The cached handle, or an empty RID if absent.
      */
-    RID find( StringView p_path ) const;
+    RID find( const DataPath& p_path ) const;
 
     /**
      * @brief Reverse lookup: the cache handle a live resource was loaded as.
      *
-     * Used by ResourceArchive to persist a Ref<T> whose resource has no asset
+     * Used by ResourcePack to persist a Ref<T> whose resource has no asset
      * path (created in memory). The RID is process-local and only resolves
      * while this loader is alive.
      * @return The cached handle, or an empty RID for resources this loader did
@@ -86,7 +85,7 @@ public:
      *
      * Blocks execution of the calling thread until load completes.
      *
-     * This is the same as calling non-generic load(const String&, bool) function
+     * This is the same as calling non-generic load(const DataPath&, bool) function
      * and then calling get(RID) on the returned RID.
      *
      * @param p_path The relative path from the `assets` folder, NOT absolute path.
@@ -96,7 +95,7 @@ public:
      * @return Typed reference to the loaded resource or null if fail.
      */
     template<class T>
-    Ref<T> load( const String& p_path, bool p_skip_cache = false )
+    Ref<T> load( const DataPath& p_path, bool p_skip_cache = false )
     {
         RID handle = load( p_path, p_skip_cache );
         return get<T>( handle );
@@ -119,7 +118,7 @@ public:
 
     size_t get_resource_count() const
     {
-        return storage.get_size();
+        return cache.get_size();
     }
 
     /**
@@ -133,17 +132,15 @@ public:
     bool poll_event( Event* p_event );
 
 private:
-    HashMap<String, RID> path_map;
-    HashMap<RID, String> rid_paths;
-    // Reverse of rid_paths for resources without a file backing (filepath is
-    // the "generated" sentinel). Only Ref<T> persistence needs this.
+    FileSystemPath asset_root;
+    HashMap<DataPath, RID> path_map;
     HashMap<const IResource*, RID> handles;
     // Paths whose load is currently in flight. A Ref<T> chain that points back
     // at one of these must not recurse; the dependent ref stays empty.
-    HashSet<String> loading;
-    RIDPool<Ref<IResource>> storage;
+    HashSet<DataPath> loading;
+    RIDPool<Ref<IResource>> cache;
     RingBuffer<Event> events;
-    String asset_root;
+    PackManifest pack_manifest;
 };
 
 } // namespace nc

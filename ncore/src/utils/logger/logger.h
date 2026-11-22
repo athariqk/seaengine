@@ -1,5 +1,7 @@
 #pragma once
 
+#include <mutex>
+
 #include "log_channel.h"
 
 namespace nc::log {
@@ -12,7 +14,7 @@ public:
     Logger( Logger&& )            = delete;
     Logger& operator=( Logger&& ) = delete;
 
-    static Logger& get_instance()
+    static Logger& get()
     {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wexit-time-destructors"
@@ -25,6 +27,25 @@ public:
      * @brief Add to the global sinks for all log channels
      */
     void add_sink( const Ref<Sink>& p_sink );
+
+    /**
+     * @brief Set the pattern on all global sinks.
+     * @return false if invalid, keeping previous pattern.
+     */
+    bool set_pattern( StringView p_pattern );
+
+    /**
+     * @brief Set the formatter on all global sinks.
+     */
+    void set_formatter( const Ref<Formatter>& p_formatter );
+
+    /**
+     * @brief Serializes sink writes, listener dispatch and format changes.
+     */
+    std::mutex& get_mutex()
+    {
+        return mutex;
+    }
 
     /**
      * @brief Get a channel to start logging messages.
@@ -59,6 +80,7 @@ public:
 private:
     Logger();
 
+    std::mutex mutex;
     Level global_level = Level::Trace;
     DynamicArray<Ref<Sink>> global_sinks{};
     HashMap<String, Ref<LogChannel>> channels{};

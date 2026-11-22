@@ -21,7 +21,6 @@
 #include "panels/editor_panel.h"
 
 namespace nc {
-class AssetService;
 class EcsWorld;
 class InputService;
 class Node;
@@ -82,7 +81,7 @@ class Editor : public nc::Object {
     NCLASS( Editor, nc::Object )
 
 public:
-    Editor( nc::Scene& scene NC_LIFETIME_BOUND, nc::AssetService* compiler );
+    Editor( nc::Scene& scene NC_LIFETIME_BOUND );
     ~Editor() override;
 
     Editor( const Editor& )            = delete;

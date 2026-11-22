@@ -41,18 +41,18 @@ public:
 
     static const WindowFlag DEFAULT_WINDOW_FLAGS = WindowFlag::RESIZABLE;
 
-    struct REFLECT NCAPI WindowSettings {
-        REFLECT int size_width         = 800;
-        REFLECT int size_height        = 800;
-        REFLECT WindowMode mode        = WindowMode::WINDOWED;
-        REFLECT float pixels_per_meter = 32.0f;
+    struct NCAPI WindowSettings {
+        NC_PROPERTY() int size_width         = 800;
+        NC_PROPERTY() int size_height        = 800;
+        NC_PROPERTY() WindowMode mode        = WindowMode::WINDOWED;
+        NC_PROPERTY() float pixels_per_meter = 32.0f;
     };
 
 public:
     WindowService();
     ~WindowService() override;
 
-    Error init( ConfFile& cfg_file ) override;
+    Error init( const Ref<CfgFile>& p_cfg_file ) override;
     void shutdown() override;
 
     const WindowSettings& get_settings() const NC_LIFETIME_BOUND

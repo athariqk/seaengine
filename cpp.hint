@@ -11,8 +11,7 @@
 #define NSTRUCT_V(T) inline static ::nc::types::TRecordInfo<T>& nc_info_##T() { static ::nc::types::TRecordInfo<T>& ci = []() -> ::nc::types::TRecordInfo<T>& { auto& c = ::nc::TypeDB::register_type<::nc::types::TRecordInfo<T>, T>( #T ); return c; }(); return ci; } inline static const int nc_register_##T = ( nc_info_##T(), 0 );
 #define ADD_PROPERTY(__VA_ARGS__) ADD_PROPERTY_IMPL( __VA_ARGS__, ::nc::types::PropertyFlags::SERIALIZABLE | ::nc::types::PropertyFlags::EDITABLE )
 #define NSTRUCT struct [[reflect]]
-#define REFLECT __attribute__( annotate( "Reflect" ) )
-#define REFLECT
+#define NC_PROPERTY( ... )
 #define NC_COMPONENT(N)
 #define NC_LIFETIME_BOUND [[clang::lifetimebound]]
 #define NC_LIFETIME_BOUND

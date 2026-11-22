@@ -15,8 +15,8 @@
 #include <ncore/runtime/ecs/ecs_entity.h>
 #include <ncore/runtime/ecs/ecs_system.h>
 #include <ncore/runtime/ecs/ecs_world.h>
-#include <ncore/runtime/io/resource_archive.h>
 #include <ncore/runtime/io/resource_loader.h>
+#include <ncore/runtime/io/resource_pack.h>
 #include <ncore/runtime/node.h>
 #include <ncore/runtime/resources/audio_clip.h>
 #include <ncore/runtime/resources/cubemap.h>
@@ -33,9 +33,9 @@
 #include <ncore/structs/matrix.h>
 #include <ncore/structs/rect.h>
 #include <ncore/structs/rid.h>
+#include <ncore/structs/vector.h>
 #include <ncore/types/typedb.h>
 #include <ncore/types/typeinfo.h>
 #include <ncore/types/types.h>
-#include <ncore/structs/vector.h>
 #include <ncore/utils/assert.h>
 #include <ncore/utils/log.h>

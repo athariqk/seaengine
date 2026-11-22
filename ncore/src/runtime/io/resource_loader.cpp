@@ -6,34 +6,41 @@
 #include <algorithm>
 #include <filesystem>
 
-#include <ncore/runtime/io/resource_archive.h>
+#include <ncore/runtime/io/pack_manifest.h>
 #include <ncore/runtime/io/resource_loader.h>
+#include <ncore/runtime/io/resource_pack.h>
 #include <ncore/utils/log.h>
 #include <ncore/utils/math.h>
 #include <utils/profiler.h>
-
 namespace nc {
 
 ResourceLoader::ResourceLoader( Scene& p_scene )
 {
-    asset_root = ( std::filesystem::current_path() / "assets" ).string();
+    asset_root = std::filesystem::current_path() / "data";
+
+    FileSystemPath man_path = asset_root / "manifest.txt";
+    if (NC_FAILED( pack_manifest.parse( man_path ) )) {
+        NC_LOG_ERROR_C( log::IO, "Failed to mount packs from '{}'", man_path.string() );
+    }
 }
 
-const char* ResourceLoader::get_asset_root() const
+FileSystemPath ResourceLoader::get_asset_root() const
 {
-    return asset_root.c_str();
+    return asset_root;
 }
 
-RID ResourceLoader::load( const String& p_path, bool p_skip_cache )
+RID ResourceLoader::load( const DataPath& p_path, bool p_skip_cache )
 {
-    NC_ZONE_COLOR( "ResourceLoader::load", NC_COLOR_RESOURCE )
+    NC_ZONE_COLOR( "ResourceLoader::load", NC_COLOR_RESOURCE );
+    NC_FAIL_MSG_RETVAL(
+        p_path.is_valid(), RID(), std::format( "Direct non-data:// path load is not supported: {}", p_path ).c_str()
+    );
 
-    // Cache check first: every entry in path_map was loaded from disk.
     auto cached           = path_map.find( p_path );
     const bool has_cached = cached != path_map.end();
     if (!p_skip_cache && has_cached) {
         NC_LOG_TRACE_C( log::IO, "load: cache HIT, RID={} filepath={}", cached->second.value, cached->first );
-        auto ref = storage.get( cached->second );
+        auto ref = cache.get( cached->second );
         NC_VERIFY( ref );
         LoadEvent e;
         e.handle    = cached->second;
@@ -42,50 +49,44 @@ RID ResourceLoader::load( const String& p_path, bool p_skip_cache )
         return cached->second;
     }
 
-    // compiled resources live next to their source files as "<path>.bin".
-    auto fs_path = std::filesystem::path( get_asset_root() ) / ( p_path + ".bin" );
-
-    // Cycle guard: a resource whose Ref<T> field points back into the load that
-    // is still in flight must not recurse. The dependent ref reads back empty.
+    // Cycle guard
     if (!loading.insert( p_path ).second) {
         NC_LOG_WARN_C( log::IO, "load: recursive load of '{}' ignored", p_path );
         return RID();
     }
     struct LoadingScope {
-        HashSet<String>& set;
-        const String& key;
+        HashSet<DataPath>& set;
+        const DataPath& key;
         ~LoadingScope()
         {
             set.erase( key );
         }
     } loading_scope{ loading, p_path };
 
-    std::error_code ec;
-    if (!std::filesystem::exists( fs_path, ec )) {
-        if (ec) {
-            NC_LOG_ERROR_C( log::IO, "OS error evaluating path: {}", ec.message() );
-        } else {
-            NC_LOG_ERROR_C( log::IO, "Requested resource does not exist on path: {}", fs_path.string() );
-        }
-        return RID();
-    }
-
-    // Force-reload: remember the handle being replaced so observers can rebind.
     const RID replaced = has_cached ? cached->second : RID();
 
-    // Deserialize from binary file, resolving any Ref<T> fields through this
-    // loader (and its cycle guard).
-    Ref<IResource> resource = ResourceArchive::deserialize( fs_path.string().c_str(), this );
-    NC_FAIL_MSG_RETVAL( resource, RID(), std::format( "Failed to load resource from '{}'", p_path ).c_str() );
+    Ref<IResource> resource;
+    auto pack_name  = p_path.get_directory_at( 0 );
+    auto entry_name = p_path.get_relative_path( 1 );
+    auto pack       = pack_manifest.find_package( pack_name );
+    NC_FAIL_MSG_RETVAL( pack, RID(), std::format( "No pack resolution for: {}", p_path ).c_str() );
+    Error lerr = pack->load( entry_name, resource );
+    if (NC_FAILED( lerr )) {
+        NC_LOG_ERROR_C(
+            log::IO, "{} failed loading entry '{}': {}", pack->get_filename(), entry_name, get_error_string( lerr )
+        );
+        return RID();
+    }
+    NC_VERIFY( resource );
 
-    resource->filepath = p_path;
+    resource->set_path( p_path );
+    resource->on_loaded();
 
-    auto handle = storage.acquire();
-    auto entry  = storage.get( handle );
+    auto handle = cache.acquire();
+    auto entry  = cache.get( handle );
     *entry      = resource;
 
     path_map[p_path]        = handle;
-    rid_paths[handle.value] = p_path;
     handles[resource.get()] = handle;
 
     NC_LOG_DEBUG_C(
@@ -102,17 +103,9 @@ RID ResourceLoader::load( const String& p_path, bool p_skip_cache )
     return handle;
 }
 
-StringView ResourceLoader::get_path_of( RID p_rid ) const
+RID ResourceLoader::find( const DataPath& p_path ) const
 {
-    auto it = rid_paths.find( p_rid.value );
-    if (it == rid_paths.end())
-        return StringView();
-    return StringView( it->second );
-}
-
-RID ResourceLoader::find( StringView p_path ) const
-{
-    const auto it = path_map.find( String( p_path.data(), p_path.size() ) );
+    const auto it = path_map.find( p_path );
     return it == path_map.end() ? RID() : it->second;
 }
 
@@ -129,31 +122,30 @@ void ResourceLoader::unload_resource( RID p_rid )
     if (!p_rid.is_valid())
         return;
 
-    auto entry = storage.get( p_rid );
+    auto entry = cache.get( p_rid );
     if (!entry)
         return;
 
-    const String filepath = ( *entry )->filepath;
-    if (!filepath.empty())
-        path_map.erase( filepath );
-    rid_paths.erase( p_rid.value );
+    DataPath dp = ( *entry )->get_path();
+    if (dp.is_valid()) {
+        path_map.erase( dp );
+    }
     handles.erase( ( *entry ).get() );
 
-    storage.release( p_rid );
+    cache.release( p_rid );
 }
 
 void ResourceLoader::unload_all()
 {
-    storage.release_all();
+    cache.release_all();
     path_map.clear();
-    rid_paths.clear();
     handles.clear();
     loading.clear();
 }
 
 Ref<IResource> ResourceLoader::get( RID p_rid )
 {
-    auto entry = storage.get( p_rid );
+    auto entry = cache.get( p_rid );
     if (!entry)
         return nullptr;
     return *entry;

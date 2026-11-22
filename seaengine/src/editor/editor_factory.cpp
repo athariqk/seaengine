@@ -2,7 +2,6 @@
 
 #include <ncore/app_context.h>
 #include <ncore/runtime/scene.h>
-#include <ncore/services/io/asset_service.h>
 #include <ncore/services/video/render_service.h>
 #include <ncore/structs/quaternion.h>
 #include <ncore/structs/vector.h>
@@ -59,10 +58,7 @@ nc::Ptr<Editor> create_editor( nc::Scene& p_scene )
     if (!renderer)
         return nullptr;
 
-    // AssetService is optional: the editor still browses compiled assets without it.
-    auto* compiler = app->services.resolve<nc::AssetService>();
-
-    auto editor = std::make_unique<Editor>( p_scene, compiler );
+    auto editor = std::make_unique<Editor>( p_scene );
     editor->get_settings().load( Editor::DEFAULT_SETTINGS_PATH );
 
     register_default_panels( *editor );

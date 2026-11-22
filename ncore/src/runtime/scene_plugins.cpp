@@ -28,6 +28,9 @@ namespace nc {
 
 void NCAPI register_core_plugin( Scene& scene )
 {
+    scene.get_ecs().add_singleton<GlobalState>();
+    scene.get_ecs().get_singleton_or_null<GlobalState>()->app_context = scene.get_app_ctx();
+
     scene.get_ecs().add_singleton<TimeComponent>();
 
     scene.get_ecs()
@@ -62,23 +65,13 @@ void register_video_plugin( Scene& scene )
 {
     auto window_svc = scene.get_app_ctx()->services.resolve<WindowService>();
 
-    if (auto icon = scene.get_resource_loader().load<Image>( "images/window.png" )) {
-        window_svc->set_default_icon(
-            IconDesc{
-                .width  = static_cast<int>( icon->get_width() ),
-                .height = static_cast<int>( icon->get_height() ),
-                .rgba   = icon->get_pixels()
-            }
-        );
-    }
-
     scene.get_ecs()
         .observer( "SceneVideoPlugin_Window_Init" )
         .on<WindowComponent>( ecs::ON_SET )
         .each( []( EcsIterState& it ) {
-            auto app_desc = it.world().get_singleton_const_or_null<AppDesc>();
-            auto vid      = it.world().get_singleton_const_or_null<VideoServices>();
-            auto win      = it.get_component_or_null<WindowComponent>();
+            auto gstate = it.world().get_singleton_const_or_null<GlobalState>();
+            auto vid    = it.world().get_singleton_const_or_null<VideoServices>();
+            auto win    = it.get_component_or_null<WindowComponent>();
 
             if (win->source == INVALID_WIN_ID) {
                 auto flags = WindowService::DEFAULT_WINDOW_FLAGS;
@@ -100,7 +93,7 @@ void register_video_plugin( Scene& scene )
             }
 
             char ver[64];
-            app_desc->version.get_formatted( ver, sizeof( ver ) );
+            gstate->app_context->app_desc.version.get_formatted( ver, sizeof( ver ) );
             char title_ver[255];
             std::snprintf( title_ver, sizeof( title_ver ), "%s | %s", win->title.data(), ver );
             vid->window->window_set_title( win->source, title_ver );
@@ -111,19 +104,16 @@ void register_video_plugin( Scene& scene )
         .observer( "SceneVideoPlugin_Window_Destroy" )
         .on<WindowComponent>( ecs::ON_REMOVE )
         .each( []( EcsIterState& it ) {
-            auto vid = it.world().get_singleton_const_or_null<VideoServices>();
-            auto win = it.get_component_or_null<WindowComponent>();
-            NC_ASSERT_MSG( vid->window->window_pop( win->source ), "Error happened on window destroy." );
+            auto winv = it.world().get_singleton_const_or_null<VideoServices>()->window;
+            auto winc = it.get_component_or_null<WindowComponent>();
+            NC_ASSERT_MSG( winv->window_pop( winc->source ), "Error happened on window destroy." );
         } );
 
     scene.get_ecs()
         .system( "SceneVideoPlugin_PumpEvents" )
         .with<VideoServices>()
         .in( EcsSystemPhase::PRE_FRAME )
-        .run( []( EcsIterState& it ) {
-            auto vid = it.get_component_or_null<VideoServices>();
-            vid->window->pump_events();
-        } );
+        .run( []( EcsIterState& it ) { it.get_component_or_null<VideoServices>()->window->pump_events(); } );
 
     scene.get_ecs()
         .system( "SceneVideoPlugin_Window_HandleEvents" )
@@ -156,15 +146,15 @@ void register_video_plugin( Scene& scene )
         .observer( "SceneVideoPlugin_Mesh_Init" )
         .on<MeshInstanceComponent>( ecs::ON_SET )
         .each( [&scene]( EcsIterState& it ) {
-            auto vid      = it.world().get_singleton_const_or_null<VideoServices>();
+            auto renderer = it.world().get_singleton_const_or_null<VideoServices>()->renderer;
             auto instance = it.get_component_or_null<MeshInstanceComponent>();
 
             if (!instance->internal_handle)
-                instance->internal_handle = vid->renderer->spatial_item_create();
+                instance->internal_handle = renderer->spatial_item_create();
 
             if (instance->mesh) {
                 if (RID rid = instance->mesh->prepare( scene ))
-                    vid->renderer->spatial_item_set_mesh( instance->internal_handle, rid );
+                    renderer->spatial_item_set_mesh( instance->internal_handle, rid );
             }
         } );
 
@@ -174,7 +164,7 @@ void register_video_plugin( Scene& scene )
         .with<Transform3DComponent>()
         .in( EcsSystemPhase::UPDATE )
         .each( [&scene]( EcsIterState& it ) {
-            auto vid      = it.world().get_singleton_const_or_null<VideoServices>();
+            auto renderer = it.world().get_singleton_const_or_null<VideoServices>()->renderer;
             auto instance = it.get_component_or_null<MeshInstanceComponent>();
             auto xform    = it.get_component_or_null<Transform3DComponent>();
 
@@ -195,22 +185,20 @@ void register_video_plugin( Scene& scene )
 
             // TODO: we need to disambiguate 3d and 2d mesh, currently
             // just assume the mesh is 3d (spatial).
-            vid->renderer->spatial_item_set_transform( instance->internal_handle, xform->global );
-            vid->renderer->spatial_item_set_material( instance->internal_handle, material_rid );
-            vid->renderer->spatial_item_draw(
-                instance->internal_handle, instance->layer_index, instance->instance_count
-            );
+            renderer->spatial_item_set_transform( instance->internal_handle, xform->global );
+            renderer->spatial_item_set_material( instance->internal_handle, material_rid );
+            renderer->spatial_item_draw( instance->internal_handle, instance->layer_index, instance->instance_count );
         } );
 
     scene.get_ecs()
         .observer( "SceneVideoPlugin_Mesh_Cleanup" )
         .on<MeshInstanceComponent>( ecs::ON_REMOVE )
         .each( []( EcsIterState& it ) {
-            auto vid      = it.world().get_singleton_const_or_null<VideoServices>();
+            auto renderer = it.world().get_singleton_const_or_null<VideoServices>()->renderer;
             auto instance = it.get_component_or_null<MeshInstanceComponent>();
 
             if (instance->internal_handle)
-                vid->renderer->destroy_rid( instance->internal_handle );
+                renderer->destroy_rid( instance->internal_handle );
         } );
 
     // TODO: disabled. canvas_draw_quad() no longer exists — this needs a rewrite on top of
@@ -267,37 +255,36 @@ void register_video_plugin( Scene& scene )
         .in( EcsSystemPhase::POST_FRAME )
         .order( 0 )
         .run( []( EcsIterState& it ) {
-            auto vid = it.get_component_or_null<VideoServices>();
-            vid->renderer->prepare_frame( static_cast<float>( it.delta_time() ) );
+            it.get_component_or_null<VideoServices>()->renderer->prepare_frame( static_cast<float>( it.delta_time() ) );
         } );
 
     scene.get_ecs()
         .observer( "SceneVideoPlugin_Camera_Init" )
         .on<CameraComponent>( ecs::ON_SET )
         .each( []( EcsIterState& it ) {
-            auto vid = it.world().get_singleton_const_or_null<VideoServices>();
-            auto cam = it.get_component_or_null<CameraComponent>();
+            auto renderer = it.world().get_singleton_const_or_null<VideoServices>()->renderer;
+            auto cam      = it.get_component_or_null<CameraComponent>();
 
-            auto primary_swapchain = vid->renderer->swapchain_get_primary();
+            auto primary_swapchain = renderer->swapchain_get_primary();
             if (cam->render_to_screen && primary_swapchain) {
-                auto screen_size  = vid->renderer->swapchain_get_size( primary_swapchain );
+                auto screen_size  = renderer->swapchain_get_size( primary_swapchain );
                 cam->display_rect = Rect2i( 0, 0, screen_size.x, screen_size.y );
             }
 
             if (cam->display_rect.has_area()) {
                 if (!cam->render_texture) {
-                    cam->render_texture = vid->renderer->texture_render_create(
+                    cam->render_texture = renderer->texture_render_create(
                         cam->display_rect.size(), gfx::TextureFormat::RGBA8_UNORM_SRGB
                     );
                 }
                 if (!cam->depth_texture) {
                     cam->depth_texture =
-                        vid->renderer->texture_render_create( cam->display_rect.size(), gfx::TextureFormat::D32_FLOAT );
+                        renderer->texture_render_create( cam->display_rect.size(), gfx::TextureFormat::D32_FLOAT );
                 }
             }
 
             if (!cam->source) {
-                cam->source = vid->renderer->camera_create();
+                cam->source = renderer->camera_create();
                 NC_LOG_DEBUG_C(
                     log::ECS, "NEW camera RID={} render_to_screen={}, display_rect={}", cam->source.value,
                     cam->render_to_screen, cam->display_rect
@@ -310,21 +297,21 @@ void register_video_plugin( Scene& scene )
         .with<CameraComponent, Transform3DComponent>()
         .in( EcsSystemPhase::UPDATE )
         .each( []( EcsIterState& it ) {
-            auto vid   = it.world().get_singleton_const_or_null<VideoServices>();
-            auto cam   = it.get_component_or_null<CameraComponent>();
-            auto xform = it.get_component_or_null<Transform3DComponent>();
+            auto renderer = it.world().get_singleton_const_or_null<VideoServices>()->renderer;
+            auto cam      = it.get_component_or_null<CameraComponent>();
+            auto xform    = it.get_component_or_null<Transform3DComponent>();
 
-            auto primary_swapchain = vid->renderer->swapchain_get_primary();
+            auto primary_swapchain = renderer->swapchain_get_primary();
             if (cam->render_to_screen && primary_swapchain) {
-                auto screen_size = vid->renderer->swapchain_get_size( primary_swapchain );
+                auto screen_size = renderer->swapchain_get_size( primary_swapchain );
                 const Rect2i screen_rect( 0, 0, screen_size.x, screen_size.y );
                 if (screen_rect.size() != cam->display_rect.size()) {
                     if (cam->render_texture) {
-                        vid->renderer->destroy_rid( cam->render_texture );
+                        renderer->destroy_rid( cam->render_texture );
                         cam->render_texture = 0;
                     }
                     if (cam->depth_texture) {
-                        vid->renderer->destroy_rid( cam->depth_texture );
+                        renderer->destroy_rid( cam->depth_texture );
                         cam->depth_texture = 0;
                     }
                     cam->display_rect = screen_rect;
@@ -333,18 +320,17 @@ void register_video_plugin( Scene& scene )
                         cam->display_rect.h, cam->render_texture.value, cam->source.value
                     );
                     if (cam->display_rect.has_area()) {
-                        cam->render_texture = vid->renderer->texture_render_create(
+                        cam->render_texture = renderer->texture_render_create(
                             cam->display_rect.size(), gfx::TextureFormat::RGBA8_UNORM_SRGB
                         );
-                        cam->depth_texture = vid->renderer->texture_render_create(
-                            cam->display_rect.size(), gfx::TextureFormat::D32_FLOAT
-                        );
+                        cam->depth_texture =
+                            renderer->texture_render_create( cam->display_rect.size(), gfx::TextureFormat::D32_FLOAT );
                     }
                 }
             }
 
             if (cam->source) {
-                auto attribs          = vid->renderer->camera_attribs_get( cam->source );
+                auto attribs          = renderer->camera_attribs_get( cam->source );
                 attribs->transform    = xform->global;
                 attribs->fov          = cam->field_of_view;
                 attribs->z_far        = cam->z_far;
@@ -357,12 +343,12 @@ void register_video_plugin( Scene& scene )
         .observer( "SceneVideoPlugin_Camera_Cleanup" )
         .on<CameraComponent>( ecs::ON_REMOVE )
         .each( []( EcsIterState& it ) {
-            auto vid = it.world().get_singleton_const_or_null<VideoServices>();
-            auto cam = it.get_component_or_null<CameraComponent>();
+            auto renderer = it.world().get_singleton_const_or_null<VideoServices>()->renderer;
+            auto cam      = it.get_component_or_null<CameraComponent>();
             if (cam->render_texture)
-                vid->renderer->destroy_rid( cam->render_texture );
+                renderer->destroy_rid( cam->render_texture );
             if (cam->depth_texture)
-                vid->renderer->destroy_rid( cam->depth_texture );
+                renderer->destroy_rid( cam->depth_texture );
         } );
 
     scene.get_ecs()
@@ -371,21 +357,23 @@ void register_video_plugin( Scene& scene )
         .in( EcsSystemPhase::POST_FRAME )
         .order( 10 )
         .each( []( EcsIterState& it ) {
-            auto vid = it.world().get_singleton_const_or_null<VideoServices>();
-            auto cam = it.get_component_or_null<CameraComponent>();
+            auto renderer = it.world().get_singleton_const_or_null<VideoServices>()->renderer;
+            auto cam      = it.get_component_or_null<CameraComponent>();
 
-            RenderService::RenderTargetDesc pass{};
-            pass.color_texture = cam->render_texture;
-            pass.depth_texture = cam->depth_texture;
-            pass.camera        = cam->source;
-            pass.rectangle     = cam->display_rect;
-            pass.draw_spatial  = true;
-            pass.draw_canvas   = cam->draw_canvas;
-            vid->renderer->render_target( pass );
+            renderer->render_spatial_target( {
+                .color_texture = cam->render_texture,
+                .depth_texture = cam->depth_texture,
+                .rectangle     = cam->display_rect,
+                .camera        = cam->source,
+            } );
+            if (cam->draw_canvas)
+                renderer->render_canvas_target(
+                    { .screen_texture = cam->render_texture, .size = cam->display_rect.size() }
+                );
 
             // blit offscreen color to swapchain for final display.
             if (cam->render_to_screen)
-                vid->renderer->texture_blit( cam->render_texture );
+                renderer->texture_blit( cam->render_texture );
         } );
 
     scene.get_ecs()
@@ -394,8 +382,8 @@ void register_video_plugin( Scene& scene )
         .in( EcsSystemPhase::POST_FRAME )
         .order( 20 )
         .run( []( EcsIterState& it ) {
-            auto vid = it.get_component_or_null<VideoServices>();
-            vid->renderer->present();
+            // off to the graphics driver.
+            it.get_component_or_null<VideoServices>()->renderer->present();
         } );
 
     auto display_settings = window_svc->get_settings();

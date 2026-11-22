@@ -3,8 +3,7 @@
 #include <fstream>
 #include <mutex>
 
-#include <ncore/object/object_info.h>
-#include <ncore/utils/log.h>
+#include "formatter.h"
 
 namespace nc::log {
 
@@ -23,17 +22,17 @@ public:
     virtual void write( const LogMsg& msg ) = 0;
     virtual void flush()                    = 0;
 
-    void set_level( Level p_level )
-    {
-        level = p_level;
-    }
-    bool should_log( Level p_level ) const
-    {
-        return p_level >= level;
-    }
+    void set_formatter( Ref<Formatter> p_formatter );
+    bool set_pattern( StringView p_pattern );
+
+    void set_level( Level p_level );
+    bool should_log( Level p_level ) const;
 
 protected:
-    String current_time();
+    virtual bool supports_color() const;
+
+protected:
+    Ref<Formatter> formatter;
 
 private:
     Level level = Level::Trace;
@@ -43,8 +42,16 @@ class ConsoleSink : public Sink {
     NCLASS( ConsoleSink, Sink )
 
 public:
+    ConsoleSink();
+
     void write( const LogMsg& msg ) override;
     void flush() override;
+
+protected:
+    bool supports_color() const override;
+
+private:
+    bool color = false;
 };
 
 class FileSink : public Sink {
@@ -58,7 +65,7 @@ public:
 
 private:
     void rotate();
-    void open();
+    bool open();
 
     std::ofstream m_file;
     String m_path;

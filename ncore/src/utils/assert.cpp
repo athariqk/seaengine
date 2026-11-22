@@ -7,12 +7,12 @@ void assert_fail( const char* expr, const char* msg, const char* file, int line 
 {
     if (log::Level::Fatal < log::get_min_level())
         return;
-    auto channel = log::Logger::get_instance().channel();
+    auto channel = log::Logger::get().channel();
     channel->write(
         log::Level::Fatal, log::SourceLoc{ file, nullptr, line }, "**assertion failed** for \"{}\": {}", expr,
         msg ? msg : "Condition is true."
     );
-    log::Logger::get_instance().flush_all();
+    log::Logger::get().flush_all();
 }
 
 } // namespace nc

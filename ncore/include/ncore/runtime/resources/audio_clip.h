@@ -10,12 +10,12 @@ namespace nc {
 
 class NCAPI AudioClip : public IResource {
     NCLASS( AudioClip, IResource )
+    NRESOURCE( "naud" )
 
 public:
     AudioClip() = default;
     AudioClip( const void* p_data, int p_length, int p_channels, int p_frequency, int p_bits_per_sample );
 
-    ResourceFormatID get_format_id() const override;
     Span<std::byte> get_data() NC_LIFETIME_BOUND;
     Span<const std::byte> get_data() const NC_LIFETIME_BOUND;
 
@@ -27,11 +27,11 @@ public:
     size_t get_size_bytes() const override;
 
 private:
-    REFLECT int length          = 0;
-    REFLECT int channels        = 0;
-    REFLECT int frequency       = 0;
-    REFLECT int bits_per_sample = 0;
-    REFLECT BytesBuffer data;
+    NC_PROPERTY() int length          = 0;
+    NC_PROPERTY() int channels        = 0;
+    NC_PROPERTY() int frequency       = 0;
+    NC_PROPERTY() int bits_per_sample = 0;
+    NC_PROPERTY() Blob data;
 };
 
 } // namespace nc

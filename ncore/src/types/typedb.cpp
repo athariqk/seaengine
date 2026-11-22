@@ -20,25 +20,28 @@ int TypeDB::type_query_hits             = 0;
 
 TypeDB::TypeDB() = default;
 
+TypeDB& TypeDB::get()
+{
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wexit-time-destructors"
+    static TypeDB instance;
+#pragma clang diagnostic pop
+    return instance;
+}
+
 void TypeDB::initialize()
 {
-    // Seed any ids not already cached. Do not overwrite: NSTRUCT_V/NCLASS/
-    // ECS_COMPONENT always writes type_cache during static init and must beat
-    // a plain gen RecordInfo for the same TypeId (list order between TUs is
-    // unspecified).
-    auto& cache = get_instance().type_cache;
+    auto& cache = get().type_cache;
     for (auto* c = type_list_head; c; c = c->next) {
         if (cache.find( c->name ) == cache.end()) {
             cache[c->name] = c;
             // enable this tracing once we figure out how to apply log level BEFORE TypeDB itself is inited.
-            // see ConfFile for context.
+            // see CfgFile for context.
             // NC_LOG_TRACE( "TypeDB: cached a statically registered type '{}'", c->name );
         }
     }
 
-    // Apply provide_fields() ranges that arrived before their TypeId was
-    // registered (gen static-init vs header TU order is unspecified).
-    auto& pending = get_instance().pending_fields;
+    auto& pending = get().pending_fields;
     if (!pending.empty()) {
         for (auto& [id, range] : pending) {
             auto it = cache.find( id );
@@ -52,7 +55,6 @@ void TypeDB::initialize()
         pending.clear();
     }
 
-    // Resolve parent types
     for (auto* c = type_list_head; c; c = c->next) {
         if (!c->is_record())
             continue;
@@ -63,8 +65,8 @@ void TypeDB::initialize()
 
 void TypeDB::shutdown()
 {
-    get_instance().type_cache.clear();
-    get_instance().pending_fields.clear();
+    get().type_cache.clear();
+    get().pending_fields.clear();
 }
 
 void TypeDB::register_type( types::TypeInfo* p_info ) noexcept
@@ -80,7 +82,7 @@ const types::TypeInfo* TypeDB::find( StringView p_type_name ) noexcept
     if (p_type_name.empty())
         return nullptr;
 
-    auto& map = get_instance().type_cache;
+    auto& map = get().type_cache;
     auto it   = map.find( p_type_name );
     if (it != map.end()) {
         type_query_hits++;
@@ -103,7 +105,7 @@ const types::RecordInfo* TypeDB::find_record( StringView p_type_name ) noexcept
     return static_cast<const types::RecordInfo*>( t );
 }
 
-const types::TypeInfo& TypeDB::get( StringView p_type_name ) noexcept
+const types::TypeInfo& TypeDB::get_type( StringView p_type_name ) noexcept
 {
     auto* p = find( p_type_name );
     NC_ASSERT_MSG( p != nullptr, std::format( "Type '{}' is not found in the types registry.", p_type_name ).c_str() );
@@ -112,7 +114,7 @@ const types::TypeInfo& TypeDB::get( StringView p_type_name ) noexcept
 
 bool TypeDB::contains( StringView name ) noexcept
 {
-    return get_instance().type_cache.contains( name );
+    return get().type_cache.contains( name );
 }
 
 void TypeDB::to_string( String& out, const void* instance, StringView p_type_name ) noexcept
@@ -141,7 +143,7 @@ void TypeDB::provide_fields(
     StringView p_type_name, const types::FieldInfo* begin, const types::FieldInfo* end
 ) noexcept
 {
-    auto& instance = get_instance();
+    auto& instance = get();
 
     // Prefer attaching to the current cache winner (ObjectClass or plain).
     auto it = instance.type_cache.find( p_type_name );
@@ -170,6 +172,45 @@ void TypeDB::provide_fields(
 
     // Defer until register_type/initialize creates or caches the type.
     instance.pending_fields[p_type_name] = { begin, end };
+}
+
+TypeDB::Iterator::reference TypeDB::Iterator::operator*() const
+{
+    return current;
+}
+
+TypeDB::Iterator& TypeDB::Iterator::operator++()
+{
+    if (current) {
+        current = current->next;
+    }
+    return *this;
+}
+
+TypeDB::Iterator TypeDB::Iterator::operator++( int )
+{
+    Iterator temp = *this;
+    ++( *this );
+    return temp;
+}
+
+bool TypeDB::Iterator::operator==( const Iterator& other ) const
+{
+    return current == other.current;
+}
+
+bool TypeDB::Iterator::operator!=( const Iterator& other ) const
+{
+    return current != other.current;
+}
+
+TypeDB::Iterator TypeDB::begin() const
+{
+    return Iterator( type_list_head );
+}
+TypeDB::Iterator TypeDB::end() const
+{
+    return Iterator( nullptr );
 }
 
 } // namespace nc

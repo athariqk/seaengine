@@ -82,4 +82,5 @@ SpacesInParensOptions:
   Other: true
 MacroBlockBegin: ''
 MacroBlockEnd: ''
+ReflowComments: IndentOnly
 ...

@@ -18,11 +18,6 @@ Image::~Image()
     release();
 }
 
-ResourceFormatID Image::get_format_id() const
-{
-    return "nimg";
-}
-
 size_t Image::get_size_bytes() const
 {
     return pixels.size();
@@ -65,7 +60,7 @@ RID Image::prepare( Scene& p_scene )
     desc.format     = gfx::TextureFormat::RGBA8_UNORM_SRGB;
     desc.data       = Span<const std::byte>( pixels.data(), pixels.size() );
     desc.updatable  = false;
-    desc.debug_name = StringView( filepath );
+    desc.debug_name = path;
 
     RID rid = renderer_now->texture_2d_create( desc );
     if (!rid.is_valid())

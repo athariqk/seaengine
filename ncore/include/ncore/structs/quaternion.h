@@ -19,9 +19,9 @@ namespace nc {
  * https://imadrahmoune.com/rotations-with-quaternions/
  * http://number-none.com/product/Understanding%20Slerp,%20Then%20Not%20Using%20It/
  */
-struct REFLECT NCAPI Quaternion {
-    REFLECT float w = 0;
-    REFLECT Vec3f v = Vec3f();
+struct NCAPI Quaternion {
+    NC_PROPERTY() float w = 0;
+    NC_PROPERTY() Vec3f v = Vec3f();
 
     Quaternion() = default;
 

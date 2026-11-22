@@ -15,9 +15,10 @@
 
 namespace nc {
 
-Error RenderService::init( ConfFile& cfg_file )
+Error RenderService::init( const Ref<CfgFile>& cfg_file )
 {
-    settings = cfg_file.read<RenderSettings>();
+    if (auto e = cfg_file->read( settings ); e != Error::OK)
+        return e;
 
     gfx_api = std::make_unique<DiligentGfxImpl>();
     gfx_api->load_pso_cache();
@@ -224,6 +225,11 @@ RID RenderService::resource_set_create(
 )
 {
     return storage.resource_set_create( p_shader, p_set, p_resources );
+}
+
+void RenderService::rseource_set_update( RID p_resource_set, Span<const gfx::ResourceMappingEntry> p_resources )
+{
+    storage.resource_set_update( p_resource_set, p_resources );
 }
 
 void RenderService::resource_set_bind( RID p_resource_set )
@@ -469,9 +475,9 @@ void RenderService::prepare_frame( float delta_time )
     gfx_api->begin_general_queries();
 }
 
-void RenderService::render_target( const RenderTargetDesc& p_desc )
+void RenderService::render_spatial_target( const RenderSpatialDesc& p_desc )
 {
-    NC_ZONE_NAMED( "RenderService::render_target" )
+    NC_ZONE_NAMED( "RenderService::render_spatial_target" )
 
     gfx_api->set_queue( GpuQueue::GRAPHICS );
     gfx_api->set_context_state( false );
@@ -481,13 +487,13 @@ void RenderService::render_target( const RenderTargetDesc& p_desc )
     void* rtv = nullptr;
     void* dsv = nullptr;
 
-    if (p_desc.to_screen) {
+    if (!p_desc.color_texture) {
         auto primary = swapchain_get_primary();
         NC_ASSERT_MSG( primary, "No primary swapchain exist to render onto" );
         rtv         = gfx_api->swapchain_get_view( primary, gfx::TextureViewType::RENDER_TARGET );
         dsv         = gfx_api->swapchain_get_view( primary, gfx::TextureViewType::DEPTH_STENCIL );
         target_size = gfx_api->swapchain_get_size( primary );
-    } else if (p_desc.color_texture && gfx_api->is_rid_owned( p_desc.color_texture )) {
+    } else if (gfx_api->is_rid_owned( p_desc.color_texture )) {
         rtv = gfx_api->texture_view_get( p_desc.color_texture, gfx::TextureViewType::RENDER_TARGET );
         if (p_desc.depth_texture && gfx_api->is_rid_owned( p_desc.depth_texture ))
             dsv = gfx_api->texture_view_get( p_desc.depth_texture, gfx::TextureViewType::DEPTH_STENCIL );
@@ -495,22 +501,16 @@ void RenderService::render_target( const RenderTargetDesc& p_desc )
 
     if (!rtv) {
         NC_LOG_TRACE_C(
-            log::GRAPHICS,
-            "render_frame SKIPPED: to_screen={} color={} depth={} camera={} draw_spatial={} draw_canvas={}",
-            p_desc.to_screen, p_desc.color_texture.value, p_desc.depth_texture.value, p_desc.camera.value,
-            p_desc.draw_spatial, p_desc.draw_canvas
+            log::GRAPHICS, "render_spatial_target SKIPPED: color={} depth={} camera={}", p_desc.color_texture.value,
+            p_desc.depth_texture.value, p_desc.camera.value
         );
         return;
     }
 
-    const uint32_t pass_slot = m_stats.pass_count;
-    if (pass_slot < RenderStats::kMaxPassTimestamps)
-        gfx_api->timestamp_begin( pass_slot );
-
-    ctx.pass_has_depth = ( dsv != nullptr );
+    ctx.pass_has_depth = dsv != nullptr;
 
     NC_LOG_TRACE_C(
-        log::GRAPHICS, "render_frame: size={}x{} rtv={} dsv={}", target_size.x, target_size.y,
+        log::GRAPHICS, "render_spatial_target: size={}x{} rtv={} dsv={}", target_size.x, target_size.y,
         reinterpret_cast<uintptr_t>( rtv ), reinterpret_cast<uintptr_t>( dsv )
     );
 
@@ -523,6 +523,8 @@ void RenderService::render_target( const RenderTargetDesc& p_desc )
         )
     };
 
+    GpuTimerScope gpu_timer( *this, "Spatial" );
+
     gfx_api->render_target_bind( rtvs, dsv );
     gfx_api->render_target_set_scissor_rect( { &full_rect, 1 } );
     gfx_api->render_target_set_viewport( { &vp, 1 } );
@@ -533,9 +535,6 @@ void RenderService::render_target( const RenderTargetDesc& p_desc )
             gfx_api->render_target_clear_depth( dsv );
     }
 
-    bool should_draw_spatial = p_desc.draw_spatial && p_desc.camera;
-    bool should_draw_canvas  = p_desc.draw_canvas;
-
     RenderStorage::SceneData scene_data;
     scene_data.render_width  = static_cast<uint32_t>( target_size.x );
     scene_data.render_height = static_cast<uint32_t>( target_size.y );
@@ -543,186 +542,204 @@ void RenderService::render_target( const RenderTargetDesc& p_desc )
     scene_data.delta_time    = last_dt;
 
     CameraAttribs* cam_attribs = nullptr;
-    if (should_draw_spatial) {
-        cam_attribs              = camera_attribs_get( p_desc.camera );
-        scene_data.z_near        = cam_attribs->z_near;
-        scene_data.z_far         = cam_attribs->z_far;
-        scene_data.view_matrix   = cam_attribs->transform.affine_inverse();
-        scene_data.camera_matrix = cam_attribs->transform;
-        // precompute the V*P part of M*V*P so we don't have do it on the GPU.
-        // here we take the inverse of camera transform to get its view matrix.
-        scene_data.view_proj_matrix = camera_perspective_get_impl( *cam_attribs ) * scene_data.view_matrix;
+    cam_attribs                = camera_attribs_get( p_desc.camera );
+    scene_data.z_near          = cam_attribs->z_near;
+    scene_data.z_far           = cam_attribs->z_far;
+    scene_data.view_matrix     = cam_attribs->transform.affine_inverse();
+    scene_data.camera_matrix   = cam_attribs->transform;
+    // precompute the V*P part of M*V*P so we don't have do it on the GPU.
+    // here we take the inverse of camera transform to get its view matrix.
+    scene_data.view_proj_matrix = camera_perspective_get_impl( *cam_attribs ) * scene_data.view_matrix;
 
-        storage.scene_data_update( scene_data );
+    storage.scene_data_update( scene_data );
+
+    auto& opaque_idx = ctx.sort_indices;
+    opaque_idx.reset();
+    for (size_t i = 0; i < ctx.spatial_draw_cmds.head(); ++i) {
+        auto ptr = opaque_idx.alloc();
+        *ptr     = static_cast<uint32_t>( i );
     }
 
-    if (should_draw_spatial) {
-        NC_ZONE_NAMED( "RenderService::render_target:draw_spatial" )
+    // grouped by material then mesh so state changes are minimized.
+    std::stable_sort( opaque_idx.begin(), opaque_idx.end(), [&]( uint32_t a, uint32_t b ) {
+        const uint64_t key_a = ctx.spatial_draw_cmds[a]->sort_key;
+        const uint64_t key_b = ctx.spatial_draw_cmds[b]->sort_key;
+        return key_a < key_b;
+    } );
 
-        auto& opaque_idx = ctx.sort_indices;
-        opaque_idx.reset();
-        for (size_t i = 0; i < ctx.spatial_draw_cmds.head(); ++i) {
-            auto ptr = opaque_idx.alloc();
-            *ptr     = static_cast<uint32_t>( i );
+    RID last_bound_mesh;
+    for (uint32_t idx : opaque_idx) {
+        auto* cmd      = ctx.spatial_draw_cmds[idx];
+        auto& material = cmd->item->material;
+        auto gpu_mesh  = cmd->item->gpu_mesh;
+
+        const bool rebound = storage.material_bind( material, ctx.pass_has_depth );
+
+        SpatialInstanceData instance{ .model_matrix = cmd->item->transform, .normal_matrix = cmd->item->normal_matrix };
+        gfx_api->set_inline_constants(
+            storage.spatial_push_binding, RenderStorage::SHADER_INSTANCE_VARNAME, &instance, 0, sizeof( instance ) / 4
+        );
+        if (rebound)
+            gfx_api->resource_binding_commit( storage.spatial_push_binding );
+
+        if (gpu_mesh != last_bound_mesh) {
+            storage.mesh_bind( gpu_mesh );
+            last_bound_mesh = gpu_mesh;
         }
 
-        // grouped by material then mesh so state changes are minimized.
-        std::stable_sort( opaque_idx.begin(), opaque_idx.end(), [&]( uint32_t a, uint32_t b ) {
-            const uint64_t key_a = ctx.spatial_draw_cmds[a]->sort_key;
-            const uint64_t key_b = ctx.spatial_draw_cmds[b]->sort_key;
-            return key_a < key_b;
-        } );
+        MeshLayerDesc layer_desc;
+        if (!storage.mesh_get_layer( gpu_mesh, cmd->layer_index, layer_desc ))
+            return; // stale/invalid layer index: skip rather than draw garbage
+        gfx_api->draw_indexed(
+            layer_desc.index_count, layer_desc.first_index, layer_desc.base_vertex, cmd->instancing, 0
+        );
+    }
+}
 
-        RID last_bound_mesh{};
-        const auto draw_spatial_cmd = [&]( uint32_t idx ) {
-            auto* cmd      = ctx.spatial_draw_cmds[idx];
-            auto& material = cmd->item->material;
-            auto gpu_mesh  = cmd->item->gpu_mesh;
+void RenderService::render_canvas_target( const RenderCanvasDesc& p_desc )
+{
+    NC_ZONE_NAMED( "RenderService::render_canvas_target" )
 
-            const bool rebound = storage.material_bind( material, ctx.pass_has_depth );
+    uint32_t total_verts = ctx.canvas_override_vert_count + ctx.canvas_staging_vert_count;
+    uint32_t total_ids   = ctx.canvas_override_idx_count + ctx.canvas_staging_idx_count;
 
-            SpatialInstanceData instance{
-                .model_matrix = cmd->item->transform, .normal_matrix = cmd->item->normal_matrix
-            };
-            gfx_api->set_inline_constants(
-                storage.spatial_push_binding, "g_Instance", &instance, 0, sizeof( instance ) / 4
-            );
-            if (rebound)
-                gfx_api->resource_binding_commit( storage.spatial_push_binding );
+    if (total_verts <= 0 || total_ids <= 0)
+        return;
 
-            if (gpu_mesh != last_bound_mesh) {
-                storage.mesh_bind( gpu_mesh );
-                last_bound_mesh = gpu_mesh;
-            }
+    gfx_api->set_queue( GpuQueue::GRAPHICS );
+    gfx_api->set_context_state( false );
 
-            MeshLayerDesc layer_desc;
-            if (!storage.mesh_get_layer( gpu_mesh, cmd->layer_index, layer_desc ))
-                return; // stale/invalid layer index: skip rather than draw garbage
-            gfx_api->draw_indexed(
-                layer_desc.index_count, layer_desc.first_index, layer_desc.base_vertex, cmd->instancing, 0
-            );
-        };
+    void* rtv         = nullptr;
+    Vec2i target_size = p_desc.size;
 
-        for (uint32_t idx : opaque_idx)
-            draw_spatial_cmd( idx );
+    if (!p_desc.screen_texture) {
+        auto primary = swapchain_get_primary();
+        NC_FAIL_MSG_RET( primary, "render_canvas_target: no primary swapchain to render onto" );
+        rtv         = gfx_api->swapchain_get_view( primary, gfx::TextureViewType::RENDER_TARGET );
+        target_size = gfx_api->swapchain_get_size( primary );
+    } else if (gfx_api->is_rid_owned( p_desc.screen_texture )) {
+        rtv = gfx_api->texture_view_get( p_desc.screen_texture, gfx::TextureViewType::RENDER_TARGET );
+    }
+    if (!rtv || target_size.x <= 0 || target_size.y <= 0) {
+        NC_LOG_TRACE_C( log::GRAPHICS, "render_canvas_target SKIPPED: invalid target" );
+        return;
     }
 
-    if (should_draw_canvas) {
-        NC_ZONE_NAMED( "RenderService::render_target:draw_canvas" )
+    ctx.pass_has_depth = false; // canvas never binds a DSV
 
-        uint32_t total_verts = ctx.canvas_override_vert_count + ctx.canvas_staging_vert_count;
-        uint32_t total_ids   = ctx.canvas_override_idx_count + ctx.canvas_staging_idx_count;
+    const void* rtvs[] = { rtv };
+    Rect2i full_rect( 0, 0, target_size.x, target_size.y );
+    GfxInterface::Viewport vp{
+        .rect = Rect2f( 0.0f, 0.0f, static_cast<float>( target_size.x ), static_cast<float>( target_size.y ) )
+    };
 
-        if (total_verts > 0 && total_ids > 0) {
-            ensure_canvas_vertex_buf_( total_verts );
-            ensure_canvas_index_buf_( total_ids );
+    GpuTimerScope gpu_timer( *this, "Canvas" );
 
-            // one contiguous staging pass followed by a single DISCARD upload. Partial
-            // writes would need Map() per region, and the first DISCARD would throw away
-            // everything already written in this frame.
-            ctx.canvas_verts_staging.resize( total_verts );
-            ctx.canvas_indices_staging.resize( total_ids );
+    gfx_api->render_target_bind( rtvs, nullptr );
+    gfx_api->render_target_set_viewport( { &vp, 1 } );
+    gfx_api->render_target_set_scissor_rect( { &full_rect, 1 } );
 
-            uint32_t vert_off = 0;
-            uint32_t idx_off  = 0;
+    ensure_canvas_vertex_buf_( total_verts );
+    ensure_canvas_index_buf_( total_ids );
 
-            for (size_t i = 0; i < ctx.canvas_draw_cmds.head(); ++i) {
-                auto* cmd       = ctx.canvas_draw_cmds[i];
-                auto verts_view = Span<const Vertex2D>( cmd->item->verts );
-                auto idx_view   = Span<const uint32_t>( cmd->item->indices );
-                const auto v    = cmd->verts_override.size() > 0 ? cmd->verts_override : verts_view;
-                const auto ix   = cmd->indices_override.size() > 0 ? cmd->indices_override : idx_view;
-                cmd->start_vert = vert_off;
-                cmd->start_idx  = idx_off;
+    // one contiguous staging pass followed by a single DISCARD upload. Partial
+    // writes would need Map() per region, and the first DISCARD would throw away
+    // everything already written in this frame.
+    ctx.canvas_verts_staging.resize( total_verts );
+    ctx.canvas_indices_staging.resize( total_ids );
 
-                if (!v.empty()) {
-                    std::memcpy( ctx.canvas_verts_staging.data() + vert_off, v.data(), v.size() * sizeof( Vertex2D ) );
-                    vert_off += static_cast<uint32_t>( v.size() );
-                }
-                if (!ix.empty()) {
-                    std::memcpy(
-                        ctx.canvas_indices_staging.data() + idx_off, ix.data(), ix.size() * sizeof( uint32_t )
-                    );
-                    idx_off += static_cast<uint32_t>( ix.size() );
-                }
-            }
+    uint32_t vert_off = 0;
+    uint32_t idx_off  = 0;
 
-            if (vert_off > 0) {
-                gfx_api->buffer_data_write(
-                    canvas_vbo, ctx.canvas_verts_staging.data(), static_cast<size_t>( vert_off ) * sizeof( Vertex2D )
-                );
-            }
-            if (idx_off > 0) {
-                gfx_api->buffer_data_write(
-                    canvas_ibo, ctx.canvas_indices_staging.data(), static_cast<size_t>( idx_off ) * sizeof( uint32_t )
-                );
-            }
+    for (size_t i = 0; i < ctx.canvas_draw_cmds.head(); ++i) {
+        auto* cmd       = ctx.canvas_draw_cmds[i];
+        auto verts_view = Span<const Vertex2D>( cmd->item->verts );
+        auto idx_view   = Span<const uint32_t>( cmd->item->indices );
+        const auto v    = cmd->verts_override.size() > 0 ? cmd->verts_override : verts_view;
+        const auto ix   = cmd->indices_override.size() > 0 ? cmd->indices_override : idx_view;
+        cmd->start_vert = vert_off;
+        cmd->start_idx  = idx_off;
 
-            gfx_api->buffer_vertices_bind( { &canvas_vbo, 1 }, 0 );
-            gfx_api->buffer_index_bind( canvas_ibo, 0 );
-
-            // Sort canvas draws by z-order. A stable sort preserves submission order
-            // within the same z, which is the correct blend order for non-depth-tested
-            // alpha-blended geometry.
-            auto& sort_idx = ctx.sort_indices;
-            sort_idx.reset();
-            for (size_t i = 0; i < ctx.canvas_draw_cmds.head(); ++i) {
-                auto ptr = sort_idx.alloc();
-                *ptr     = static_cast<uint32_t>( i );
-            }
-            std::stable_sort( sort_idx.begin(), sort_idx.end(), [&]( uint32_t a, uint32_t b ) {
-                return ctx.canvas_draw_cmds[a]->z_order < ctx.canvas_draw_cmds[b]->z_order;
-            } );
-
-            // The 2D ortho projection lives in a push constant now. The data persists on
-            // the SRB, so set it once and only re-commit after each PSO bind.
-            const float sx = static_cast<float>( target_size.x );
-            const float sy = static_cast<float>( target_size.y );
-            CanvasInstanceData instance;
-            instance.view_proj_matrix = Mat4f(
-                Vec4f( 2.0f / sx, 0.0f, 0.0f, 0.0f ), Vec4f( 0.0f, -2.0f / sy, 0.0f, 0.0f ),
-                Vec4f( 0.0f, 0.0f, 1.0f, 0.0f ), Vec4f( -1.0f, 1.0f, 0.0f, 1.0f )
-            );
-            constexpr uint32_t kCanvasPushUints = static_cast<uint32_t>( sizeof( CanvasInstanceData ) / 4 );
-            gfx_api->set_inline_constants( storage.canvas_push_binding, "g_Instance", &instance, 0, kCanvasPushUints );
-
-            // draw
-            for (uint32_t idx : sort_idx) {
-                auto* cmd = ctx.canvas_draw_cmds[idx];
-                if (cmd->idx_count == 0)
-                    continue;
-
-                RID material = cmd->item->material;
-                if (cmd->texture_override)
-                    storage.material_set_texture( material, "texture", cmd->texture_override );
-
-                const bool pso_rebound = storage.material_bind( material, ctx.pass_has_depth );
-                if (pso_rebound)
-                    gfx_api->resource_binding_commit( storage.canvas_push_binding );
-
-                auto clip = cmd->clip_override;
-                if (!clip.has_area())
-                    clip = cmd->item->clip;
-
-                if (clip.x >= 0 && clip.y >= 0 && clip.has_area())
-                    gfx_api->render_target_set_scissor_rect( { &clip, 1 } );
-
-                gfx_api->draw_indexed( cmd->idx_count, cmd->start_idx, cmd->start_vert );
-            }
+        if (!v.empty()) {
+            std::memcpy( ctx.canvas_verts_staging.data() + vert_off, v.data(), v.size() * sizeof( Vertex2D ) );
+            vert_off += static_cast<uint32_t>( v.size() );
+        }
+        if (!ix.empty()) {
+            std::memcpy( ctx.canvas_indices_staging.data() + idx_off, ix.data(), ix.size() * sizeof( uint32_t ) );
+            idx_off += static_cast<uint32_t>( ix.size() );
         }
     }
 
-    if (pass_slot < RenderStats::kMaxPassTimestamps) {
-        const double ms = gfx_api->timestamp_end( pass_slot );
-        if (ms >= 0.0)
-            m_stats.pass_duration_ms[pass_slot] = ms;
+    if (vert_off > 0) {
+        gfx_api->buffer_data_write(
+            canvas_vbo, ctx.canvas_verts_staging.data(), static_cast<size_t>( vert_off ) * sizeof( Vertex2D )
+        );
     }
-    ++m_stats.pass_count;
+    if (idx_off > 0) {
+        gfx_api->buffer_data_write(
+            canvas_ibo, ctx.canvas_indices_staging.data(), static_cast<size_t>( idx_off ) * sizeof( uint32_t )
+        );
+    }
+
+    gfx_api->buffer_vertices_bind( { &canvas_vbo, 1 }, 0 );
+    gfx_api->buffer_index_bind( canvas_ibo, 0 );
+
+    // Sort canvas draws by z-order. A stable sort preserves submission order
+    // within the same z, which is the correct blend order for non-depth-tested
+    // alpha-blended geometry.
+    auto& sort_idx = ctx.sort_indices;
+    sort_idx.reset();
+    for (size_t i = 0; i < ctx.canvas_draw_cmds.head(); ++i) {
+        auto ptr = sort_idx.alloc();
+        *ptr     = static_cast<uint32_t>( i );
+    }
+    std::stable_sort( sort_idx.begin(), sort_idx.end(), [&]( uint32_t a, uint32_t b ) {
+        return ctx.canvas_draw_cmds[a]->z_order < ctx.canvas_draw_cmds[b]->z_order;
+    } );
+
+    // The 2D ortho projection lives in a push constant now. The data persists on
+    // the SRB, so set it once and only re-commit after each PSO bind.
+    const float sx = static_cast<float>( target_size.x );
+    const float sy = static_cast<float>( target_size.y );
+    CanvasInstanceData instance;
+    instance.view_proj_matrix = Mat4f(
+        Vec4f( 2.0f / sx, 0.0f, 0.0f, 0.0f ), Vec4f( 0.0f, -2.0f / sy, 0.0f, 0.0f ), Vec4f( 0.0f, 0.0f, 1.0f, 0.0f ),
+        Vec4f( -1.0f, 1.0f, 0.0f, 1.0f )
+    );
+    constexpr uint32_t CANVAS_PUSH_UINTS = static_cast<uint32_t>( sizeof( CanvasInstanceData ) / 4 );
+    gfx_api->set_inline_constants(
+        storage.canvas_push_binding, RenderStorage::SHADER_INSTANCE_VARNAME, &instance, 0, CANVAS_PUSH_UINTS
+    );
+
+    // draw
+    for (uint32_t idx : sort_idx) {
+        auto* cmd = ctx.canvas_draw_cmds[idx];
+        if (cmd->idx_count == 0)
+            continue;
+
+        RID material = cmd->item->material;
+        if (cmd->texture_override)
+            storage.material_set_texture( material, "texture", cmd->texture_override );
+
+        const bool pso_rebound = storage.material_bind( material, ctx.pass_has_depth );
+        if (pso_rebound)
+            gfx_api->resource_binding_commit( storage.canvas_push_binding );
+
+        auto clip = cmd->clip_override;
+        if (!clip.has_area())
+            clip = cmd->item->clip;
+
+        if (clip.x >= 0 && clip.y >= 0 && clip.has_area())
+            gfx_api->render_target_set_scissor_rect( { &clip, 1 } );
+
+        gfx_api->draw_indexed( cmd->idx_count, cmd->start_idx, cmd->start_vert );
+    }
 }
 
 void RenderService::present()
 {
     NC_ZONE_COLOR( "RenderService::present", NC_COLOR_RENDER )
+    gfx_api->set_queue( GpuQueue::GRAPHICS );
     gfx_api->end_general_queries();
     gfx_api->swapchain_present( swapchain_get_primary(), settings.vsync );
     storage.flush_pending_destroys();
@@ -827,6 +844,31 @@ Mat4f RenderService::camera_perspective_get_impl( CameraAttribs& attribs )
     attribs.cached_display = attribs.display_size;
 
     return attribs.cached_proj;
+}
+
+RenderService::GpuTimerScope::GpuTimerScope( RenderService& p_rs, const char* p_name ) : rs( p_rs )
+{
+    auto& st = rs.m_stats;
+    if (st.pass_count >= RenderStats::MAX_PASS_TIMESTAMPS)
+        return;
+
+    slot   = st.pass_count++;
+    active = true;
+
+    if (st.pass_name[slot] != p_name) {
+        rs.gfx_api->designate_timestamp_slot( slot, p_name );
+        st.pass_name[slot] = p_name;
+    }
+    rs.gfx_api->timestamp_begin( slot );
+}
+
+RenderService::GpuTimerScope::~GpuTimerScope()
+{
+    if (!active)
+        return;
+    const double ms = rs.gfx_api->timestamp_end( slot );
+    if (ms >= 0.0) // negative means not resolved yet, so keep the last good value
+        rs.m_stats.pass_duration_ms[slot] = ms;
 }
 
 } // namespace nc

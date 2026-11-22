@@ -75,8 +75,7 @@ void EditorSettings::save( const char* path ) const
 // Editor
 //------------------------------------------------------------------------------
 
-Editor::Editor( nc::Scene& p_scene, nc::AssetService* p_compiler ) :
-    scene( p_scene ), selection_state( p_scene ), asset_system( p_scene, p_compiler )
+Editor::Editor( nc::Scene& p_scene ) : scene( p_scene ), selection_state( p_scene ), asset_system( p_scene )
 {
     log_token = install_log_listener();
 }

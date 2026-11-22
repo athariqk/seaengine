@@ -1,9 +1,9 @@
 #pragma once
 
 #include <cstdint>
-#include <filesystem>
 
 #include <ncore/core/collection.h>
+#include <ncore/core/filesystem.h>
 
 namespace nc {
 struct AppContext;
@@ -34,7 +34,7 @@ enum class AssetKind : uint8_t {
 struct AssetPaths {
     nc::DynamicArray<nc::String> source_dirs;  // raw asset roots, pipeline order (later wins)
     nc::DynamicArray<nc::String> search_paths; // derived shader #include roots (reversed)
-    nc::String asset_root;                     // runtime assets directory
+    nc::FileSystemPath asset_root;             // runtime assets directory
     nc::String manifest_path;                  // where the import manifest lives
 };
 

@@ -6,6 +6,7 @@
 #include <inicpp.h>
 
 #include <ncore/utils/config.h>
+#include <ncore/utils/log.h>
 
 namespace nc {
 
@@ -30,10 +31,26 @@ int parse_floats_( const String& value, float* out, int max_count )
 
 } // namespace
 
-void ConfFile::load( const String& p_path )
+CfgFile::CfgFile( const String& p_path )
 {
-    ini::IniFile inifile( p_path.c_str() );
-    for (auto& it : inifile) {
+    load( p_path );
+}
+
+void CfgFile::operator()( const String& p_path )
+{
+    load( p_path );
+}
+
+String CfgFile::operator[]( const String& key ) const
+{
+    return get( key );
+}
+
+void CfgFile::load( const String& p_path )
+{
+    ini::IniFile file( p_path.c_str() );
+	// TODO: file load error handling
+    for (auto& it : file) {
         auto& section = it.second;
         for (auto& field_it : section) {
             auto& field                  = field_it.second;
@@ -41,7 +58,7 @@ void ConfFile::load( const String& p_path )
             data[qualified_name.c_str()] = field.as<std::string>();
         }
     }
-    inifile.clear();
+    file.clear();
 
     String summary;
     std::for_each( data.begin(), data.end(), [&summary]( const std::pair<String, String>& pair ) {
@@ -50,25 +67,28 @@ void ConfFile::load( const String& p_path )
     NC_LOG_INFO( "Config file \"{}\" loaded: {}", p_path, summary );
 }
 
-void ConfFile::save()
+void CfgFile::save()
 {
-    throw std::exception( "ConfFile::save() is not implemented." );
+    throw std::exception( "CfgFile::save() is not implemented." );
 }
 
-void ConfFile::read_into( const types::RecordInfo& type_info, void* result )
+Error CfgFile::read_into( const types::RecordInfo* type_info, void* result ) const
 {
-    for (auto& field : type_info.fields()) {
-        std::string short_name( type_info.name );
-        if (auto pos = short_name.rfind( "::" ); pos != std::string::npos)
-            short_name = short_name.substr( pos + 2 );
-        auto qualified_name = short_name + "." + field.name.data();
-        auto it             = data.find( qualified_name.c_str() );
+    NC_FAIL_MSG_RETVAL( result, Error::ERR_INVALID_PARAMETER, "Pointer to container data must be provided." );
+    NC_FAIL_MSG_RETVAL( type_info, Error::ERR_INVALID_PARAMETER, "Type of container to read is not recognized." );
+
+    for (auto& field : type_info->fields()) {
+        String name = types::get_base_type_name( type_info->name ) + "." + field.name.data();
+        auto it     = data.find( name );
         if (it == data.end()) {
+            NC_LOG_WARN_C( log::IO, "Field '{}' was not found, skipping read.", field.name );
             continue;
         }
         auto* type = field.get_type();
-        if (!type)
+        if (!type) {
+            NC_LOG_WARN_C( log::IO, "Field '{}' has no runtime type information, skipping read.", field.name );
             continue;
+        }
         switch (type->kind) {
             case types::TypeKind::BOOL: {
                 ini::Convert<bool> c;
@@ -106,9 +126,11 @@ void ConfFile::read_into( const types::RecordInfo& type_info, void* result )
                 break;
         }
     }
+
+    return Error::OK;
 }
 
-String ConfFile::get( const String& key, const String& default_value ) const
+String CfgFile::get( const String& key, const String& default_value ) const
 {
     auto it = data.find( key );
     if (it != data.end()) {
@@ -117,12 +139,12 @@ String ConfFile::get( const String& key, const String& default_value ) const
     return default_value;
 }
 
-bool ConfFile::has( const String& key ) const
+bool CfgFile::has( const String& key ) const
 {
     return data.find( key ) != data.end();
 }
 
-float ConfFile::get_float( const String& key, float default_value ) const
+float CfgFile::get_float( const String& key, float default_value ) const
 {
     auto it = data.find( key );
     if (it == data.end() || it->second.empty())
@@ -130,7 +152,7 @@ float ConfFile::get_float( const String& key, float default_value ) const
     return std::strtof( it->second.c_str(), nullptr );
 }
 
-int ConfFile::get_int( const String& key, int default_value ) const
+int CfgFile::get_int( const String& key, int default_value ) const
 {
     auto it = data.find( key );
     if (it == data.end() || it->second.empty())
@@ -138,7 +160,7 @@ int ConfFile::get_int( const String& key, int default_value ) const
     return static_cast<int>( std::strtol( it->second.c_str(), nullptr, 10 ) );
 }
 
-bool ConfFile::get_bool( const String& key, bool default_value ) const
+bool CfgFile::get_bool( const String& key, bool default_value ) const
 {
     auto it = data.find( key );
     if (it == data.end())
@@ -156,7 +178,7 @@ bool ConfFile::get_bool( const String& key, bool default_value ) const
     return default_value;
 }
 
-Vec3f ConfFile::get_vec3( const String& key, Vec3f default_value ) const
+Vec3f CfgFile::get_vec3( const String& key, Vec3f default_value ) const
 {
     auto it = data.find( key );
     if (it == data.end())
@@ -168,7 +190,7 @@ Vec3f ConfFile::get_vec3( const String& key, Vec3f default_value ) const
     return Vec3f( out[0], out[1], out[2] );
 }
 
-Color ConfFile::get_color( const String& key, Color default_value ) const
+Color CfgFile::get_color( const String& key, Color default_value ) const
 {
     auto it = data.find( key );
     if (it == data.end())

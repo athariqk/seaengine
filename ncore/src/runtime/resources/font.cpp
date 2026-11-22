@@ -6,11 +6,6 @@
 
 namespace nc {
 
-ResourceFormatID Font::get_format_id() const
-{
-    return "nfnt";
-}
-
 Span<const std::byte> Font::get_data() const
 {
     return data;

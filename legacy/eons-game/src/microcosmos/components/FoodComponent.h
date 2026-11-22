@@ -1,8 +1,8 @@
 #pragma once
 
-#include <ncore/types/types.h>
-#include <ncore/structs/vector.h>
 #include <ncore/runtime/ecs/ecs_component.h>
+#include <ncore/structs/vector.h>
+#include <ncore/types/types.h>
 
 NC_COMPONENT( FoodComponent )
 {

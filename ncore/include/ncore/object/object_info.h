@@ -164,6 +164,10 @@ private:
 
 #define NCLASS( class_name, parent_class )                                                                             \
 public:                                                                                                                \
+    inline static const ::nc::types::RecordInfo& static_info()                                                         \
+    {                                                                                                                  \
+        return ::nc::TypeDB::get_record<class_name>();                                                                 \
+    }                                                                                                                  \
     const ::nc::StringView get_class_name() const override                                                             \
     {                                                                                                                  \
         return #class_name;                                                                                            \
@@ -174,23 +178,26 @@ public:                                                                         
     }                                                                                                                  \
     const ::nc::types::RecordInfo& get_class_info() const override                                                     \
     {                                                                                                                  \
-        return RECORD_INFO_##class_name();                                                                             \
+        return static_info();                                                                                          \
     }                                                                                                                  \
                                                                                                                        \
 private:                                                                                                               \
-    using Self = class_name;                                                                                           \
-    inline static auto RECORD_INFO_##class_name() -> ::nc::types::RecordInfo&                                          \
-    {                                                                                                                  \
-        ::nc::types::RecordInfo& ci_##class_name = []() -> ::nc::types::RecordInfo& {                                  \
-            auto& c = ::nc::TypeDB::register_type<::nc::types::ObjectClass<class_name>, class_name>(                   \
-                ::nc::TypeDB::get_type_name<class_name>()                                                              \
-            );                                                                                                         \
-            c.parent_name = ::nc::TypeDB::get_type_name<parent_class>();                                               \
-            return c;                                                                                                  \
-        }();                                                                                                           \
-        return ci_##class_name;                                                                                        \
-    }                                                                                                                  \
-    inline static const int REGISTER_##class_name = ( RECORD_INFO_##class_name(), 0 );
+    using Self = class_name;
+
+/**
+ * @brief Register ObjectClass<T> from the owning .cpp (CRT).
+ *
+ * NCLASS itself is lookup-only. Use this in one TU per type that cppreflector
+ * does not see (e.g. tool executables without generate_cpp_reflection).
+ */
+#define NC_IMPLEMENT_CLASS( class_name, parent_class )                                                                 \
+    static ::nc::types::ObjectClass<class_name> nc_info_##class_name(                                                  \
+        ::nc::TypeDB::get_type_name<class_name>().data(), ::nc::TypeDB::get_type_id<class_name>(),                     \
+        sizeof( class_name ), alignof( class_name )                                                                    \
+    );                                                                                                                 \
+    static const int nc_reg_##class_name =                                                                             \
+        ( nc_info_##class_name.parent_name = ::nc::TypeDB::get_type_name<parent_class>(),                              \
+          ::nc::TypeDB::register_type( &nc_info_##class_name ), 0 );
 
 //------------------------------------------------------------------------------
 
@@ -224,9 +231,8 @@ private:                                                                        
     {                                                                                                                  \
         size_t count = 0;                                                                                              \
         auto* begin  = nc_get_fields_( count );                                                                        \
-        ::nc::TypeDB::provide_fields( RECORD_INFO().name, begin, begin + count );                                      \
-    }                                                                                                                  \
-    inline static const int REGISTER_FIELDS_INFO = ( FIELDS_INFO_INIT(), 0 );
+        ::nc::TypeDB::provide_fields( static_info().name, begin, begin + count );                                      \
+    }
 
 //------------------------------------------------------------------------------
 
@@ -236,20 +242,15 @@ private:                                                                        
  *
  * Prefer NC_COMPONENT / NC_COMPONENT_API for Flecs-facing types.
  * NSTRUCT_V remains for non-ECS value types (Quaternion, Color, …).
- * Use NPROPS_* macros to register fields, or REFLECT + reflection_gen.
+ * Use NPROPS_* macros to register fields, or NC_PROPERTY + cppreflector.
  */
 #define NSTRUCT_V( T )                                                                                                 \
     using Self = T;                                                                                                    \
-    inline static ::nc::types::RecordInfo& RECORD_INFO()                                                               \
+    inline static const ::nc::types::RecordInfo& static_info()                                                         \
     {                                                                                                                  \
-        static ::nc::types::RecordInfo& ci = []() -> ::nc::types::RecordInfo& {                                        \
-            auto& c = ::nc::TypeDB::register_type<::nc::types::ObjectClass<T>, T>( ::nc::TypeDB::get_type_name<T>() ); \
-            return c;                                                                                                  \
-        }();                                                                                                           \
-        return ci;                                                                                                     \
+        return ::nc::TypeDB::get_record<T>();                                                                          \
     }                                                                                                                  \
-    inline static const int REGISTER_##T = ( RECORD_INFO(), 0 );                                                       \
     const ::nc::types::RecordInfo& get_class_info() const                                                              \
     {                                                                                                                  \
-        return RECORD_INFO();                                                                                          \
+        return static_info();                                                                                          \
     }

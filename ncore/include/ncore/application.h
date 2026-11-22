@@ -21,10 +21,10 @@ class InputService;
 
 namespace cfg {
 
-struct REFLECT NCAPI Log {
-    REFLECT int level        = 0;
-    REFLECT String file_path = "logs/engine.log";
-    REFLECT String overrides;
+struct NCAPI Log {
+    NC_PROPERTY() int level        = 0;
+    NC_PROPERTY() String file_path = "logs/engine.log";
+    NC_PROPERTY() String overrides;
 };
 
 } // namespace cfg

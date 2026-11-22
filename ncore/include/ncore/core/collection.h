@@ -59,7 +59,7 @@ using HashSet = std::unordered_set<T, THasher, TKeyEq, NcAllocator<T>>;
 template<typename T, typename TPr = std::less<T>>
 using OrderedHashSet = std::set<T, TPr, NcAllocator<T>>;
 
-using BytesBuffer = std::vector<std::byte, NcAllocator<std::byte>>;
+using Blob = std::vector<std::byte, NcAllocator<std::byte>>;
 
 // ---------------------------------------------------------------------------
 

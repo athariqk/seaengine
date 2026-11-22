@@ -1,7 +1,7 @@
 #pragma once
 
-#include <ncore/structs/vector.h>
 #include <ncore/runtime/ecs/ecs_system.h>
+#include <ncore/structs/vector.h>
 
 // class FoodSystem : public nc::EcsSystem {
 //     NCLASS(FoodSystem, nc::EcsSystem)

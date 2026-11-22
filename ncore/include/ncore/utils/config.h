@@ -1,36 +1,28 @@
 #pragma once
 
-#include <ncore.h>
+#include <ncore/core/typedefs.h>
 #include <ncore/core/collection.h>
+#include <ncore/core/errors.h>
 #include <ncore/object/object_info.h>
 #include <ncore/structs/color.h>
-#include <ncore/types/typedb.h>
 #include <ncore/structs/vector.h>
+#include <ncore/types/typedb.h>
 
 namespace nc {
 
 /**
  * @brief Represents a simple keyval config file.
- * Can only parse INI files lol
+ * Can only parse INI-formatted files lol
  */
-class NCAPI ConfFile : public Object {
-    NCLASS( ConfFile, Object )
+class NCAPI CfgFile : public RefCounted {
+    NCLASS( CfgFile, RefCounted )
 
 public:
-    ConfFile() = default;
-    ConfFile( String p_path )
-    {
-        load( p_path );
-    }
+    CfgFile() = default;
+    CfgFile( const String& p_path );
 
-    void operator()( const String& p_path )
-    {
-        load( p_path );
-    }
-    String operator[]( const String& key ) const
-    {
-        return get( key );
-    }
+    void operator()( const String& p_path );
+    String operator[]( const String& key ) const;
 
     void load( const String& path );
     String get( const String& key, const String& default_value = "" ) const;
@@ -47,21 +39,16 @@ public:
     Color get_color( const String& key, Color default_value = Color() ) const;
 
     template<typename T>
-    T read()
+    Error read( T& p_container ) const
     {
-        T result{};
-        auto* type_info = TypeDB::find_record<T>();
-        if (type_info) {
-            read_into( *type_info, &result );
-        }
-        return result;
+        return read_into( TypeDB::find_record<T>(), &p_container );
     }
 
 private:
     /**
      * @brief Decodes data to a type-safe struct.
      */
-    void read_into( const types::RecordInfo& type_info, void* result );
+    Error read_into( const types::RecordInfo* type_info, void* result ) const;
 
     String path;
     OrderedHashMap<String, String> data; // ordered by field name.

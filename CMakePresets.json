@@ -1,15 +1,10 @@
 {
-	"version": 3,
+	"version": 4,
 	"configurePresets": [
 		{
 			"name": "base",
 			"hidden": true,
-			"generator": "Ninja",
-			"cacheVariables": {
-				"CMAKE_CXX_STANDARD": "20",
-				"CMAKE_CXX_STANDARD_REQUIRED": "ON",
-				"CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
-			}
+			"generator": "Ninja"
 		},
 		{
 			"name": "windows-base",
@@ -17,12 +12,8 @@
 			"inherits": "base",
 			"cacheVariables": {
 				"CMAKE_C_COMPILER": "clang-cl",
-				"CMAKE_CXX_COMPILER": "clang-cl"
-			},
-			"condition": {
-				"type": "equals",
-				"lhs": "${hostSystemName}",
-				"rhs": "Windows"
+				"CMAKE_CXX_COMPILER": "clang-cl",
+				"CMAKE_RC_COMPILER": "llvm-rc"
 			},
 			"architecture": {
 				"value": "x64",
@@ -35,7 +26,7 @@
 			"vendor": {
 				"microsoft.com/VisualStudioSettings/CMake/1.0": {
 					"hostOS": [ "Windows" ],
-					"intelliSenseMode": "windows-msvc-x64"
+					"intelliSenseMode": "windows-clang-x64"
 				}
 			}
 		},
@@ -43,11 +34,6 @@
 			"name": "linux-base",
 			"hidden": true,
 			"inherits": "base",
-			"condition": {
-				"type": "equals",
-				"lhs": "${hostSystemName}",
-				"rhs": "Linux"
-			},
 			"vendor": {
 				"microsoft.com/VisualStudioSettings/CMake/1.0": {
 					"hostOS": [ "Linux" ]
@@ -62,7 +48,6 @@
 			"displayName": "Windows Debug x64",
 			"inherits": "windows-base",
 			"binaryDir": "${sourceDir}/build/windows-debug",
-			"installDir": "${sourceDir}/install/Debug",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Debug"
 			}
@@ -72,7 +57,6 @@
 			"displayName": "Windows Release x64",
 			"inherits": "windows-base",
 			"binaryDir": "${sourceDir}/build/windows-release",
-			"installDir": "${sourceDir}/install/Release",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Release"
 			}
@@ -82,7 +66,6 @@
 			"displayName": "Windows Dist x64",
 			"inherits": "windows-base",
 			"binaryDir": "${sourceDir}/build/windows-dist",
-			"installDir": "${sourceDir}/install/Dist",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Dist",
 				"NCORE_STATIC_DEPS": "ON"
@@ -93,7 +76,6 @@
 			"displayName": "Linux Debug x64",
 			"inherits": "linux-base",
 			"binaryDir": "${sourceDir}/build/linux-debug",
-			"installDir": "${sourceDir}/install/Debug",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Debug"
 			}
@@ -103,7 +85,6 @@
 			"displayName": "Linux Release x64",
 			"inherits": "linux-base",
 			"binaryDir": "${sourceDir}/build/linux-release",
-			"installDir": "${sourceDir}/install/Release",
 			"cacheVariables": {
 				"CMAKE_BUILD_TYPE": "Release"
 			}

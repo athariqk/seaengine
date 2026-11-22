@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ncore/core/collection.h>
+#include <ncore/runtime/io/data_path.h>
 #include <ncore/structs/rid.h>
 
 namespace nc {
@@ -26,14 +27,14 @@ public:
      *
      * `reload` re-reads the image from disk and re-prepares it.
      */
-    nc::RID texture_for( const nc::String& path, nc::Scene& p_scene, bool reload = false );
+    nc::RID texture_for( const nc::DataPath& p_path, nc::Scene& p_scene, bool p_reload = false );
 
     /** @brief Drop every cached lookup. Resource-owned GPU data is untouched. */
     void release_gpu();
 
 private:
-    nc::HashMap<nc::String, nc::RID> texture_by_path;
-    nc::DynamicArray<nc::String> texture_lru; // insertion order of cached lookups
+    nc::HashMap<nc::DataPath, nc::RID> texture_by_path;
+    nc::DynamicArray<nc::DataPath> texture_lru; // insertion order of cached lookups
     int thumb_uploads_this_frame = 0;
 };
 

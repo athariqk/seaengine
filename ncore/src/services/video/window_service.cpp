@@ -4,6 +4,8 @@
 #include <SDL3/SDL_video.h>
 #include <backends/sdl/sdl_type_helpers.h>
 
+#include <generated/misc/ncore.gen.h>
+
 #include <ncore/core/collection.h>
 #include <ncore/object/reference.h>
 #include <ncore/services/video/window_service.h>
@@ -43,15 +45,26 @@ WindowService::WindowService() : pImpl( std::make_unique<Impl>() ) {}
 
 WindowService::~WindowService() = default;
 
-Error WindowService::init( ConfFile& cfg_file )
+Error WindowService::init( const Ref<CfgFile>& cfg_file )
 {
-    settings = cfg_file.read<WindowSettings>();
+    if (auto r = cfg_file->read( settings ); r != Error::OK)
+        return r;
 
     for (int i = 0; i < static_cast<int>( SDL_SYSTEM_CURSOR_COUNT ); ++i) {
         auto cursor_type    = static_cast<CursorType>( i );
         auto sdl_sys_cursor = SDLTypeHelpers::to_sdl_sys_cursor( cursor_type );
         pImpl->mouse_cursors[cursor_type] =
             cursor_type == CursorType::DEFAULT ? SDL_GetDefaultCursor() : SDL_CreateSystemCursor( sdl_sys_cursor );
+    }
+
+    auto ncore_png = SDL_LoadPNG_IO( SDL_IOFromConstMem( g_ncore_png_data, g_ncore_png_size ), false );
+    if (ncore_png) {
+        auto ncore_png_data =
+            Span<std::byte>( reinterpret_cast<std::byte*>( ncore_png->pixels ), ncore_png->pitch * ncore_png->h );
+        set_default_icon( IconDesc{ .width = ncore_png->w, .height = ncore_png->h, .rgba = ncore_png_data } );
+        SDL_DestroySurface( ncore_png );
+    } else {
+        NC_LOG_WARN_C( log::GRAPHICS, "Failed loading default NCORE Engine logo: ", SDL_GetError() );
     }
 
     return Error::OK;

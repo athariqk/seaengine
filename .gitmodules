@@ -25,3 +25,6 @@
 [submodule "seaengine/external/imguizmo"]
 	path = seaengine/external/imguizmo
 	url = https://github.com/CedricGuillemet/ImGuizmo.git
+[submodule "ncore/external/libzip"]
+	path = ncore/external/libzip
+	url = https://github.com/nih-at/libzip.git

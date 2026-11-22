@@ -46,7 +46,7 @@ WaveGenerator& get_wave_generator()
     return g_waves;
 }
 
-static void load_cascade_config_( const nc::ConfFile& cfg, WaterSimComponent* water_sim )
+static void load_cascade_config_( const Ref<nc::CfgFile>& cfg, WaterSimComponent* water_sim )
 {
     for (int i = 0; i < water_sim->cascade_count; ++i) {
         const auto& d         = CASCADE_DEFAULTS[i];
@@ -54,18 +54,18 @@ static void load_cascade_config_( const nc::ConfFile& cfg, WaterSimComponent* wa
 
         auto& c                    = water_sim->cascades[i];
         c                          = {};
-        const float tile           = cfg.get_float( base + ".tile_length", d.tile );
+        const float tile           = cfg->get_float( base + ".tile_length", d.tile );
         c.scale.tile_length        = { tile, tile };
-        c.scale.displacement_scale = cfg.get_float( base + ".displacement_scale", d.disp );
-        c.scale.normal_scale       = cfg.get_float( base + ".normal_scale", d.norm );
-        c.wind_speed               = cfg.get_float( base + ".wind_speed", d.wind );
-        c.wind_direction_deg       = cfg.get_float( base + ".wind_direction", d.wind_dir );
-        c.fetch_length_km          = cfg.get_float( base + ".fetch_length", d.fetch );
-        c.swell                    = cfg.get_float( base + ".swell", d.swell );
-        c.spread                   = cfg.get_float( base + ".spread", d.spread );
-        c.detail                   = cfg.get_float( base + ".detail", d.detail );
-        c.whitecap                 = cfg.get_float( base + ".whitecap", d.whitecap );
-        c.foam_amount              = cfg.get_float( base + ".foam_amount", d.foam );
+        c.scale.displacement_scale = cfg->get_float( base + ".displacement_scale", d.disp );
+        c.scale.normal_scale       = cfg->get_float( base + ".normal_scale", d.norm );
+        c.wind_speed               = cfg->get_float( base + ".wind_speed", d.wind );
+        c.wind_direction_deg       = cfg->get_float( base + ".wind_direction", d.wind_dir );
+        c.fetch_length_km          = cfg->get_float( base + ".fetch_length", d.fetch );
+        c.swell                    = cfg->get_float( base + ".swell", d.swell );
+        c.spread                   = cfg->get_float( base + ".spread", d.spread );
+        c.detail                   = cfg->get_float( base + ".detail", d.detail );
+        c.whitecap                 = cfg->get_float( base + ".whitecap", d.whitecap );
+        c.foam_amount              = cfg->get_float( base + ".foam_amount", d.foam );
         c.spectrum_seed            = CASCADE_SEEDS[i];
         c.time                     = 120.0f + 3.14159265f * static_cast<float>( i );
     }

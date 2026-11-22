@@ -43,6 +43,51 @@ void TypeInfo::replace( const void* src, void* dst ) const
     std::memcpy( dst, src, size );
 }
 
+bool TypeInfo::is_record() const noexcept
+{
+    return kind == TypeKind::RECORD || kind == TypeKind::VECTOR;
+}
+
+bool TypeInfo::is_primitive() const noexcept
+{
+    return kind >= TypeKind::BOOL && kind <= TypeKind::DOUBLE;
+}
+
+bool TypeInfo::is_integral() const noexcept
+{
+    return kind >= TypeKind::BOOL && kind <= TypeKind::UINT64;
+}
+
+bool TypeInfo::is_floating() const noexcept
+{
+    return kind == TypeKind::FLOAT || kind == TypeKind::DOUBLE;
+}
+
+bool TypeInfo::is_string() const noexcept
+{
+    return kind == TypeKind::STRING;
+}
+
+bool TypeInfo::is_enum() const noexcept
+{
+    return kind == TypeKind::ENUM;
+}
+
+bool TypeInfo::is_container() const noexcept
+{
+    return kind == TypeKind::VECTOR;
+}
+
+bool TypeInfo::is_ref() const noexcept
+{
+    return kind == TypeKind::REF;
+}
+
+const IRefOps* TypeInfo::as_ref() const noexcept
+{
+    return nullptr;
+}
+
 void TypeInfo::to_string( String& out, const void* instance ) const
 {
     if (!instance) {
@@ -176,6 +221,27 @@ const FieldInfo* RecordInfo::find_field( StringView n ) const noexcept
     return nullptr;
 }
 
+RecordInfo::RecordInfo( const char* type_name, TypeId t_id, size_t type_size, size_t align ) :
+    TypeInfo( type_name, t_id, type_size, align )
+{
+    kind = TypeKind::RECORD;
+}
+
+const RecordInfo* RecordInfo::get_parent() const noexcept
+{
+    return resolved_parent;
+}
+
+size_t RecordInfo::field_count() const noexcept
+{
+    return fields().size();
+}
+
+Span<const FieldInfo> RecordInfo::fields() const noexcept
+{
+    return { fields_begin, fields_end };
+}
+
 void RecordInfo::visit( void* instance, RecordVisitor* visitor, PropertyFlags filter, unsigned depth ) const noexcept
 {
     if (!instance) {
@@ -225,7 +291,7 @@ void RecordInfo::visit_field(
     } else if (t->is_record()) {
         auto* c = static_cast<const RecordInfo*>( t );
         if (q.is_pointer()) {
-            auto* p = *static_cast<void**>( ptr );
+            auto* p = *static_cast<void* const*>( ptr );
             if (p)
                 c->visit( p, visitor, filter, static_cast<unsigned>( depth ) );
         } else if (c->is_ref()) {
@@ -419,6 +485,28 @@ void RecordInfo::to_string( String& out, const void* instance ) const
 // EnumInfo
 // ======================================================================
 
+EnumInfo::EnumInfo( const char* type_name, TypeId t_id, size_t type_size, size_t align ) :
+    TypeInfo( type_name, t_id, type_size, align )
+{
+    kind = TypeKind::ENUM;
+}
+
+Span<const EnumElement> EnumInfo::elements() const noexcept
+{
+    return { elements_begin, elements_end };
+}
+
+bool EnumInfo::try_get_value( StringView enum_name, int64_t& out_value ) const noexcept
+{
+    for (const auto& elem : elements()) {
+        if (elem.name == enum_name) {
+            out_value = elem.value;
+            return true;
+        }
+    }
+    return false;
+}
+
 int64_t EnumInfo::get_value( const void* instance ) const noexcept
 {
     if (!instance)
@@ -477,6 +565,20 @@ void EnumInfo::set_value( void* instance, int64_t value ) const noexcept
     }
 }
 
+StringView EnumInfo::get_name( int64_t value ) const noexcept
+{
+    for (const auto& elem : elements()) {
+        if (elem.value == value)
+            return elem.name;
+    }
+    return "<unknown_enum_value>";
+}
+
+StringView EnumInfo::get_name( const void* instance ) const noexcept
+{
+    return get_name( get_value( instance ) );
+}
+
 void EnumInfo::to_string( String& out, const void* instance ) const
 {
     if (!instance) {
@@ -485,6 +587,19 @@ void EnumInfo::to_string( String& out, const void* instance ) const
     }
 
     out += get_name( get_value( instance ) );
+}
+
+void RecordVisitor::reference( const RecordInfo* c, void* instance )
+{
+    ( void ) c;
+    ( void ) instance;
+}
+
+void RecordVisitor::primitive_array( const TypeInfo* elem_type, void* data, size_t count )
+{
+    auto bytes = static_cast<uint8_t*>( data );
+    for (size_t i = 0; i < count; ++i)
+        primitive( elem_type, bytes + i * elem_type->size );
 }
 
 } // namespace nc::types

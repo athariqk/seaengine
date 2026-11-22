@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <ncore.h>
+#include <ncore/core/typedefs.h>
 #include <ncore/core/collection.h>
 
 namespace nc {

@@ -2,6 +2,7 @@
 
 #include <ncore/core/collection.h>
 #include <ncore/object/object_info.h>
+#include <ncore/runtime/ecs/ecs_component.h>
 #include <ncore/runtime/ecs/ecs_entity.h>
 #include <ncore/runtime/ecs/ecs_query.h>
 #include <ncore/types/variant.h>
@@ -15,13 +16,13 @@ class Scene;
  * @brief Component is a lightweight wrapper over an EcsComponent.
  * For use in the Scene API.
  */
-struct REFLECT NCAPI Component {
-    REFLECT EcsComponent EcsId = 0;
-    REFLECT bool Active        = false;
-    REFLECT bool Toggleable    = false;
+struct NCAPI Component {
+    NC_PROPERTY() EcsComponent EcsId = 0;
+    NC_PROPERTY() bool Active        = false;
+    NC_PROPERTY() bool Toggleable    = false;
 };
 
-struct REFLECT NCAPI NodeAddedEvent {};
+NC_COMPONENT_API( NodeAddedEvent ){};
 
 /**
  * @brief Node is a lightweight wrapper over an EcsEntity. Node provides

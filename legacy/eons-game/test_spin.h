@@ -1,8 +1,8 @@
 #pragma once
 
 #include <ncore.hpp>
-#include <ncore/types/types.h>
 #include <ncore/runtime/ecs/ecs_component.h>
+#include <ncore/types/types.h>
 
 // Demo spin component.
 NC_COMPONENT( TestSpin )

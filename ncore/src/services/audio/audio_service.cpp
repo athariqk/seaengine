@@ -17,7 +17,7 @@ AudioService::AudioService() : pImpl( std::make_unique<Impl>() ) {}
 
 AudioService::~AudioService() = default;
 
-Error AudioService::init( ConfFile& cfg_file )
+Error AudioService::init( const Ref<CfgFile>& cfg_file )
 {
     return Error::OK;
 }

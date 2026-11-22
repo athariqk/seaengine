@@ -383,25 +383,23 @@ inline bool coerce_value( TypedPtr p_dst, ConstTypedPtr p_src )
 }
 
 // ---------------------------------------------------------------------------
-// TypedVar
-// ---------------------------------------------------------------------------
 
 /**
  * @brief TypedVar is a data type to store a value of any type that has been
  * registered with the TypeDB. This is conceptually similar to std::any,
- * Godot's Variant, or C#'s object.
+ * Godot's Variant, or C#'s Object.
  *
- * TypedVar implements boxing/unboxing and small-buffer optimization for small
+ * This container is directly integrated with NCORE's reflection system, which
+ * means that an instance of TypeInfo is embedded within it for runtime type
+ * information.
+ *
+ * Boxing and unboxing is implemented with small-buffer optimization for small
  * types, at least 32 bytes in size.
  *
  * A TypedVar holds either one value or a tightly-packed run of `count()`
  * homogeneously typed values (a C array). The latter exists so fixed-size
  * arrays of reflected types (e.g. `Vec4f[8]` for a `float4 mapScales[8]`
  * uniform) can be boxed without registering a container type per element type.
- *
- * This container is directly integrated with NCORE's reflection system, which
- * means that an instance of TypeInfo is embedded within it for runtime type
- * information.
  */
 class TypedVar {
     static constexpr size_t SBO_SIZE  = 32;

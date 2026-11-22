@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore.h>
+#include <ncore/core/typedefs.h>
 
 #include "../types/types.h"
 #include "vector.h"
@@ -15,11 +15,11 @@ namespace nc {
 /**
  * @brief RGBA color.
  */
-struct REFLECT NCAPI Color {
-    REFLECT uint8_t r = 0;
-    REFLECT uint8_t g = 0;
-    REFLECT uint8_t b = 0;
-    REFLECT uint8_t a = 0;
+struct NCAPI Color {
+    NC_PROPERTY() uint8_t r = 0;
+    NC_PROPERTY() uint8_t g = 0;
+    NC_PROPERTY() uint8_t b = 0;
+    NC_PROPERTY() uint8_t a = 0;
 
     Color() = default;
     Color( uint8_t R, uint8_t G, uint8_t B, uint8_t A ) : r( R ), g( G ), b( B ), a( A ) {}

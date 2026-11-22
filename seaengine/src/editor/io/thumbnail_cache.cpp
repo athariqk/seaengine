@@ -10,10 +10,10 @@ void ThumbnailCache::begin_frame()
     thumb_uploads_this_frame = 0;
 }
 
-nc::RID ThumbnailCache::texture_for( const nc::String& path, nc::Scene& p_scene, bool reload )
+nc::RID ThumbnailCache::texture_for( const nc::DataPath& p_path, nc::Scene& p_scene, bool reload )
 {
     if (!reload) {
-        if (auto it = texture_by_path.find( path ); it != texture_by_path.end())
+        if (auto it = texture_by_path.find( p_path ); it != texture_by_path.end())
             return it->second;
     }
 
@@ -24,7 +24,7 @@ nc::RID ThumbnailCache::texture_for( const nc::String& path, nc::Scene& p_scene,
         return nc::RID();
     ++thumb_uploads_this_frame;
 
-    auto image = p_scene.get_resource_loader().load<nc::Image>( path, reload );
+    auto image = p_scene.get_resource_loader().load<nc::Image>( p_path, reload );
     if (!image)
         return nc::RID();
 
@@ -33,10 +33,10 @@ nc::RID ThumbnailCache::texture_for( const nc::String& path, nc::Scene& p_scene,
     if (!texture)
         return nc::RID();
 
-    texture_lru.erase( std::remove( texture_lru.begin(), texture_lru.end(), path ), texture_lru.end() );
-    texture_lru.push_back( path );
+    texture_lru.erase( std::remove( texture_lru.begin(), texture_lru.end(), p_path ), texture_lru.end() );
+    texture_lru.push_back( p_path );
 
-    texture_by_path[path] = texture;
+    texture_by_path[p_path] = texture;
 
     constexpr size_t MAX_CACHED_THUMBNAILS = 128;
     while (texture_lru.size() > MAX_CACHED_THUMBNAILS) {
@@ -45,7 +45,7 @@ nc::RID ThumbnailCache::texture_for( const nc::String& path, nc::Scene& p_scene,
         texture_by_path.erase( oldest );
     }
 
-    return texture_by_path[path];
+    return texture_by_path[p_path];
 }
 
 void ThumbnailCache::release_gpu()

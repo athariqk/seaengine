@@ -1,0 +1,14 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+
+#pragma once
+
+#define SEAENGINE_VERSION_BUILD_NAME "@SEAENGINE_BUILD_NAME@"
+#define SEAENGINE_VERSION_NAME "@SEAENGINE_NAME@"
+#define SEAENGINE_VERSION_SHORT_NAME "@SEAENGINE_SHORT_NAME@"
+
+#define SEAENGINE_VERSION_MAJOR @SEAENGINE_VERSION_MAJOR@
+#define SEAENGINE_VERSION_MINOR @SEAENGINE_VERSION_MINOR@
+#define SEAENGINE_VERSION_PATCH @SEAENGINE_VERSION_PATCH@
+#define SEAENGINE_VERSION_IDENTIFIER "@SEAENGINE_VERSION_IDENTIFIER@"

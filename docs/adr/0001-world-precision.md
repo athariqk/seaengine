@@ -14,7 +14,7 @@ SeaEngine targets a seamless ocean from centimetre-scale detail up to Earth-scal
   (`ncore/include/ncore/runtime/components.h`).
 - `MainScene` sets the camera to `z_near = 1.0`, `z_far = 500000` (`seaengine/src/main_scene.cpp`).
 - The water clipmap uses `base_spacing = 3.5 m` and `horizon = 450000 m`
-  (`seaengine/src/water/water_mesh.h`, `seaengine/seaengine.ini`).
+  (`seaengine/src/water/water_mesh.h`, `seaengine/settings.cfg`).
 - There is no floating origin, no rebasing, and no camera-relative submission anywhere in the tree.
 
 IEEE-754 `float` has a 24-bit significand, so positional ULP grows with magnitude:
@@ -109,5 +109,5 @@ Negative / costs:
 
 - `ncore/include/ncore/runtime/components.h` (`Transform3DComponent`, `CameraComponent`)
 - `seaengine/src/main_scene.cpp` (camera setup, water wiring)
-- `seaengine/src/water/water_mesh.h`, `seaengine/seaengine.ini` (`[Water]`)
+- `seaengine/src/water/water_mesh.h`, `seaengine/settings.cfg` (`[Water]`)
 - `docs/architecture.md` (module map), `GLOSSARY.md` (water clipmap terms)

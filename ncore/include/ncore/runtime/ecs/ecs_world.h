@@ -212,7 +212,7 @@ public:
      * @brief Create a new query.
      * @return A fluent builder for registering a cached query.
      */
-    EcsQueryBuilder query( StringView p_name );
+    EcsQueryBuilder query( StringView p_name ) NC_LIFETIME_BOUND;
 
     void remove_query( StringView p_name );
 

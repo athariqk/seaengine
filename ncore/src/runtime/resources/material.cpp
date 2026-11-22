@@ -109,11 +109,6 @@ Material::~Material()
     release();
 }
 
-ResourceFormatID Material::get_format_id() const
-{
-    return "nmat";
-}
-
 RID Material::prepare( Scene& p_scene )
 {
     if (!shader)
@@ -156,8 +151,8 @@ RID Material::prepare( Scene& p_scene )
         set_prepared( prepared_rid, renderer_now->get_device_revision() );
 
         NC_LOG_DEBUG_C(
-            log::GRAPHICS, "Material '{}' prepared: rid={} shader_rid={} param_buffer={} cause={}", shader->filepath,
-            prepared_rid.value, shader_rid.value, param_buffer_size, "rebuild"
+            log::GRAPHICS, "Material '{}' prepared: rid={} shader_rid={} param_buffer={} cause={}",
+            shader->get_path().string(), prepared_rid.value, shader_rid.value, param_buffer_size, "rebuild"
         );
     }
 
@@ -200,16 +195,14 @@ RID Material::prepare( Scene& p_scene )
     return prepared_rid;
 }
 
-void Material::on_deserialized()
+void Material::on_loaded()
 {
     rebuild_layout();
 }
 
 void Material::set_shader( const Ref<MaterialShader>& p_shader )
 {
-    if (shader.get() == p_shader.get())
-        return;
-
+    NC_VERIFY( p_shader );
     release();
     shader = p_shader;
     rebuild_layout();
@@ -238,7 +231,7 @@ void Material::set_param( StringView p_name, const TypedVar& p_value )
     if (index == NOT_FOUND) {
         NC_LOG_WARN_C(
             log::GRAPHICS, "Shader '{}' does not declare a parameter named '{}'. Known: [{}]",
-            shader ? shader->filepath : String( "<no shader>" ), p_name, list_param_names( param_layout )
+            shader ? shader->get_path().string() : String( "<no shader>" ), p_name, list_param_names( param_layout )
         );
         return;
     }
@@ -340,8 +333,8 @@ void Material::rebuild_layout()
                 const types::TypeInfo* element_type = type_of( field.type );
                 if (!element_type) {
                     NC_LOG_WARN_C(
-                        log::GRAPHICS, "Material '{}': parameter '{}' has no reflected counterpart", shader->filepath,
-                        field.base_name
+                        log::GRAPHICS, "Material '{}': parameter '{}' has no reflected counterpart",
+                        shader->get_path().string(), field.base_name
                     );
                     continue;
                 }

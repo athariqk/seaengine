@@ -14,7 +14,7 @@ gameplay are ahead. See `docs/seaengine-vision.md` for direction.
 ```
 ncore/       Engine library (nc::): ECS runtime, resources, renderer/services, reflection
 seaengine/   App (sea::): MainScene, water simulation, editor module -> target `seaengine`
-tools/       Build-time tooling: reflection_gen, resource_compiler
+tools/       Build-time tooling: cppreflector, assetc
 legacy/      Archived prototypes (not built)
 docs/        Vision, architecture, ADRs, agent docs
 .scratch/    Specs and issue tickets (archived specs under .scratch/archive/)
@@ -22,7 +22,8 @@ docs/        Vision, architecture, ADRs, agent docs
 
 ## Build and run (Windows)
 
-Requires CMake ≥ 3.27, Ninja, clang-cl (LLVM), and the Windows SDK.
+Requires CMake ≥ 3.20, Ninja, clang-cl (LLVM), and the Windows SDK.
+Visual Studio 2019 (with the CMake component + LLVM toolchain) is supported via CMakePresets.json (schema v2).
 
 ```powershell
 cmake --preset windows-debug

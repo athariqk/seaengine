@@ -3,7 +3,7 @@
 namespace nc {
 class Scene;
 class Node;
-}
+} // namespace nc
 
 namespace sea {
 

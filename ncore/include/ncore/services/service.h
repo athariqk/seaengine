@@ -5,7 +5,7 @@
 
 namespace nc {
 
-class ConfFile;
+class CfgFile;
 
 /**
  * @brief IService is an abstraction of raw engine power as a set of
@@ -18,7 +18,7 @@ class ConfFile;
  * I probably should just use them. If one or more IServices can't provide
  * what I need, then I may need to create a new one.
  *
- * This is very inspired by Godot's server classes concept.
+ * This is very inspired by Godot's server class concept.
  *
  * I think it SHOULD not own state, instead our runtime
  * ECS layer shall be the driver.
@@ -30,15 +30,15 @@ class NCAPI IService : public Object {
     NCLASS( IService, Object )
 
 public:
-    virtual Error init( ConfFile& cfg_file ) = 0;
-    virtual void shutdown()                  = 0;
+    virtual Error init( const Ref<CfgFile>& p_cfg_file ) = 0;
+    virtual void shutdown()                              = 0;
 };
 
 class NCAPI NullService : public IService {
     NCLASS( NullService, IService )
 
 public:
-    Error init( ConfFile& cfg_file ) override
+    Error init( const Ref<CfgFile>& p_cfg_file ) override
     {
         return Error::OK;
     }

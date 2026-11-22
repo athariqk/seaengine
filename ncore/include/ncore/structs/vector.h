@@ -302,9 +302,9 @@ public:
 /**
  * @brief 2 components vector of single-precision floating-point numbers.
  */
-struct REFLECT NCAPI Vec2f : CommonVectorOps<Vec2f, float, 2> {
-    REFLECT float x = 0;
-    REFLECT float y = 0;
+struct NCAPI Vec2f : CommonVectorOps<Vec2f, float, 2> {
+    NC_PROPERTY() float x = 0;
+    NC_PROPERTY() float y = 0;
 
     Vec2f() = default;
     Vec2f( float px, float py ) : x( px ), y( py ) {}
@@ -316,9 +316,9 @@ struct REFLECT NCAPI Vec2f : CommonVectorOps<Vec2f, float, 2> {
 /**
  * @brief 2 components vector of single-precision integer numbers.
  */
-struct REFLECT NCAPI Vec2i : CommonVectorOps<Vec2i, int, 2> {
-    REFLECT int x = 0;
-    REFLECT int y = 0;
+struct NCAPI Vec2i : CommonVectorOps<Vec2i, int, 2> {
+    NC_PROPERTY() int x = 0;
+    NC_PROPERTY() int y = 0;
 
     Vec2i() = default;
     Vec2i( int px, int py ) : x( px ), y( py ) {}
@@ -330,10 +330,10 @@ struct REFLECT NCAPI Vec2i : CommonVectorOps<Vec2i, int, 2> {
 /**
  * @brief 3 components vector of single-precision floating-point numbers.
  */
-struct REFLECT NCAPI Vec3f : CommonVectorOps<Vec3f, float, 3> {
-    REFLECT float x = 0;
-    REFLECT float y = 0;
-    REFLECT float z = 0;
+struct NCAPI Vec3f : CommonVectorOps<Vec3f, float, 3> {
+    NC_PROPERTY() float x = 0;
+    NC_PROPERTY() float y = 0;
+    NC_PROPERTY() float z = 0;
 
     Vec3f() = default;
     Vec3f( float px, float py, float pz ) : x( px ), y( py ), z( pz ) {}
@@ -354,11 +354,11 @@ struct REFLECT NCAPI Vec3f : CommonVectorOps<Vec3f, float, 3> {
 /**
  * @brief 4 components vector of single-precision floating-point numbers.
  */
-struct REFLECT NCAPI Vec4f : CommonVectorOps<Vec4f, float, 4> {
-    REFLECT float x = 0;
-    REFLECT float y = 0;
-    REFLECT float z = 0;
-    REFLECT float w = 0;
+struct NCAPI Vec4f : CommonVectorOps<Vec4f, float, 4> {
+    NC_PROPERTY() float x = 0;
+    NC_PROPERTY() float y = 0;
+    NC_PROPERTY() float z = 0;
+    NC_PROPERTY() float w = 0;
 
     Vec4f() = default;
     Vec4f( float px, float py, float pz, float pw ) : x( px ), y( py ), z( pz ), w( pw ) {}

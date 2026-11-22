@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
+// File: image.h
 
 #pragma once
 
@@ -15,13 +16,13 @@ class RenderService;
  */
 class NCAPI Image : public IResource {
     NCLASS( Image, IResource )
+    NRESOURCE( "nimg" )
 
 public:
     Image() = default;
     Image( int w, int h, const void* rgba_pixels );
     ~Image() override;
 
-    ResourceFormatID get_format_id() const override;
     size_t get_size_bytes() const override;
     uint32_t get_width() const;
     uint32_t get_height() const;
@@ -36,9 +37,9 @@ public:
 private:
     void release() override;
 
-    REFLECT int width  = 0;
-    REFLECT int height = 0;
-    REFLECT BytesBuffer pixels;
+    NC_PROPERTY() int width  = 0;
+    NC_PROPERTY() int height = 0;
+    NC_PROPERTY() Blob pixels;
 
     RenderService* renderer = nullptr;
 };

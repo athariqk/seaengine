@@ -16,7 +16,6 @@
 #include <editor/io/thumbnail_cache.h>
 
 namespace nc {
-class AssetService;
 class RefCounted;
 class ResourceLoader;
 class Scene;
@@ -87,7 +86,7 @@ struct ImportManifest {
  */
 class EditorAssets final : private IAssetImportSink {
 public:
-    EditorAssets( nc::Scene& p_scene NC_LIFETIME_BOUND, nc::AssetService* p_compiler );
+    EditorAssets( nc::Scene& p_scene NC_LIFETIME_BOUND );
     ~EditorAssets() override;
 
     EditorAssets( const EditorAssets& )            = delete;
@@ -115,11 +114,11 @@ public:
 
     AssetEntry* find_mut( nc::StringView path ) NC_LIFETIME_BOUND;
 
-    const AssetEntry* find( nc::StringView path ) const NC_LIFETIME_BOUND;
+    const AssetEntry* find( const nc::DataPath& path ) const NC_LIFETIME_BOUND;
 
     void rescan();
     void reimport( nc::StringView p_path );
-    void reload( nc::StringView p_path );
+    void reload( const nc::DataPath& p_path );
 
     /**
      * @brief Load a file asset (cached unless `force`).
@@ -216,8 +215,8 @@ private:
     AssetImporter importer;
     ThumbnailCache thumbnails;
 
-    nc::DynamicArray<AssetEntry> assets;       // sorted by path; stable iteration order
-    nc::HashMap<nc::String, uint32_t> by_path; // path -> index into assets
+    nc::DynamicArray<AssetEntry> assets;         // sorted by path; stable iteration order
+    nc::HashMap<nc::DataPath, uint32_t> by_path; // path -> index into assets
     ImportManifest manifest;
     bool manifest_dirty = false;
     bool is_scanned     = false;

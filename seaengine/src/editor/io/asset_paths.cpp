@@ -89,7 +89,9 @@ void build_search_paths( const nc::DynamicArray<nc::String>& dirs, nc::DynamicAr
 {
     out.clear();
     for (auto it = dirs.rbegin(); it != dirs.rend(); ++it) {
-        for (const char* sub : { "shaders", "shaders/core", "shaders/materials" }) {
+        for (const char* sub :
+             { "shaders", "shaders/lib", "shaders/lib/common", "shaders/lib/utils", "shaders/lib/spatial",
+               "shaders/lib/canvas", "shaders/materials" }) {
             const auto p = std::filesystem::path( it->c_str() ) / sub;
             std::error_code ec;
             if (std::filesystem::exists( p, ec ))
@@ -114,12 +116,12 @@ AssetPaths discover_asset_paths( const nc::AppContext& app, const nc::ResourceLo
     AssetPaths paths;
 
     paths.source_dirs = discover_source_dirs();
-    if (const nc::String configured = app.config.get( "assets.SourceDirs" ); !configured.empty())
+    if (const nc::String configured = app.config->get( "assets.SourceDirs" ); !configured.empty())
         paths.source_dirs = parse_dirs( configured );
 
     build_search_paths( paths.source_dirs, paths.search_paths );
 
-    paths.asset_root = nc::String( loader.get_asset_root() );
+    paths.asset_root = loader.get_asset_root();
 
     std::error_code ec;
     paths.manifest_path = path_string( std::filesystem::current_path( ec ) / ".editor" / "asset_manifest" );
@@ -259,19 +261,19 @@ bool read_format_id( const std::filesystem::path& p, uint32_t& out )
 
 AssetKind kind_from_format( uint32_t id )
 {
-    if (id == nc::ResourceFormatID( "nimg" ).id)
+    if (id == nc::ResourceFormatId( "nimg" ).value)
         return AssetKind::IMAGE;
-    if (id == nc::ResourceFormatID( "ncbm" ).id)
+    if (id == nc::ResourceFormatId( "ncbm" ).value)
         return AssetKind::CUBEMAP;
-    if (id == nc::ResourceFormatID( "nmsh" ).id)
+    if (id == nc::ResourceFormatId( "nmsh" ).value)
         return AssetKind::MESH;
-    if (id == nc::ResourceFormatID( "nmat" ).id)
+    if (id == nc::ResourceFormatId( "nmat" ).value)
         return AssetKind::MATERIAL_SHADER;
-    if (id == nc::ResourceFormatID( "nshd" ).id)
+    if (id == nc::ResourceFormatId( "nshd" ).value)
         return AssetKind::SHADER;
-    if (id == nc::ResourceFormatID( "naud" ).id)
+    if (id == nc::ResourceFormatId( "naud" ).value)
         return AssetKind::AUDIO;
-    if (id == nc::ResourceFormatID( "nfnt" ).id)
+    if (id == nc::ResourceFormatId( "nfnt" ).value)
         return AssetKind::FONT;
     return AssetKind::UNKNOWN;
 }

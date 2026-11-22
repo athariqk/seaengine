@@ -27,12 +27,7 @@ Shader::~Shader()
     release();
 }
 
-ResourceFormatID Shader::get_format_id() const
-{
-    return "nshd";
-}
-
-void Shader::on_deserialized()
+void Shader::on_loaded()
 {
     build_configs();
 }
@@ -53,7 +48,7 @@ RID Shader::prepare( Scene& p_scene )
     release();
 
     ShaderProgramDesc desc{};
-    desc.debug_name  = StringView( filepath );
+    desc.debug_name  = path;
     desc.modules     = Span<const ShaderModuleDesc>( stages.data(), stages.size() );
     desc.params      = Span<const ShaderParamDesc>( unified_params.data(), unified_params.size() );
     desc.render_type = get_render_type();
@@ -233,11 +228,6 @@ void Shader::build_configs()
     }
 }
 
-ResourceFormatID MaterialShader::get_format_id() const
-{
-    return "nmts";
-}
-
 MaterialStateDesc MaterialShader::get_state() const
 {
     MaterialStateDesc state;
@@ -247,6 +237,11 @@ MaterialStateDesc MaterialShader::get_state() const
     state.blend       = blend;
     state.multisample = multisample_state;
     return state;
+}
+
+RenderType MaterialShader::get_render_type() const
+{
+    return material_type;
 }
 
 } // namespace nc

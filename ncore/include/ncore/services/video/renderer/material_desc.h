@@ -15,13 +15,13 @@ namespace nc {
 /**
  * @brief Fixed-function pipeline state a material permutation is baked from.
  */
-struct REFLECT NCAPI MaterialStateDesc {
-    REFLECT gfx::CullMode cull_mode               = gfx::CullMode::NONE;
-    REFLECT bool depth_test                       = false;
-    REFLECT bool depth_write                      = false;
-    REFLECT gfx::BlendPreset blend                = gfx::BlendPreset::ALPHA_BLEND;
-    REFLECT gfx::MultisampleStateDesc multisample = { 1, 0 };
-    REFLECT gfx::FillMode fill_mode               = gfx::FillMode::SOLID;
+struct NCAPI MaterialStateDesc {
+    NC_PROPERTY() gfx::CullMode cull_mode               = gfx::CullMode::NONE;
+    NC_PROPERTY() bool depth_test                       = false;
+    NC_PROPERTY() bool depth_write                      = false;
+    NC_PROPERTY() gfx::BlendPreset blend                = gfx::BlendPreset::ALPHA_BLEND;
+    NC_PROPERTY() gfx::MultisampleStateDesc multisample = { 1, 0 };
+    NC_PROPERTY() gfx::FillMode fill_mode               = gfx::FillMode::SOLID;
 };
 
 /**

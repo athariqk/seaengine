@@ -204,7 +204,7 @@ public:
     template<typename T>
     T* get_component_or_null()
     {
-        static const auto& info = TypeDB::get<T>();
+        static const auto& info = TypeDB::get_type<T>();
         int32_t idx             = resolve_term_index_impl( info );
         return idx >= 0 ? static_cast<T*>( get_component_impl( idx, info.size, info.alignment ) ) : nullptr;
     }
@@ -215,7 +215,7 @@ public:
     template<typename T>
     T* get_component( uint8_t column )
     {
-        static const auto& info = TypeDB::get<T>();
+        static const auto& info = TypeDB::get_type<T>();
         return static_cast<T*>( get_component_impl( column, info.size, info.alignment ) );
     }
 
@@ -237,7 +237,7 @@ public:
     template<typename T>
     void notify_changed( EcsEntity p_entity )
     {
-        static const auto& info = TypeDB::get<T>();
+        static const auto& info = TypeDB::get_type<T>();
         notify_changed_impl( p_entity, &info );
     }
 
@@ -253,8 +253,8 @@ public:
     template<typename First, typename Second>
     First* get_pair()
     {
-        static const auto& first_info  = TypeDB::get<First>();
-        static const auto& second_info = TypeDB::get<Second>();
+        static const auto& first_info  = TypeDB::get_type<First>();
+        static const auto& second_info = TypeDB::get_type<Second>();
         int32_t idx                    = resolve_pair_index_impl( first_info, second_info );
         NC_ASSERT_MSG( idx >= 0, "Pair component not found in query terms" );
         return static_cast<First*>( get_component_impl( idx, first_info.size, first_info.alignment ) );
@@ -344,7 +344,7 @@ private:
 
 class NCAPI EcsQueryBuilder {
 public:
-    EcsQueryBuilder( EcsWorld& world, String name );
+    EcsQueryBuilder( NC_LIFETIME_BOUND EcsWorld& world, String name );
     ~EcsQueryBuilder();
 
     EcsQueryBuilder( const EcsQueryBuilder& )            = delete;

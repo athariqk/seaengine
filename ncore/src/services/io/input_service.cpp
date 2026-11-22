@@ -8,7 +8,7 @@
 
 namespace nc {
 
-Error InputService::init( ConfFile& cfg_file )
+Error InputService::init( const Ref<CfgFile>& cfg_file )
 {
     // register default actions
     for (auto action : DEFAULT_ACTION_NAMES) {

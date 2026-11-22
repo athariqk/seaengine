@@ -25,7 +25,7 @@ enum class EcsSystemPhase {
 // Sort key attached to system entities; finalize_ordering() reads it.
 NC_COMPONENT( SystemOrder )
 {
-    REFLECT int32_t value = 0;
+    NC_PROPERTY() int32_t value = 0;
 };
 
 //------------------------------------------------------------------------------

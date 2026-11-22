@@ -192,7 +192,7 @@ public:
      * @param p_is_unique Perform entry uniqueness validation check.
      */
     virtual void
-    resource_mapping_add_entry( RID p_mapping, const gfx::ResourceMappingEntry& p_entry, bool p_is_unique ) = 0;
+    resource_mapping_set_entry( RID p_mapping, const gfx::ResourceMappingEntry& p_entry, bool p_is_unique ) = 0;
 
     /**
      * @brief Create shader resource binding (SRB) from a resource signature.

@@ -5,11 +5,11 @@
 
 namespace nc {
 
-struct REFLECT NCAPI Rect2f {
-    REFLECT float x = 0;
-    REFLECT float y = 0;
-    REFLECT float w = 0;
-    REFLECT float h = 0;
+struct NCAPI Rect2f {
+    NC_PROPERTY() float x = 0;
+    NC_PROPERTY() float y = 0;
+    NC_PROPERTY() float w = 0;
+    NC_PROPERTY() float h = 0;
 
     Rect2f() = default;
     Rect2f( float px, float py, float pw, float ph ) : x( px ), y( py ), w( pw ), h( ph ) {}
@@ -101,11 +101,11 @@ struct REFLECT NCAPI Rect2f {
     }
 };
 
-struct REFLECT NCAPI Rect2i {
-    REFLECT int x = 0;
-    REFLECT int y = 0;
-    REFLECT int w = 0;
-    REFLECT int h = 0;
+struct NCAPI Rect2i {
+    NC_PROPERTY() int x = 0;
+    NC_PROPERTY() int y = 0;
+    NC_PROPERTY() int w = 0;
+    NC_PROPERTY() int h = 0;
 
     Rect2i() = default;
     Rect2i( int px, int py, int pw, int ph ) : x( px ), y( py ), w( pw ), h( ph ) {}

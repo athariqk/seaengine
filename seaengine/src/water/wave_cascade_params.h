@@ -9,22 +9,22 @@ namespace sea {
 using namespace nc;
 
 // Per-cascade scales for the water material: uv_scale.xy, displacement, normal.
-struct REFLECT MapScale {
-    REFLECT Vec2f tile_length        = { 50.0f, 50.0f }; // meters
-    REFLECT float displacement_scale = 1.0f;
-    REFLECT float normal_scale       = 1.0f;
+struct MapScale {
+    NC_PROPERTY() Vec2f tile_length        = { 50.0f, 50.0f }; // meters
+    NC_PROPERTY() float displacement_scale = 1.0f;
+    NC_PROPERTY() float normal_scale       = 1.0f;
 };
 
-struct REFLECT WaveCascadeParams {
-    REFLECT MapScale scale           = {};
-    REFLECT float wind_speed         = 20.0f; // m/s
-    REFLECT float wind_direction_deg = 0.0f;
-    REFLECT float fetch_length_km    = 550.0f;
-    REFLECT float swell              = 0.8f;
-    REFLECT float spread             = 0.2f; // 0 = Hasselmann, 1 = isotropic
-    REFLECT float detail             = 1.0f; // high-frequency attenuation
-    REFLECT float whitecap           = 0.5f;
-    REFLECT float foam_amount        = 5.0f;
+struct WaveCascadeParams {
+    NC_PROPERTY() MapScale scale           = {};
+    NC_PROPERTY() float wind_speed         = 20.0f; // m/s
+    NC_PROPERTY() float wind_direction_deg = 0.0f;
+    NC_PROPERTY() float fetch_length_km    = 550.0f;
+    NC_PROPERTY() float swell              = 0.8f;
+    NC_PROPERTY() float spread             = 0.2f; // 0 = Hasselmann, 1 = isotropic
+    NC_PROPERTY() float detail             = 1.0f; // high-frequency attenuation
+    NC_PROPERTY() float whitecap           = 0.5f;
+    NC_PROPERTY() float foam_amount        = 5.0f;
 
     // Runtime (owned/updated by WaveGenerator::update)
     Vec2i spectrum_seed           = { 0, 0 };
@@ -38,8 +38,8 @@ NC_COMPONENT( WaterSimComponent )
 {
     static constexpr uint32_t MAX_CASCADES = 8;
 
-    REFLECT int cascade_count = 0;
-    REFLECT WaveCascadeParams cascades[MAX_CASCADES];
+    NC_PROPERTY() int cascade_count = 0;
+    NC_PROPERTY() WaveCascadeParams cascades[MAX_CASCADES];
 
     // Runtime-only (not reflected/serialized): the material whose cascade uniforms
     // mirror this component. The scene assigns it once the sim exists; from then on

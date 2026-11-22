@@ -11,12 +11,12 @@
 namespace nc {
 
 /**
- * @brief Mat3f is a 3x3 matrix with column-major order.
+ * @brief Mat3f is a 3x3 single-precision floating-point matrix in column-major order.
  */
-struct REFLECT NCAPI Mat3f {
-    REFLECT Vec3f col0;
-    REFLECT Vec3f col1;
-    REFLECT Vec3f col2;
+struct NCAPI Mat3f {
+    NC_PROPERTY() Vec3f col0;
+    NC_PROPERTY() Vec3f col1;
+    NC_PROPERTY() Vec3f col2;
 
     Mat3f() = default;
     Mat3f( Vec3f pcol0, Vec3f pcol1, Vec3f pcol2 ) : col0( pcol0 ), col1( pcol1 ), col2( pcol2 ) {}
@@ -25,15 +25,15 @@ struct REFLECT NCAPI Mat3f {
 };
 
 /**
- * @brief Mat4f is a 4x4 matrix with column-major order.
+ * @brief Mat4f is a 4x4 single-precision floating-point matrix in column-major order.
  */
-struct REFLECT NCAPI Mat4f {
-    REFLECT Vec4f col0;
-    REFLECT Vec4f col1;
-    REFLECT Vec4f col2;
-    REFLECT Vec4f col3;
+struct NCAPI Mat4f {
+    NC_PROPERTY() Vec4f col0;
+    NC_PROPERTY() Vec4f col1;
+    NC_PROPERTY() Vec4f col2;
+    NC_PROPERTY() Vec4f col3;
 
-    Mat4f() = default;
+    Mat4f( float p_ident = 1.0f ) noexcept;
     Mat4f( const Vec4f& pcol0, const Vec4f& pcol1, const Vec4f& pcol2, const Vec4f& pcol3 ) :
         col0( pcol0 ), col1( pcol1 ), col2( pcol2 ), col3( pcol3 )
     {}
@@ -44,8 +44,9 @@ struct REFLECT NCAPI Mat4f {
     float read( int column, int row );
     float* write( int column, int row ) NC_LIFETIME_BOUND;
 
-    static Mat4f identity();
-    static Mat4f orthographic( float left, float right, float bottom, float top, float near_, float far_ );
+    static Mat4f identity( float p_value = 1.0f ) noexcept;
+    static Mat4f
+    orthographic( float p_left, float p_right, float p_bottom, float p_top, float p_near, float p_far ) noexcept;
 
     /**
      * @brief Perform `M * M` operation.

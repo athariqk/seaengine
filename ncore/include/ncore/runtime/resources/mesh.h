@@ -11,15 +11,15 @@
 
 namespace nc {
 
-struct REFLECT NCAPI MeshDesc {
+struct NCAPI MeshDesc {
     constexpr static size_t MAX_LAYERS = 32;
 
-    REFLECT BytesBuffer vertices;
-    REFLECT DynamicArray<uint32_t> indices;
-    REFLECT uint32_t vertex_stride           = 0;
-    REFLECT uint8_t layer_count              = 0;  // (optional) number of valid entries in layers[].
-    REFLECT MeshLayerDesc layers[MAX_LAYERS] = {}; // (optional) index ranges for each layer.
-    REFLECT Ref<Material> material;                // the material bound to the entire geometry.
+    NC_PROPERTY() Blob vertices;
+    NC_PROPERTY() DynamicArray<uint32_t> indices;
+    NC_PROPERTY() uint32_t vertex_stride           = 0;
+    NC_PROPERTY() uint8_t layer_count              = 0; // (optional) number of valid entries in layers[].
+    NC_PROPERTY() MeshLayerDesc layers[MAX_LAYERS] = {}; // (optional) index ranges for each layer.
+    NC_PROPERTY() Ref<Material> material;                // the material bound to the entire geometry.
 };
 
 /**
@@ -27,18 +27,18 @@ struct REFLECT NCAPI MeshDesc {
  */
 class NCAPI Mesh : public IResource {
     NCLASS( Mesh, IResource )
+    NRESOURCE( "nmsh" )
 
 public:
     Mesh() = default;
     Mesh( const MeshDesc& p_desc );
     ~Mesh() override;
 
-    ResourceFormatID get_format_id() const override;
     size_t get_size_bytes() const override;
 
     RID prepare( Scene& p_scene ) override;
 
-    void on_deserialized() override;
+    void on_loaded() override;
 
     Span<const MeshLayerDesc> get_layers() const;
     Span<const std::byte> get_vertices( const uint8_t p_layer_index = 0 ) const;
@@ -59,7 +59,7 @@ public:
 protected:
     void release() override;
 
-    REFLECT MeshDesc desc;
+    NC_PROPERTY() MeshDesc desc;
 
     RenderService* renderer = nullptr;
 };

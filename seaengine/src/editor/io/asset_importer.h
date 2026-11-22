@@ -13,10 +13,6 @@
 
 #include <editor/io/asset_paths.h>
 
-namespace nc {
-class AssetService;
-} // namespace nc
-
 namespace sea::editor {
 
 struct AssetImportResult {
@@ -67,14 +63,14 @@ public:
     AssetImporter( const AssetImporter& )            = delete;
     AssetImporter& operator=( const AssetImporter& ) = delete;
 
-    void init( nc::AssetService& p_assets, AssetPaths p_paths, IAssetImportSink& p_sink );
+    void init( AssetPaths p_paths, IAssetImportSink& p_sink );
 
     /** @brief Stop the worker and drop queued work. Safe to call twice. */
     void shutdown();
 
     bool ready() const
     {
-        return assets != nullptr;
+        return false;
     }
 
     /** @brief Queue one asset for reimport (no-op when already queued). */
@@ -104,8 +100,7 @@ private:
     AssetImportResult compile_file( nc::StringView p_asset_path );                   // worker thread only
     AssetImportResult hash_source( nc::StringView p_asset_path );                    // worker thread only
 
-    nc::AssetService* assets = nullptr;
-    IAssetImportSink* sink   = nullptr;
+    IAssetImportSink* sink = nullptr;
     AssetPaths paths;
 
     std::mutex mutex;

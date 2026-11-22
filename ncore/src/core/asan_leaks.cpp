@@ -46,9 +46,9 @@ namespace {
 // must never call malloc.
 // ---------------------------------------------------------------------------
 
-constexpr size_t kShardCount        = 32;
-constexpr size_t kShardCapacity     = ( static_cast<size_t>( 1 ) << 21 ) / kShardCount; // 64K slots per shard
-constexpr size_t kAggCapacity       = 1 << 14;                                          // 16K distinct allocation stacks
+constexpr size_t kShardCount         = 32;
+constexpr size_t kShardCapacity      = ( static_cast<size_t>( 1 ) << 21 ) / kShardCount; // 64K slots per shard
+constexpr size_t kAggCapacity        = 1 << 14; // 16K distinct allocation stacks
 constexpr uint32_t kMaxTraceDepth    = 16;
 constexpr uint32_t kMaxPrintedStacks = 20;
 
@@ -63,8 +63,8 @@ constexpr uintptr_t kSlotTombstone = 1;
 struct LiveShard {
     std::mutex mutex;
     uintptr_t slots[kShardCapacity] = {};
-    size_t live_count              = 0;
-    size_t dropped                 = 0;
+    size_t live_count               = 0;
+    size_t dropped                  = 0;
 };
 
 LiveShard g_live[kShardCount];
@@ -77,12 +77,12 @@ struct Aggregate {
     void* trace[kMaxTraceDepth] = {};
 };
 
-Aggregate g_aggs[kAggCapacity]      = {};
-size_t g_agg_count = 0;
-size_t g_agg_overflow               = 0;
-size_t g_dropped                    = 0; // summed from the shards at report time
-size_t g_stackless_blocks           = 0;
-size_t g_stackless_bytes            = 0;
+Aggregate g_aggs[kAggCapacity] = {};
+size_t g_agg_count             = 0;
+size_t g_agg_overflow          = 0;
+size_t g_dropped               = 0; // summed from the shards at report time
+size_t g_stackless_blocks      = 0;
+size_t g_stackless_bytes       = 0;
 
 void print_line( const char* text )
 {
@@ -364,8 +364,8 @@ void on_alloc( const volatile void* ptr, size_t /*size*/ )
         return;
 
     const uintptr_t mixed = mix_ptr( key );
-    LiveShard& shard       = shard_for( mixed );
-    const size_t start     = probe_start( mixed );
+    LiveShard& shard      = shard_for( mixed );
+    const size_t start    = probe_start( mixed );
 
     std::lock_guard<std::mutex> lock( shard.mutex );
     for (size_t i = 0; i < kShardCapacity; ++i) {
@@ -389,8 +389,8 @@ void on_free( const volatile void* ptr )
         return;
 
     const uintptr_t mixed = mix_ptr( key );
-    LiveShard& shard       = shard_for( mixed );
-    const size_t start     = probe_start( mixed );
+    LiveShard& shard      = shard_for( mixed );
+    const size_t start    = probe_start( mixed );
 
     std::lock_guard<std::mutex> lock( shard.mutex );
     for (size_t i = 0; i < kShardCapacity; ++i) {

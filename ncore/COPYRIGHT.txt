@@ -1,34 +1,27 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Comment: This debian/copyright formatted file attributes all the libraries/code
-that the ncore Engine gratefully benefits from.
+Comment: Attributes all third party libraries/code that the NCORE Engine gratefully benefits from.
 
 Files:
-	vendors/box2d/*
-Comment: Box2D
-Copyright: 2022 Erin Catto
-License: Expat
-
-Files:
-	vendors/flecs/*
+	external/flecs/*
 Comment: Flecs
 Copyright: 2025 Sander Mertens
 License: Expat
 
 Files:
-	vendors/imgui/*
-Comment: Dear ImGui
-Copyright: 2014 Omar Cornut
-License: Expat
-
-Files:
-	vendors/inifile-cpp/inicpp.h
+	external/incbin/*
 Comment: inifile-cpp
 Copyright: 2015 Fabian Meyer
 License: Expat
 
 Files:
-	include/ncore/core/types.h
-	src/core/types.cpp
+	external/inifile-cpp/inicpp.h
+Comment: inifile-cpp
+Copyright: 2015 Fabian Meyer
+License: Expat
+
+Files:
+	include/ncore/types/types.h
+	src/types/types.cpp
 Comment: Metareflect
 Copyright: 2018 Arvid Gerstmann
 License: Expat

@@ -109,11 +109,6 @@ CubeMap::~CubeMap()
     release();
 }
 
-ResourceFormatID CubeMap::get_format_id() const
-{
-    return "ncbm";
-}
-
 size_t CubeMap::get_size_bytes() const
 {
     return pixels.size();
@@ -134,7 +129,7 @@ RID CubeMap::prepare( Scene& p_scene )
     desc.face_size  = static_cast<uint32_t>( face_size );
     desc.format     = gfx::TextureFormat::RGBA8_UNORM_SRGB;
     desc.faces      = Span<const std::byte>( pixels.data(), pixels.size() );
-    desc.debug_name = StringView( filepath );
+    desc.debug_name = path;
 
     RID rid = renderer_now->texture_cube_create( desc );
     if (!rid.is_valid())

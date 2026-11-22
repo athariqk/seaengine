@@ -4,7 +4,7 @@
 
 namespace nc {
 
-Error EventBus::init( ConfFile& cfg_file )
+Error EventBus::init( const Ref<CfgFile>& cfg_file )
 {
     return Error::OK;
 }

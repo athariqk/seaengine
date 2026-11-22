@@ -17,7 +17,6 @@
 #include <editor/editor_selection.h>
 #include <editor/fs/utils.h>
 #include <editor/inspector/property_grid.h>
-#include <editor/inspector/utils.h>
 #include <editor/io/editor_assets.h>
 
 namespace sea::editor {
@@ -143,7 +142,7 @@ void InspectorPanel::draw_node( nc::Scene& p_scene, nc::Node& p_selected )
 
         // ---- card header: title | [active] [...] ------------------------------
         char title[96];
-        utils::pretty_name( type->name, title, sizeof title );
+        nc::types::prettify_type_name( type->name, title, sizeof title );
 
         ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2( 8.0f, 6.0f ) );
         const bool open =
@@ -291,7 +290,7 @@ void InspectorPanel::draw_add_component( nc::Node& p_node )
             }
 
             char label[96];
-            utils::pretty_name( type->name, label, sizeof label );
+            nc::types::prettify_type_name( type->name, label, sizeof label );
             ImGui::PushID( i );
             const bool sel = i == add_cursor;
             if (ImGui::Selectable( label, sel ))
@@ -429,7 +428,7 @@ void InspectorPanel::draw_asset( nc::Scene& p_scene, nc::StringView p_path )
         const nc::types::RecordInfo& class_info = res_ptr->get_class_info();
 
         char title[96];
-        utils::pretty_name( class_info.name ? class_info.name : "Resource", title, sizeof title );
+        nc::types::prettify_type_name( class_info.name ? class_info.name : "Resource", title, sizeof title );
 
         ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2( 8.0f, 6.0f ) );
         const bool open = ImGui::CollapsingHeader( title, ImGuiTreeNodeFlags_DefaultOpen );

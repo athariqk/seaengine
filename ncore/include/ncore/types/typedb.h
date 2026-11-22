@@ -23,19 +23,13 @@ public:
     TypeDB( TypeDB&& )            = delete;
     TypeDB& operator=( TypeDB&& ) = delete;
 
-    static TypeDB& get_instance()
-    {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wexit-time-destructors"
-        static TypeDB instance;
-#pragma clang diagnostic pop
-        return instance;
-    }
+    static TypeDB& get();
 
     /**
      * @brief Finish static registrations.
      *
      * This sets up type lookup cache and resolve type names.
+     * Types are registered at CRT from generated TUs (and NC_IMPLEMENT_CLASS).
      * Type lookups may not work correctly if this was never called.
      */
     static void initialize();
@@ -98,7 +92,7 @@ public:
     /**
      * @brief Attach (or defer) field metadata for a TypeId.
      *
-     * Used by reflection_gen for NC_COMPONENT types so fields land on the
+     * Used by cppreflector for NC_COMPONENT types so fields land on the
      * winning ObjectClass regardless of static-init order. If the type is not
      * registered yet, fields are stashed and applied in initialize() (and when
      * register_type<TInfo,TRefl> later creates the ObjectClass).
@@ -113,10 +107,8 @@ public:
     //------------------------------------------------------------------------------
 
     static const types::TypeInfo* find( StringView p_type_name ) noexcept;
-
     static const types::RecordInfo* find_record( StringView p_type_name ) noexcept;
-
-    static const types::TypeInfo& get( StringView p_type_name ) noexcept;
+    static const types::TypeInfo& get_type( StringView p_type_name ) noexcept;
 
     /**
      * @brief Check if a type has been registered to TypeDB.
@@ -160,9 +152,9 @@ public:
      * This function hard exits if it can't find the record.
      */
     template<typename T>
-    static const types::TypeInfo& get() noexcept
+    static const types::TypeInfo& get_type() noexcept
     {
-        return get( types::detail::type_name<T>() );
+        return get_type( types::detail::type_name<T>() );
     }
 
     /**
@@ -187,7 +179,7 @@ public:
     static const char* get_enum_name( const T* value ) noexcept
     {
         using RawType = std::remove_cv_t<std::remove_pointer_t<std::decay_t<T>>>;
-        return static_cast<const types::EnumInfo&>( get<RawType>() ).get_name( value ).data();
+        return static_cast<const types::EnumInfo&>( get_type<RawType>() ).get_name( value ).data();
     }
 
     // hard-exits version, mirroring get<T>()
@@ -196,8 +188,11 @@ public:
     {
         const types::RecordInfo* c = find_record<T>();
         NC_ASSERT_MSG(
-            c,
-            std::format( "Type '{}' is not found in the types registry.", types::detail::type_name<T>().data() ).c_str()
+            c, std::format(
+                   "Type '{}' is not found in the types registry. Call TypeDB::initialize() first?",
+                   types::detail::type_name<T>().data()
+               )
+                   .c_str()
         );
         return *c;
     }
@@ -212,6 +207,30 @@ public:
     {
         return type_query_hits;
     }
+
+    class Iterator {
+    public:
+        using iterator_category = std::forward_iterator_tag;
+        using value_type        = const types::TypeInfo*;
+        using difference_type   = std::ptrdiff_t;
+        using pointer           = const types::TypeInfo**;
+        using reference         = const types::TypeInfo*;
+
+        explicit Iterator( const types::TypeInfo* p_ptr = nullptr ) : current( p_ptr ) {}
+
+        reference operator*() const;
+
+        Iterator& operator++();
+        Iterator operator++( int );
+
+        bool operator==( const Iterator& other ) const;
+        bool operator!=( const Iterator& other ) const;
+
+    private:
+        const types::TypeInfo* current;
+    };
+    Iterator begin() const;
+    Iterator end() const;
 
 private:
     TypeDB();
@@ -228,24 +247,29 @@ private:
 //------------------------------------------------------------------------------
 
 /**
- * @brief Marks a field (or record) for reflection.
+ * @brief Marks a field for reflection.
  *
- * REFLECT covers the common case (serializable + editable). REFLECT_HINT takes
- * extra PropertyFlags, additive to those defaults:
- *   REFLECT_HINT( types::PropertyFlags::HIDDEN )
- *   REFLECT_HINT( types::PropertyFlags::READ_ONLY )
- *   REFLECT_HINT( types::PropertyFlags::HIDDEN | types::PropertyFlags::READ_ONLY )
+ * NC_PROPERTY() covers the common case (serializable + editable).
+ * Additional PropertyFlags may be supplied and are additive:
+ *   NC_PROPERTY( types::PropertyFlags::HIDDEN )
+ *   NC_PROPERTY( READ_ONLY )
+ *   NC_PROPERTY( HIDDEN | READ_ONLY )
  *
- * The argument is stringified into the annotation and parsed by
- * reflection_gen; it is not evaluated, so an unknown token produces a
+ * Both bare tokens and qualified forms are accepted:
+ *   NC_PROPERTY( types::PropertyFlags::HIDDEN )
+ *
+ * The argument (if any) is stringified into the annotation and parsed by
+ * cppreflector; it is not evaluated, so an unknown token produces a
  * generator warning instead of a C++ error.
+ *
+ * Registration of records is driven by the presence of NC_PROPERTY() fields
+ * (plus NC_COMPONENT / NSTRUCT_V / Object inheritance paths). Struct-level
+ * markers are not required.
  */
 #if __has_cpp_attribute( clang::annotate )
-#define REFLECT             __attribute__( ( annotate( "Reflect" ) ) )
-#define REFLECT_HINT( ... ) __attribute__( ( annotate( "Reflect " #__VA_ARGS__ ) ) )
+#define NC_PROPERTY( ... ) __attribute__( ( annotate( "Reflect" __VA_OPT__( " " #__VA_ARGS__ ) ) ) )
 #else
-#define REFLECT
-#define REFLECT_HINT( ... )
+#define NC_PROPERTY( ... )
 #endif
 
 //------------------------------------------------------------------------------
@@ -257,7 +281,7 @@ private:
     }
 
 #define NENUM( T, ... )                                                                                                  \
-    inline static ::nc::types::EnumInfo& nc_enum_info_##T()                                                              \
+    static ::nc::types::EnumInfo& nc_enum_info_##T()                                                                     \
     {                                                                                                                    \
         static ::nc::types::EnumElement nc_enum_elems_##T[] = { __VA_ARGS__ };                                           \
         static ::nc::types::EnumInfo& ei                    = []() -> ::nc::types::EnumInfo& {                           \
@@ -269,7 +293,7 @@ private:
         }();                                                                                                             \
         return ei;                                                                                                       \
     }                                                                                                                    \
-    inline static const int nc_trig_enum_##T = ( nc_enum_info_##T(), 0 );
+    static const int nc_trig_enum_##T = ( nc_enum_info_##T(), 0 );
 
 //------------------------------------------------------------------------------
 

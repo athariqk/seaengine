@@ -1,10 +1,11 @@
 #pragma once
 
+#include <chrono>
 #include <format>
 #include <functional>
 
-#include <ncore.h>
 #include <ncore/core/collection.h>
+#include <ncore/core/typedefs.h>
 
 #ifndef NC_LOG_CHANNEL_NAME
 #define NC_LOG_CHANNEL_NAME "NCE"
@@ -41,7 +42,14 @@ struct NCAPI LogMsg {
     Level level = Level::Off;
     SourceLoc loc;
     String payload;
+    std::chrono::system_clock::time_point time = std::chrono::system_clock::now();
 };
+
+/**
+ * @brief Set the output pattern of all global sinks (see @see PatternFormatter).
+ * @return false if the pattern is invalid, keeping previous format.
+ */
+NCAPI bool set_pattern( StringView p_pattern );
 
 NCAPI void set_min_level( Level p_level );
 NCAPI Level get_min_level();
@@ -67,16 +75,16 @@ inline constexpr const char* IO       = "I/O";
 NCAPI void log_message( const LogMsg& msg );
 
 /**
- * @brief Print basic info message to default channel and sink (stdout).
+ * @brief Print basic INFO message to default channel and sink (stdout).
  */
 NCAPI void print( const String& msg );
 /**
- * @brief Print basic error message to default channel and sink (stdout).
+ * @brief Print basic ERROR message to default channel and sink (stdout).
  */
 NCAPI void print_error( const String& msg );
 
 /**
- * @brief Print formatted info message to default channel and sink (stdout).
+ * @brief Print formatted INFO message to default channel and sink (stdout).
  */
 template<typename... Args>
 void printf( StringView fmt, Args&&... args )

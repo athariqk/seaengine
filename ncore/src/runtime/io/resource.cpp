@@ -8,32 +8,32 @@
 
 namespace nc {
 
-ResourceFormatID::ResourceFormatID( StringView ascii_id )
+ResourceFormatId::ResourceFormatId( StringView ascii_id )
 {
-    id = FourCC::from_string( ascii_id );
+    value = FourCC::from_string( ascii_id );
 }
 
-ResourceFormatID::ResourceFormatID( const char* ascii_id )
+ResourceFormatId::ResourceFormatId( const char* ascii_id )
 {
-    id = FourCC::from_string( ascii_id );
+    value = FourCC::from_string( ascii_id );
 }
 
-bool ResourceFormatID::is_valid() const
+ResourceFormatId::ResourceFormatId( uint32_t p_id )
 {
-    return id != 0 && FourCC::is_valid_fourcc( id );
+    value = p_id;
 }
 
-String ResourceFormatID::to_string() const
+bool ResourceFormatId::is_valid() const
 {
-    return is_valid() ? FourCC::to_string( id ) : String();
+    return value != 0 && FourCC::is_valid_fourcc( value );
+}
+
+String ResourceFormatId::to_string() const
+{
+    return is_valid() ? FourCC::to_string( value ) : String();
 }
 
 // -------------------------------------------------------------------------
-
-ResourceFormatID IResource::get_format_id() const
-{
-    return ResourceFormatID();
-}
 
 uint32_t IResource::get_version() const
 {
@@ -43,6 +43,16 @@ uint32_t IResource::get_version() const
 size_t IResource::get_size_bytes() const
 {
     return 0;
+}
+
+void IResource::set_path( const DataPath& p_path )
+{
+    path = p_path;
+}
+
+DataPath IResource::get_path() const
+{
+    return path;
 }
 
 RID IResource::get_rid() const

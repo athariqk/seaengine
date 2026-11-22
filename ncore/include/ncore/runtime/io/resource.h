@@ -6,35 +6,42 @@
 #pragma once
 
 #include <ncore/core/collection.h>
-#include <ncore/object/object_info.h>
-#include <ncore/object/reference.h>
+#include <ncore/object/serialization.h>
 #include <ncore/structs/rid.h>
 #include <ncore/types/typedb.h>
+
+#include "data_path.h"
 
 namespace nc {
 
 class Scene;
 
 // ------------------------------------------------------------------------------
-// ResourceFormatID
-// ------------------------------------------------------------------------------
 
 /**
- * @brief ResourceFormatID uniquely identifies a resource format (e.g. image, etc).
+ * @brief ResourceFormatId uniquely identifies a resource format (e.g. image, etc).
  */
-struct REFLECT NCAPI ResourceFormatID {
-    REFLECT uint32_t id = 0;
+struct NCAPI ResourceFormatId {
+    NC_PROPERTY() uint32_t value = 0;
 
-    ResourceFormatID() = default;
-    ResourceFormatID( StringView ascii_id );
-    ResourceFormatID( const char* ascii_id );
+    ResourceFormatId() = default;
+    ResourceFormatId( StringView ascii_id );
+    ResourceFormatId( const char* ascii_id );
+    ResourceFormatId( uint32_t p_id );
+
+    bool operator==( ResourceFormatId o ) const noexcept
+    {
+        return value == o.value;
+    }
+    bool operator!=( ResourceFormatId o ) const noexcept
+    {
+        return value != o.value;
+    }
 
     bool is_valid() const;
     String to_string() const;
 };
 
-// ------------------------------------------------------------------------------
-// IResource
 // ------------------------------------------------------------------------------
 
 /**
@@ -47,15 +54,21 @@ struct REFLECT NCAPI ResourceFormatID {
  * resolves from a ResourceContext. Consumers pull that representation with
  * prepare() at the point of use.
  */
-class NCAPI IResource : public RefCounted {
-    NCLASS( IResource, RefCounted )
+class NCAPI IResource : public ISerializable {
+    NCLASS( IResource, ISerializable )
 
 public:
-    virtual ResourceFormatID get_format_id() const;
+    static const ResourceFormatId get_static_format_id()
+    {
+        return ResourceFormatId();
+    }
 
+    virtual ResourceFormatId get_format_id() const = 0;
     virtual uint32_t get_version() const;
-
     virtual size_t get_size_bytes() const;
+
+    void set_path( const DataPath& p_path );
+    DataPath get_path() const;
 
     /**
      * @brief Handle of this resource's prepared representation.
@@ -83,15 +96,9 @@ public:
     virtual RID prepare( Scene& p_scene );
 
     /**
-     * @brief Rebuild derived (non-REFLECT) state after binary deserialization.
-     *
-     * Called by ResourceArchive::deserialize() once all REFLECT fields have
-     * been read. Default no-op; Shader overrides it to rebuild lookups that
-     * its constructors normally populate.
+     * @brief Called by the resource loader after this resource has been loaded.
      */
-    virtual void on_deserialized() {}
-
-    String filepath = "generated";
+    virtual void on_loaded() {}
 
 protected:
     /**
@@ -111,9 +118,33 @@ protected:
      */
     void set_prepared( RID p_rid, uint32_t p_service_revision );
 
+protected:
+    DataPath path;
     RID prepared_rid          = RID::INVALID;
     uint32_t revision         = 0;
     uint32_t service_revision = 0;
 };
 
 } // namespace nc
+
+namespace std {
+template<>
+struct hash<nc::ResourceFormatId> {
+    size_t operator()( const nc::ResourceFormatId& p_id ) const noexcept
+    {
+        return std::hash<uint32_t>()( p_id.value );
+    }
+};
+} // namespace std
+
+#define NRESOURCE( format_id )                                                                                         \
+public:                                                                                                                \
+    static const ::nc::ResourceFormatId& get_static_format_id()                                                        \
+    {                                                                                                                  \
+        static const ::nc::ResourceFormatId id( format_id );                                                           \
+        return id;                                                                                                     \
+    }                                                                                                                  \
+    ::nc::ResourceFormatId get_format_id() const override                                                              \
+    {                                                                                                                  \
+        return get_static_format_id();                                                                                 \
+    }

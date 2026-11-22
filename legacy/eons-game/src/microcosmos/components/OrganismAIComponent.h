@@ -2,8 +2,8 @@
 
 #include <string>
 
-#include <ncore/types/types.h>
 #include <ncore/runtime/ecs/ecs_component.h>
+#include <ncore/types/types.h>
 
 enum class BehaviourState {
     IDLING     = 0,

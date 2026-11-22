@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <ncore/app_context.h>
 #include <ncore/core/collection.h>
 #include <ncore/runtime/ecs/ecs_component.h>
 #include <ncore/runtime/io/resource_loader.h>
@@ -25,6 +26,29 @@
 
 namespace nc {
 
+NC_COMPONENT_API( GlobalState )
+{
+    NC_PROPERTY()
+    AppContext* app_context;
+};
+
+NC_COMPONENT_API( TimeComponent )
+{
+    NC_PROPERTY()
+    uint32_t ticks = 0;
+
+    NC_PROPERTY()
+    int frame_count = 0;
+
+    NC_PROPERTY()
+    double fps = 0;
+
+    NC_PROPERTY()
+    double accumulator = 0.0;
+};
+
+// ----------------------------------------------------------------------------------
+
 /**
  * @brief A 3D/2D scene camera.
  */
@@ -33,46 +57,68 @@ NC_COMPONENT_API( CameraComponent )
     /**
      * @brief In radians. Default is 90 degrees.
      */
-    REFLECT float field_of_view = 1.5708f;
-    REFLECT float z_near        = 0.1f;
-    REFLECT float z_far         = 1000.0f;
+    NC_PROPERTY()
+    float field_of_view = 1.5708f;
+
+    NC_PROPERTY()
+    float z_near = 0.1f;
+
+    NC_PROPERTY()
+    float z_far = 1000.0f;
+
     /**
      * @brief Whether the camera's mouse is captured.
      */
-    REFLECT bool mouse_captured = false;
+    NC_PROPERTY()
+    bool mouse_captured = false;
+
     /**
      * @brief If false, this camera will never request or cause mouse capture/lock
      * via the generic input handler. Used by the editor's free-fly camera so that
      * RMB orbit/pan etc. (driven by ImGui) are not interfered with by cursor locking.
      */
-    REFLECT bool allow_mouse_capture = true;
+    NC_PROPERTY()
+    bool allow_mouse_capture = true;
+
     /**
      * @brief Whether the camera uses perspective projection.
      */
-    REFLECT bool perspective = true;
+    NC_PROPERTY()
+    bool perspective = true;
+
     /**
      * @brief Color texture for the camera's render target.
      */
-    REFLECT_HINT( types::PropertyFlags::HIDDEN ) RID render_texture = 0;
+    NC_PROPERTY( types::PropertyFlags::HIDDEN )
+    RID render_texture = 0;
+
     /**
      * @brief Depth texture for the camera's render target.
      */
-    REFLECT_HINT( types::PropertyFlags::HIDDEN ) RID depth_texture = 0;
+    NC_PROPERTY( types::PropertyFlags::HIDDEN )
+    RID depth_texture = 0;
+
     /**
      * @brief The rectangle on the screen where this camera will render to.
      */
-    REFLECT Rect2i display_rect = Rect2i();
+    NC_PROPERTY()
+    Rect2i display_rect = Rect2i();
+
     /**
      * @brief If true, the camera will render to the primary swapchain.
      * If false, it will render to its own renderable textures.
      */
-    REFLECT bool render_to_screen = true;
+    NC_PROPERTY()
+    bool render_to_screen = true;
+
     /**
      * @brief Whether to draw the camera's canvas.
      */
-    REFLECT bool draw_canvas = true;
+    NC_PROPERTY()
+    bool draw_canvas = true;
 
-    REFLECT_HINT( types::PropertyFlags::HIDDEN ) RID source = 0;
+    NC_PROPERTY( types::PropertyFlags::HIDDEN )
+    RID source = 0;
 };
 
 NC_COMPONENT_API( ActiveCameraTag ){};
@@ -81,10 +127,17 @@ NC_COMPONENT_API( ActiveCameraTag ){};
 
 NC_COMPONENT_API( InputComponent )
 {
-    REFLECT Vec3f direction        = Vec3f(); // normalized deltas of horizontal and vertical axis.
-    REFLECT Vec3f angular_delta    = Vec3f(); // yaw, pitch, and roll deltas in degrees.
-    REFLECT Vec2f mouse_wheel      = Vec2f();
-    REFLECT bool is_mouse_captured = false;
+    NC_PROPERTY()
+    Vec3f direction = Vec3f(); // normalized deltas of horizontal and vertical axis.
+
+    NC_PROPERTY()
+    Vec3f angular_delta = Vec3f(); // yaw, pitch, and roll deltas in degrees.
+
+    NC_PROPERTY()
+    Vec2f mouse_wheel = Vec2f();
+
+    NC_PROPERTY()
+    bool is_mouse_captured = false;
 };
 
 // ----------------------------------------------------------------------------------
@@ -95,17 +148,21 @@ NC_COMPONENT_API( InputComponent )
  */
 NC_COMPONENT_API( MeshInstanceComponent )
 {
-    REFLECT Ref<Mesh> mesh;
-    REFLECT uint8_t layer_index     = 0;
-    REFLECT uint32_t instance_count = 1;
+    NC_PROPERTY()
+    Ref<Mesh> mesh;
+
+    NC_PROPERTY()
+    uint8_t layer_index = 0;
+
+    NC_PROPERTY()
+    uint32_t instance_count = 1;
 
     /**
      * @brief The internal spatial item RID, populated by the engine. DO NOT TOUCH.
      */
-    REFLECT_HINT( types::PropertyFlags::HIDDEN ) RID internal_handle = 0;
+    NC_PROPERTY( types::PropertyFlags::HIDDEN )
+    RID internal_handle = 0;
 };
-
-// ----------------------------------------------------------------------------------
 
 /**
  * @brief Material override for an entity's mesh.
@@ -114,22 +171,31 @@ NC_COMPONENT_API( MeshInstanceComponent )
  */
 NC_COMPONENT_API( MaterialOverrideComponent )
 {
-    REFLECT Ref<Material> material;
+    NC_PROPERTY()
+    Ref<Material> material;
 
     /**
      * @brief If true, draw with this material instead of the mesh's own.
      */
-    REFLECT bool override_mesh_material = false;
+    NC_PROPERTY()
+    bool override_mesh_material = false;
 };
 
 // ----------------------------------------------------------------------------------
 
 NC_COMPONENT_API( RigidbodyComponent )
 {
-    REFLECT Vec2f velocity;
-    REFLECT Vec2f pending_force{ 0.0f, 0.0f };
-    REFLECT Vec2f pending_impulse{ 0.0f, 0.0f };
-    REFLECT float linear_damping = 2.5f;
+    NC_PROPERTY()
+    Vec2f velocity;
+
+    NC_PROPERTY()
+    Vec2f pending_force{ 0.0f, 0.0f };
+
+    NC_PROPERTY()
+    Vec2f pending_impulse{ 0.0f, 0.0f };
+
+    NC_PROPERTY()
+    float linear_damping = 2.5f;
 };
 
 // ----------------------------------------------------------------------------------
@@ -142,8 +208,11 @@ NC_COMPONENT_API( RigidbodyComponent )
  */
 NC_COMPONENT_API( VideoServices )
 {
-    REFLECT WindowService* window   = nullptr;
-    REFLECT RenderService* renderer = nullptr;
+    NC_PROPERTY()
+    WindowService* window = nullptr;
+
+    NC_PROPERTY()
+    RenderService* renderer = nullptr;
 };
 
 /**
@@ -154,16 +223,22 @@ NC_COMPONENT_API( VideoServices )
  */
 NC_COMPONENT_API( IoServices )
 {
-    REFLECT ResourceLoader* resources = nullptr;
-    REFLECT InputService* inputs      = nullptr;
+    NC_PROPERTY()
+    ResourceLoader* resources = nullptr;
+
+    NC_PROPERTY()
+    InputService* inputs = nullptr;
 };
 
 // ----------------------------------------------------------------------------------
 
 NC_COMPONENT_API( SpriteComponent )
 {
-    REFLECT Ref<Image> texture;
-    REFLECT Color tint{ 255, 255, 255, 255 };
+    NC_PROPERTY()
+    Ref<Image> texture;
+
+    NC_PROPERTY()
+    Color tint{ 255, 255, 255, 255 };
 };
 
 NC_COMPONENT( EcsCircleDraw )
@@ -176,22 +251,18 @@ NC_COMPONENT( EcsCircleDraw )
 
 // ----------------------------------------------------------------------------------
 
-NC_COMPONENT_API( TimeComponent )
-{
-    REFLECT uint32_t ticks     = 0;
-    REFLECT int frame_count    = 0;
-    REFLECT double fps         = 0;
-    REFLECT double accumulator = 0.0;
-};
-
-// ----------------------------------------------------------------------------------
-
 // TODO: turn into a 2x3 matrix
 NC_COMPONENT_API( Transform2DComponent )
 {
-    REFLECT Vec2f position;
-    REFLECT Vec2f size;
-    REFLECT float angle = 0.0f;
+    NC_PROPERTY()
+
+    Vec2f position;
+    NC_PROPERTY()
+
+    Vec2f size;
+    NC_PROPERTY()
+
+    float angle = 0.0f;
 
     Vec2f get_world_center_point()
     {
@@ -204,23 +275,35 @@ NC_COMPONENT_API( Transform3DComponent )
     /**
      * @brief Local translation.
      */
-    REFLECT Vec3f translation = Vec3f();
+    NC_PROPERTY()
+    Vec3f translation = Vec3f();
+
     /**
      * @brief Local rotation.
      */
-    REFLECT Quaternion rotation = Quaternion::identity();
+    NC_PROPERTY()
+    Quaternion rotation = Quaternion::identity();
+
     /**
      * @brief Local scale.
      */
-    REFLECT Vec3f scale = Vec3f( 1, 1, 1 );
+    NC_PROPERTY()
+    Vec3f scale = Vec3f( 1, 1, 1 );
+
     /**
      * @brief Global transform, auto-computed.
      */
-    REFLECT_HINT( types::PropertyFlags::READ_ONLY ) Mat4f global = Mat4f::identity();
+    NC_PROPERTY( types::PropertyFlags::READ_ONLY )
+    Mat4f global = Mat4f::identity();
 
-    REFLECT bool inherit_position = true;
-    REFLECT bool inherit_rotation = true;
-    REFLECT bool inherit_scale    = true;
+    NC_PROPERTY()
+    bool inherit_position = true;
+
+    NC_PROPERTY()
+    bool inherit_rotation = true;
+
+    NC_PROPERTY()
+    bool inherit_scale = true;
 
     /**
      * @brief Compose 4x4 transform/model matrix from
@@ -241,9 +324,14 @@ NC_COMPONENT_API( Transform3DComponent )
  */
 NC_COMPONENT_API( Constraints3DComponent )
 {
-    REFLECT bool lock_position_x = false;
-    REFLECT bool lock_position_y = false;
-    REFLECT bool lock_position_z = false;
+    NC_PROPERTY()
+    bool lock_position_x = false;
+
+    NC_PROPERTY()
+    bool lock_position_y = false;
+
+    NC_PROPERTY()
+    bool lock_position_z = false;
 
     void apply_position_locks( Transform3DComponent * xform ) const;
 };
@@ -252,18 +340,32 @@ NC_COMPONENT_API( Constraints3DComponent )
 
 NC_COMPONENT_API( WindowComponent )
 {
-    REFLECT_HINT( types::PropertyFlags::HIDDEN ) WinID source = INVALID_WIN_ID; // The window ID, from WindowService.
-    REFLECT_HINT( types::PropertyFlags::HIDDEN ) RID swapchain;
-    REFLECT StringView title       = "NCORE Engine";
-    REFLECT Vec2i resolution       = Vec2i();
-    REFLECT WindowMode mode        = WindowMode::WINDOWED;
-    REFLECT bool visible           = false;
-    REFLECT float pixels_per_meter = 0;
+    NC_PROPERTY( types::PropertyFlags::HIDDEN )
+    WinID source = INVALID_WIN_ID; // The window ID, from WindowService.
+
+    NC_PROPERTY( types::PropertyFlags::HIDDEN )
+    RID swapchain;
+
+    NC_PROPERTY()
+    StringView title = "NCORE Engine";
+
+    NC_PROPERTY()
+    Vec2i resolution = Vec2i();
+
+    NC_PROPERTY()
+    WindowMode mode = WindowMode::WINDOWED;
+
+    NC_PROPERTY()
+    bool visible = false;
+
+    NC_PROPERTY()
+    float pixels_per_meter = 0;
 };
 
 NC_COMPONENT_API( WindowResizedComponent )
 {
-    REFLECT Vec2i new_size;
+    NC_PROPERTY()
+    Vec2i new_size;
 };
 
 NC_COMPONENT_API( MainWindowTag ){};

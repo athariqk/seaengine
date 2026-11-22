@@ -19,6 +19,7 @@ class RenderService;
  */
 class NCAPI Shader : public IResource {
     NCLASS( Shader, IResource )
+    NRESOURCE( "nshd" )
 
 public:
     Shader() = default;
@@ -32,13 +33,11 @@ public:
     Shader( DynamicArray<ShaderModuleDesc> p_stages_desc );
     ~Shader() override;
 
-    ResourceFormatID get_format_id() const override;
-
     size_t get_size_bytes() const override;
 
     RID prepare( Scene& p_scene ) override;
 
-    void on_deserialized() override;
+    void on_loaded() override;
 
     /**
      * @brief Get the shader's entrypoint name.
@@ -92,7 +91,7 @@ protected:
 
     void build_configs();
 
-    REFLECT DynamicArray<ShaderModuleDesc> stages;
+    NC_PROPERTY() DynamicArray<ShaderModuleDesc> stages;
     ShaderParamLayout unified_params;
     HashMap<gfx::BindingSet, Span<const ShaderParamDesc>> param_set_lookup;
     HashMap<StringView, size_t> param_name_lookup;
@@ -110,30 +109,26 @@ protected:
  */
 class NCAPI MaterialShader : public Shader {
     NCLASS( MaterialShader, Shader )
+    NRESOURCE( "nmts" )
 
 public:
     MaterialShader() = default;
     MaterialShader( DynamicArray<ShaderModuleDesc> p_stages_desc ) : Shader( std::move( p_stages_desc ) ) {}
     ~MaterialShader() override = default;
 
-    ResourceFormatID get_format_id() const override;
-
     /**
      * @brief The fixed-function pipeline state this material shader declares.
      */
     MaterialStateDesc get_state() const;
 
-    RenderType get_render_type() const override
-    {
-        return material_type;
-    }
+    RenderType get_render_type() const override;
 
-    REFLECT RenderType material_type                    = RenderType::SPATIAL;
-    REFLECT gfx::CullMode cull_mode                     = gfx::CullMode::NONE;
-    REFLECT bool depth_test                             = false;
-    REFLECT bool depth_write                            = false;
-    REFLECT gfx::BlendPreset blend                      = gfx::BlendPreset::ALPHA_BLEND;
-    REFLECT gfx::MultisampleStateDesc multisample_state = { 1, 0 };
+    NC_PROPERTY() RenderType material_type                    = RenderType::SPATIAL;
+    NC_PROPERTY() gfx::CullMode cull_mode                     = gfx::CullMode::NONE;
+    NC_PROPERTY() bool depth_test                             = false;
+    NC_PROPERTY() bool depth_write                            = false;
+    NC_PROPERTY() gfx::BlendPreset blend                      = gfx::BlendPreset::ALPHA_BLEND;
+    NC_PROPERTY() gfx::MultisampleStateDesc multisample_state = { 1, 0 };
 };
 
 } // namespace nc

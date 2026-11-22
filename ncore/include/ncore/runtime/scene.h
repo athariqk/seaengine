@@ -22,7 +22,7 @@ NC_COMPONENT_API( RootNodeTag ){};
 
 NC_COMPONENT_API( NodeRefComponent )
 {
-    REFLECT Node* node = nullptr;
+    NC_PROPERTY() Node* node = nullptr;
 };
 
 /**

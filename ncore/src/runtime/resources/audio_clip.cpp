@@ -13,11 +13,6 @@ AudioClip::AudioClip( const void* p_data, int p_length, int p_channels, int p_fr
     data.assign( p, p + static_cast<size_t>( p_length ) );
 }
 
-ResourceFormatID AudioClip::get_format_id() const
-{
-    return "naud";
-}
-
 Span<std::byte> AudioClip::get_data()
 {
     return data;

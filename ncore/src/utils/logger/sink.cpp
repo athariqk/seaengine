@@ -1,29 +1,69 @@
 #include <filesystem>
 
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
 #include <utils/logger/sink.h>
+
+namespace {
+bool is_tty( FILE* p_file )
+{
+#ifdef _WIN32
+    return _isatty( _fileno( p_file ) ) != 0;
+#else
+    return isatty( fileno( p_file ) ) != 0;
+#endif
+}
+} // namespace
 
 namespace nc::log {
 
 Sink::~Sink() {}
 
-String Sink::current_time()
+void Sink::set_formatter( Ref<Formatter> p_formatter )
 {
-    auto now         = std::chrono::system_clock::now();
-    auto now_floored = std::chrono::floor<std::chrono::seconds>( now );
-    return std::format( "{:%H:%M:%S}", now_floored ).c_str();
+    formatter = std::move( p_formatter );
+}
+
+bool Sink::set_pattern( StringView p_pattern )
+{
+    auto f = PatternFormatter::create( p_pattern, supports_color() );
+    if (!f)
+        return false;
+    formatter = f;
+    return true;
+}
+
+void Sink::set_level( Level p_level )
+{
+    level = p_level;
+}
+bool Sink::should_log( Level p_level ) const
+{
+    return p_level >= level;
+}
+
+bool Sink::supports_color() const
+{
+    return false;
 }
 
 //------------------------------------------------------------------------------
 
+ConsoleSink::ConsoleSink()
+{
+    color = is_tty( stderr );
+    set_pattern( DEFAULT_CONSOLE_PATTERN );
+}
+
 void ConsoleSink::write( const LogMsg& msg )
 {
-    std::string out = std::format(
-        "\x1b[0m[{}] {} - {}{}\x1b[0m: {}\n", msg.channel, current_time(), level_color( msg.level ),
-        level_name( msg.level ), msg.payload
-    );
-    if (!msg.loc.empty()) {
-        out += std::format( "\x1b[2;37msource: {}:{}\x1b[0m\n\n", msg.loc.file, msg.loc.line );
-    }
+    String out;
+    formatter->format( msg, out );
+    out += '\n';
     fputs( out.c_str(), stderr );
 }
 
@@ -32,21 +72,29 @@ void ConsoleSink::flush()
     fflush( stderr ); // commit!
 }
 
+bool ConsoleSink::supports_color() const
+{
+    return color;
+}
+
 //------------------------------------------------------------------------------
 
 FileSink::FileSink( const String& path, size_t max_bytes, size_t max_files ) :
     m_path( path ), m_max_bytes( max_bytes ), m_max_files( max_files )
 {
-    open();
+    set_pattern( DEFAULT_FILE_PATTERN );
+    if (open())
+        NC_LOG_INFO( "FileSink path='{}'", std::filesystem::path( m_path ).string() );
+    else
+        NC_LOG_WARN( "FileSink failed to open file on path: {}", m_path );
 }
 
 void FileSink::write( const LogMsg& msg )
 {
     std::lock_guard<std::mutex> lock( m_mutex );
-    auto line = std::format( "[{}] {} - {}: {}\n", msg.channel, current_time(), level_name( msg.level ), msg.payload );
-
-    if (!msg.loc.empty())
-        line += std::format( "loc: {}:{}\n", msg.loc.file, msg.loc.line );
+    String line;
+    formatter->format( msg, line );
+    line += '\n';
 
     m_file << line;
     m_bytes_written += line.size();
@@ -70,25 +118,21 @@ void FileSink::rotate()
         std::rename( src.c_str(), dest.c_str() );
     }
     std::rename( m_path.c_str(), ( m_path + ".1" ).c_str() );
-    open();
+    if (!open())
+        fputs( "FileSink: failed to reopen log file after rotation\n", stderr );
 }
 
-void FileSink::open()
+bool FileSink::open()
 {
-    std::filesystem::path filepath( m_path );
-    std::filesystem::create_directories( filepath.parent_path() );
-    m_file.open( m_path, std::ios::app );
-    if (m_file.fail()) {
-        NC_LOG_WARN( "FileSink failed to open file on path: {}", m_path );
-    } else {
-        m_bytes_written = m_file.tellp();
-        if (m_bytes_written == 0) {
-            constexpr unsigned char bom[] = { 0xEF, 0xBB, 0xBF };
-            m_file.write( reinterpret_cast<const char*>( bom ), 3 );
-            m_file.flush();
-        }
-        NC_LOG_INFO( "FileSink path='{}'", filepath.string() );
+    if (m_file.fail())
+        return false;
+    m_bytes_written = m_file.tellp();
+    if (m_bytes_written == 0) {
+        constexpr unsigned char bom[] = { 0xEF, 0xBB, 0xBF };
+        m_file.write( reinterpret_cast<const char*>( bom ), 3 );
+        m_file.flush();
     }
+    return true;
 }
 
 } // namespace nc::log

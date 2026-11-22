@@ -170,7 +170,7 @@ nc::Ref<nc::Mesh> create_water_clipmap( WaterMeshDesc const& desc_in )
         }
     }
 
-    mesh.vertices = BytesBuffer(
+    mesh.vertices = Blob(
         reinterpret_cast<std::byte const*>( vertices.data() ),
         reinterpret_cast<std::byte const*>( vertices.data() + vertices.size() )
     );

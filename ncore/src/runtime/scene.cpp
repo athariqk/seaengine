@@ -15,11 +15,11 @@ Scene::Scene() : res_loader( *this ) {}
 
 void Scene::on_enter()
 {
-    ecs_world.add_singleton<AppDesc>();
-    ecs_world.add_singleton<ConfFile>();
-
-    *ecs_world.get_singleton_or_null<AppDesc>()  = app_ctx->app_desc;
-    *ecs_world.get_singleton_or_null<ConfFile>() = app_ctx->config;
+    register_core_plugin( *this );
+    register_video_plugin( *this );
+    register_inputs_plugin( *this );
+    // register_gui_plugin( *this );
+    register_debug_plugin( *this );
 
     ecs_world.system( "Scene_NodeActivenessUpdater" )
         .with<NodeRefComponent>()
@@ -78,11 +78,6 @@ void Scene::on_enter()
             cons->apply_position_locks( self );
         } );
 
-    register_core_plugin( *this );
-    register_video_plugin( *this );
-    register_inputs_plugin( *this );
-    // register_gui_plugin( *this );
-    register_debug_plugin( *this );
     ecs_world.finalize_ordering();
 
     ensure_root_node_exists_();

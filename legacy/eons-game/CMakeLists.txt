@@ -74,8 +74,8 @@ file(
   LIST_DIRECTORIES false
   "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
-generate_headers_reflection(EonsPrototype HEADERS ${EONS_GAME_HEADERS} FLAGS_FROM
-                      "eons-game/")
+generate_cpp_reflection(EonsPrototype HEADERS ${EONS_GAME_HEADERS}
+                            FLAGS_FROM "eons-game/")
 
 # .gen.h files re-include their source header by relative path; headers at the
 # game root (test_spin.h, pch.h) resolve as bare <test_spin.h>.

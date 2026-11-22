@@ -18,7 +18,7 @@ public:
     AudioService();
     ~AudioService() override;
 
-    Error init( ConfFile& cfg_file ) override;
+    Error init( const Ref<CfgFile>& p_cfg_file ) override;
     void shutdown() override;
 
     RID create_stream( const AudioStreamDesc& p_desc );

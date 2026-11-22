@@ -9,16 +9,22 @@ namespace {
 std::atomic<Level> g_min_log_level = Level::Trace;
 }
 
-void set_min_level( Level p_level )
+NCAPI bool set_pattern( StringView p_pattern )
+{
+    return log::Logger::get().set_pattern( p_pattern );
+}
+
+NCAPI void set_min_level( Level p_level )
 {
     g_min_log_level.store( p_level );
 }
-Level get_min_level()
+
+NCAPI Level get_min_level()
 {
     return g_min_log_level.load();
 }
 
-StringView level_triplet( Level p_level )
+NCAPI StringView level_triplet( Level p_level )
 {
     switch (p_level) {
         case Level::Trace:
@@ -38,7 +44,7 @@ StringView level_triplet( Level p_level )
     }
 }
 
-StringView level_name( Level p_level )
+NCAPI StringView level_name( Level p_level )
 {
     switch (p_level) {
         case Level::Trace:
@@ -58,7 +64,7 @@ StringView level_name( Level p_level )
     }
 }
 
-StringView level_color( Level p_level )
+NCAPI StringView level_color( Level p_level )
 {
     switch (p_level) {
         case Level::Trace:
@@ -78,17 +84,17 @@ StringView level_color( Level p_level )
     }
 }
 
-void log_message( const LogMsg& p_msg )
+NCAPI void log_message( const LogMsg& p_msg )
 {
     if (p_msg.level < g_min_log_level.load())
         return;
 
-    // Serialize sink writes and listener dispatch. The editor's reimport worker
-    // logs from a background thread and must not interleave with the main thread.
-    static std::mutex g_log_mutex;
-    const std::lock_guard<std::mutex> lock( g_log_mutex );
+    // Serialize sink writes, listener dispatch and format changes. The editor's reimport
+    // worker logs from a background thread and must not interleave with the main thread.
+    auto& logger = log::Logger::get();
+    const std::lock_guard<std::mutex> lock( logger.get_mutex() );
 
-    log::Logger::get_instance().channel( p_msg.channel )->write( p_msg );
+    logger.channel( p_msg.channel )->write( p_msg );
 }
 
 NCAPI void print( const String& p_msg )
@@ -113,9 +119,9 @@ NCAPI void print_error( const String& p_msg )
     log_message( msg );
 }
 
-ListenerToken add_listener( const LogMsgCallback& p_callback )
+NCAPI ListenerToken add_listener( const LogMsgCallback& p_callback )
 {
-    return log::Logger::get_instance().add_listener( p_callback );
+    return log::Logger::get().add_listener( p_callback );
 }
 
 } // namespace nc::log

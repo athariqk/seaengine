@@ -1,0 +1,23 @@
+#include <generated/shaders/canvas.gen.h>
+#include <generated/shaders/common.gen.h>
+#include <generated/shaders/ncore.gen.h>
+#include <generated/shaders/spatial.gen.h>
+#include <generated/shaders/utils.gen.h>
+
+#include <ncore/shaders/shader_lib.h>
+
+namespace nc::ShaderLib {
+
+Span<const EmbeddedShaderModule> NCAPI get_modules()
+{
+    static const EmbeddedShaderModule modules[] = {
+        { "common", { reinterpret_cast<const std::byte*>( g_common_slang_data ), g_common_slang_size } },
+        { "utils", { reinterpret_cast<const std::byte*>( g_utils_slang_data ), g_utils_slang_size } },
+        { "canvas", { reinterpret_cast<const std::byte*>( g_canvas_slang_data ), g_canvas_slang_size } },
+        { "spatial", { reinterpret_cast<const std::byte*>( g_spatial_slang_data ), g_spatial_slang_size } },
+        { "ncore", { reinterpret_cast<const std::byte*>( g_ncore_slang_data ), g_ncore_slang_size } },
+    };
+    return modules;
+}
+
+} // namespace nc::ShaderLib

@@ -73,15 +73,14 @@ struct MaterialParam {
  */
 class NCAPI Material : public IResource {
     NCLASS( Material, IResource )
+    NRESOURCE( "nmat" )
 
 public:
     Material() = default;
     ~Material() override;
 
-    ResourceFormatID get_format_id() const override;
-
     RID prepare( Scene& p_scene ) override;
-    void on_deserialized() override;
+    void on_loaded() override;
 
     void set_shader( const Ref<MaterialShader>& p_shader );
     Ref<MaterialShader> get_shader() const;
@@ -118,8 +117,8 @@ private:
     void rebuild_layout();
     void release() override;
 
-    REFLECT Ref<MaterialShader> shader;
-    REFLECT gfx::FillMode draw_mode = gfx::FillMode::SOLID;
+    NC_PROPERTY() Ref<MaterialShader> shader;
+    NC_PROPERTY() gfx::FillMode draw_mode = gfx::FillMode::SOLID;
 
     DynamicArray<MaterialParam> param_layout;
     uint32_t param_buffer_size = 0;

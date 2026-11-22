@@ -10,7 +10,6 @@
 #include <utility>
 #include <vector>
 
-#include <ncore.h>
 #include <ncore/core/typedefs.h>
 
 // AddressSanitizer builds bypass mimalloc so every engine allocation is

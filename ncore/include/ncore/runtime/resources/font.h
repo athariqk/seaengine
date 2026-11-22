@@ -10,18 +10,18 @@ namespace nc {
 
 class NCAPI Font : public IResource {
     NCLASS( Font, IResource )
+    NRESOURCE( "nfnt" )
 
 public:
     Font() = default;
 
-    ResourceFormatID get_format_id() const override;
     size_t get_size_bytes() const override;
     Span<const std::byte> get_data() const NC_LIFETIME_BOUND;
 
     void set_data( const void* p_data, size_t p_size );
 
 private:
-    REFLECT BytesBuffer data;
+    NC_PROPERTY() Blob data;
 };
 
 } // namespace nc

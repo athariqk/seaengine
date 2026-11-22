@@ -14,8 +14,8 @@ implemented yet.
 | **ncore** | The engine library: `ncore/`, shared library `ncore.dll` / `ncore_d.dll`, namespace `nc`. Generic and reusable; must never depend on `seaengine/`. |
 | **seaengine** | The application: `seaengine/`, single executable `seaengine_d.exe` (Debug) / `seaengine.exe`. Contains the ocean sandbox, the editor module, and the water simulation. Namespace `sea::`. |
 | **legacy** | `legacy/` — archived prototype projects (`eons-game`, premake files). **Not built.** Don't add features here. |
-| **tools** | Build-time tooling: `tools/reflection_gen` (RTTI codegen), `tools/resource_compiler` (asset `.bin` compiler). |
-| **asset pipeline** | CMake target `asset_pipeline`: stages raw assets and compiles them to `.bin` via `resource_compiler`. Raw originals never ship. |
+| **tools** | Build-time tooling: `tools/cppreflector` (RTTI codegen), `tools/assetc` (compiles a source folder into a `.pak`). |
+| **asset pipeline** | CMake target `asset_pipeline`: each top-level folder under `seaengine/data/` becomes `${BIN_DIR}/data/<folder>.pak`; writes `manifest.txt`. Raw originals never ship. |
 | **vendor** | Committed third-party trees: `ncore/external/` (Diligent, flecs, SDL3, Slang, stb, …) and `seaengine/external/` (ImGui, ImGuizmo, FreeType). Read-only. |
 
 ## Engine runtime **(engine)**
@@ -33,7 +33,7 @@ implemented yet.
 | **singleton** | One-instance ECS component, e.g. `AppDesc`, `ConfFile`, `TimeComponent`. |
 | **Ref<T>** | `nc::Ref<T>` — intrusive ref-counted handle for `RefCounted`/`IResource` objects. The one handle type stored in components and persisted by archives. |
 | **RID** | 64-bit opaque GPU/backend handle (`nc::RID`). Never persisted, never serialized. |
-| **RTTI / TypeDB** | The reflection layer: `NSTRUCT_V` / `NCLASS` / `NC_COMPONENT(_API)` + `REFLECT` fields, registered into `TypeDB` at static init. Drives the inspector, archives, and `Material` params. |
+| **RTTI / TypeDB** | The reflection layer: `NSTRUCT_V` / `NCLASS` / `NC_COMPONENT(_API)` + `NC_PROPERTY` fields. Headers look up; generated TUs construct `RecordInfo` / `ObjectClass` at CRT; `TypeDB::initialize()` seeds the cache. Drives the inspector, archives, and `Material` params. |
 | **ServiceDB** | Service locator: `context.services.provide<T>()` / `resolve<T>()`. Services implement `IService`. |
 | **AppContext** | `nc::AppContext` — `AppDesc`, `ConfFile` config, `ServiceDB`, resource loader. Reachable from a `Scene` via `get_app_ctx()`. |
 
@@ -43,8 +43,9 @@ implemented yet.
 |---|---|
 | **IResource** | Base of `Mesh`, `Image`, `CubeMap`, `Material`, `Shader`/`MaterialShader`, `AudioClip`, `Font`. Owns CPU data **and** drives its live representation via `prepare(Scene&)` / `release()` (pull model). |
 | **prepare()** | Idempotent, main-thread materialization of a resource's backend representation; returns its `RID` (or invalid). Consumers call it at first use; `get_revision()` bumps on rebuild. |
-| **ResourceLoader** | Disk cache: `load<T>(path)`, `find(path)`, `get(rid)`, `unload_*`. Lives at `ncore/runtime/io/resource_loader.h`. |
-| **ResourceArchive** | Serializer/deserializer for `.bin` payloads (RTTI field visitation). `Ref<T>` fields persist as path/RID tags, never pointer bytes. |
+| **ResourceLoader** | Disk cache: `load<T>(path)`, `find(path)`, `get(rid)`, `unload_*`. Mounts `.pak` files from `data/manifest.txt` via `PackManifest`. |
+| **ResourcePack** | Opaque `.pak` container (libzip). `save`/`load` by inside-pack entry name. |
+| **PackManifest** | Mount table built from `data/manifest.txt` (only source of truth). |
 | **descriptor** | Backend-neutral POD input to `RenderService` (`MeshUploadDesc`, `Texture2DDesc`, `TextureCubeDesc`, `MaterialCreateDesc`, `ShaderProgramDesc`, `AudioStreamDesc`). Resources build these; the renderer never sees resource types. |
 | **RenderService / RenderStorage** | Public renderer facade / internal RID pools + PSO cache. `RenderStorage` knows nothing about resources. |
 | **SPATIAL / CANVAS** | `RenderType` — world-space geometry vs screen-space UI geometry. |
@@ -64,7 +65,7 @@ implemented yet.
 | **chunk** | Draw/cull granularity inside a clipmap level. |
 | **morph transition** | Vertex-blend zone where one clipmap level fades into the next (`morph_transition_width`), hiding LOD seams. |
 | **horizon fade** | Distance fade of the water surface, scaled by camera `z_far` (`horizon_fade_scale`). |
-| **wave cascade** | One JONSWAP spectrum + FFT resolution band (`[Water.Cascade*]` in `seaengine.ini`). 4 cascades by default. |
+| **wave cascade** | One JONSWAP spectrum + FFT resolution band (`[Water.Cascade*]` in `settings.cfg`). 4 cascades by default. |
 | **WaveGenerator** | GPU wave sim: JONSWAP spectrum → Stockham FFT → displacement + normal maps (port of 2Retr0/GodotOceanWaves). |
 | **displacement / normal map** | The two textures `WaveGenerator` produces each tick; consumed by `water.slang`. |
 | **whitecap / foam** | Wave-height-derived foam mask, tinted by `foam_color`. |

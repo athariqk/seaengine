@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include <utils/logger/logger.h>
 
 #ifdef _WIN32
@@ -21,6 +23,24 @@ void Logger::add_sink( const Ref<Sink>& p_sink )
     global_sinks.push_back( p_sink );
 }
 
+bool Logger::set_pattern( StringView p_pattern )
+{
+    // validate first so a bad pattern can't leave sinks half-updated.
+    if (!PatternFormatter::create( p_pattern, false ))
+        return false;
+    const std::lock_guard<std::mutex> lock( mutex );
+    for (auto& sink : global_sinks)
+        sink->set_pattern( p_pattern );
+    return true;
+}
+
+void Logger::set_formatter( const Ref<Formatter>& p_formatter )
+{
+    const std::lock_guard<std::mutex> lock( mutex );
+    for (auto& sink : global_sinks)
+        sink->set_formatter( p_formatter );
+}
+
 Ref<LogChannel> Logger::channel( StringView p_channel )
 {
     auto key = String( p_channel );
@@ -35,7 +55,7 @@ Ref<LogChannel> Logger::channel( StringView p_channel )
 
     // forward message to listeners.
     logger->set_callback( []( const LogMsg& msg ) {
-        auto& cbs = Logger::get_instance().callbacks;
+        auto& cbs = Logger::get().callbacks;
         auto iter = cbs.begin();
         while (iter != cbs.end()) {
             if (auto fn = iter->lock()) {

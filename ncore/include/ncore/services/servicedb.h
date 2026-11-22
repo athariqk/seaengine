@@ -59,7 +59,7 @@ public:
             }
         }
 
-        auto class_name = TypeDB::get<T>().name;
+        auto class_name = TypeDB::get_type<T>().name;
         NC_FAIL_MSG_RETVAL( false, nullptr, std::format( "Service '{}' could not be resolved", class_name ).c_str() );
     }
 
@@ -89,24 +89,24 @@ public:
         return static_cast<T*>( entry.second.get() );
     }
 
-    IService* resolve_by_name( std::string_view name )
+    IService* resolve_by_name( StringView p_name )
     {
-        auto it = cache_by_name.find( name );
+        auto it = cache_by_name.find( p_name );
         if (it != cache_by_name.end()) {
             return it->second;
         }
 
         for (auto& [id, s] : services) {
-            if (s->get_class_name() == name) {
-                cache_by_name[name] = s.get();
+            if (s->get_class_name() == p_name) {
+                cache_by_name[p_name] = s.get();
                 return s.get();
             }
         }
 
-        NC_FAIL_MSG_RETVAL( false, nullptr, std::format( "Service '{}' could not be resolved", name ).c_str() );
+        NC_FAIL_MSG_RETVAL( false, nullptr, std::format( "Service '{}' could not be resolved", p_name ).c_str() );
     }
 
-    Error init_all( ConfFile& cfg_file )
+    Error init_all( const Ref<CfgFile>& cfg_file )
     {
         for (auto& [_, s] : services) {
             NC_LOG_DEBUG( "Initializing service: {}", s->get_class_name() );

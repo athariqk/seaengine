@@ -172,11 +172,11 @@ void WaveGenerator::create_pipelines( RenderService& p_renderer, Scene& p_scene 
         return res ? res->prepare( p_scene ) : RID();
     };
 
-    const RID sh_spectrum  = load_shader( "shaders/compute/spectrum_compute.slang" );
-    const RID sh_modulate  = load_shader( "shaders/compute/spectrum_modulate.slang" );
-    const RID sh_fft       = load_shader( "shaders/compute/fft_compute.slang" );
-    const RID sh_transpose = load_shader( "shaders/compute/transpose.slang" );
-    const RID sh_unpack    = load_shader( "shaders/compute/fft_unpack.slang" );
+    const RID sh_spectrum  = load_shader( "shaders/compute/spectrum_compute.nshd" );
+    const RID sh_modulate  = load_shader( "shaders/compute/spectrum_modulate.nshd" );
+    const RID sh_fft       = load_shader( "shaders/compute/fft_compute.nshd" );
+    const RID sh_transpose = load_shader( "shaders/compute/transpose.nshd" );
+    const RID sh_unpack    = load_shader( "shaders/compute/fft_unpack.nshd" );
 
     {
         gfx::ResourceMappingEntry entries[] = {

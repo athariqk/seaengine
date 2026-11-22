@@ -939,8 +939,8 @@ RID DiligentGfxImpl::buffer_create( const gfx::BufferDesc& p_desc )
 
     NC_LOG_DEBUG_C(
         log::GRAPHICS, "NEW buffer object RID={} name='{}' size={} usage='{}' bind='{}' cpu_access='{}'", handle.value,
-        p_desc.debug_name, p_desc.size, TypeDB::get_enum_name( &p_desc.usage ), TypeDB::get_enum_name( &p_desc.bind_mask ),
-        TypeDB::get_enum_name( &p_desc.cpu_access_mask )
+        p_desc.debug_name, p_desc.size, TypeDB::get_enum_name( &p_desc.usage ),
+        TypeDB::get_enum_name( &p_desc.bind_mask ), TypeDB::get_enum_name( &p_desc.cpu_access_mask )
     );
 
     return handle;
@@ -1161,7 +1161,7 @@ RID DiligentGfxImpl::resource_mapping_create( Span<const gfx::ResourceMappingEnt
     return handle;
 }
 
-void DiligentGfxImpl::resource_mapping_add_entry(
+void DiligentGfxImpl::resource_mapping_set_entry(
     RID p_mapping, const gfx::ResourceMappingEntry& p_entry, bool p_is_unique
 )
 {

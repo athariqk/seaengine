@@ -20,6 +20,11 @@ Mat3f Mat3f::identity()
 
 // -----------------------------------------------------------
 
+Mat4f::Mat4f( float p_ident ) noexcept
+{
+    *this = identity( p_ident );
+}
+
 float* Mat4f::data()
 {
     return &col0.x;
@@ -39,30 +44,32 @@ float* Mat4f::write( int column, int row )
     return data() + column * 4 + row;
 }
 
-Mat4f Mat4f::identity()
+Mat4f Mat4f::identity( float p_value ) noexcept
 {
     // clang-format off
         return Mat4f(
-            Vec4f( 1.0f, 0.0f, 0.0f, 0.0f ),
-			Vec4f( 0.0f, 1.0f, 0.0f, 0.0f ),
-			Vec4f( 0.0f, 0.0f, 1.0f, 0.0f ),
-            Vec4f( 0.0f, 0.0f, 0.0f, 1.0f )
+            Vec4f( p_value, 0.0f, 0.0f, 0.0f ),
+			Vec4f( 0.0f, p_value, 0.0f, 0.0f ),
+			Vec4f( 0.0f, 0.0f, p_value, 0.0f ),
+            Vec4f( 0.0f, 0.0f, 0.0f, p_value )
         );
     // clang-format on
 }
 
-Mat4f Mat4f::orthographic( float left, float right, float bottom, float top, float near_, float far_ )
+Mat4f Mat4f::orthographic(
+    float p_left, float p_right, float p_bottom, float p_top, float p_near, float p_far
+) noexcept
 {
-    float rml = right - left;
-    float tmb = top - bottom;
-    float fmn = far_ - near_;
+    float rml = p_right - p_left;
+    float tmb = p_top - p_bottom;
+    float fmn = p_far - p_near;
 
     // clang-format off
         return Mat4f(
             Vec4f( 2.0f / rml, 0.0f, 0.0f, 0.0f ),
 			Vec4f( 0.0f, 2.0f / tmb, 0.0f, 0.0f ),
             Vec4f( 0.0f, 0.0f, -2.0f / fmn, 0.0f ),
-            Vec4f( -( right + left ) / rml, -( top + bottom ) / tmb, -( far_ + near_ ) / fmn, 1.0f )
+            Vec4f( -( p_right + p_left ) / rml, -( p_top + p_bottom ) / tmb, -( p_far + p_near ) / fmn, 1.0f )
         );
     // clang-format on
 }

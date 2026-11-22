@@ -18,11 +18,11 @@ namespace nc {
  *
  * AABB is in mesh space.
  */
-struct REFLECT NCAPI MeshLayerDesc {
-    REFLECT uint32_t first_index = 0;
-    REFLECT uint32_t index_count = 0;
-    REFLECT int32_t base_vertex  = 0;
-    REFLECT AABB bounds;
+struct NCAPI MeshLayerDesc {
+    NC_PROPERTY() uint32_t first_index = 0;
+    NC_PROPERTY() uint32_t index_count = 0;
+    NC_PROPERTY() int32_t base_vertex  = 0;
+    NC_PROPERTY() AABB bounds;
 };
 
 /**

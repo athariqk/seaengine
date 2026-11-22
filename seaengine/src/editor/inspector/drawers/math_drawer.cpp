@@ -236,7 +236,7 @@ bool draw_matrix4f_property( PropertyDrawContext& ctx )
     for (int row = 0; row < 4; ++row) {
         ImGui::PushID( row );
         ImGui::SetNextItemWidth( -FLT_MIN );
-		changed |= widgets::drag_float_components(
+        changed |= widgets::drag_float_components(
             cols[row], widgets::DragComponentsDesc{ .count = 4, .speed = 0.01f, .compact = false }
         );
         ImGui::PopID();

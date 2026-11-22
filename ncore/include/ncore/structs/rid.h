@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <ncore.h>
+#include <ncore/core/typedefs.h>
 
 #include "../types/typedb.h"
 
@@ -16,10 +16,10 @@ namespace nc {
  *
  * The default value of RID is 0, which is considered invalid.
  */
-struct REFLECT NCAPI RID {
+struct NCAPI RID {
     constexpr static uint64_t INVALID = 0;
 
-    REFLECT uint64_t value = INVALID;
+    NC_PROPERTY() uint64_t value = INVALID;
 
     RID() = default;
     RID( uint64_t p_val ) : value( p_val ) {}
@@ -108,6 +108,7 @@ public:
     RIDPool& operator=( RIDPool&& )      = delete;
 
     template<typename... Args>
+        requires( std::constructible_from<T, Args...> )
     RID acquire( Args&&... args )
     {
         Slot* slot     = nullptr;

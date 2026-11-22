@@ -17,7 +17,6 @@
 
 #include "property_draw_context.h"
 #include "property_drawer_db.h"
-#include "utils.h"
 #include "widgets/vector_widgets.h"
 
 #include <editor/io/editor_assets.h>
@@ -86,12 +85,6 @@ void to_cstr( nc::StringView sv, char* out, size_t cap )
     const size_t n = std::min( sv.size(), cap - 1 );
     std::memcpy( out, sv.data(), n );
     out[n] = '\0';
-}
-
-const char* file_part( const char* path )
-{
-    const char* s = std::strrchr( path, '/' );
-    return s ? s + 1 : path;
 }
 
 //------------------------------------------------------------------------------
@@ -370,7 +363,7 @@ bool PropertyGrid::draw_field(
         return false;
 
     char label[96];
-    utils::pretty_name( f.name, label, sizeof label );
+    nc::types::prettify_type_name( f.name, label, sizeof label );
 
     ImGui::PushID( f.name.data(), f.name.data() + f.name.size() );
 
@@ -531,7 +524,7 @@ bool PropertyGrid::draw_record( const char* label, const nc::TypedPtr& v, int de
 
     const bool open = begin_tree_row( label, depth, depth == 0 ? ImGuiTreeNodeFlags_DefaultOpen : 0 );
     char type_name[64];
-    utils::pretty_name( rec->name ? rec->name : "", type_name, sizeof type_name );
+    nc::types::prettify_type_name( rec->name ? rec->name : "", type_name, sizeof type_name );
     ImGui::TextDisabled( "%s", type_name );
 
     return open ? draw_record_body( v, depth + 1 ) : false;
@@ -746,12 +739,12 @@ bool PropertyGrid::draw_ref( const char* label, const nc::TypedPtr& slot, int de
     const bool has        = rc != nullptr;
     const bool expandable = target && target.get_type() && target.get_type()->is_record() && depth < MAX_DEPTH;
 
-    const char* full_path = nullptr; // set when the pointee is a loaded resource
-    const char* shown     = "None";
+    nc::DataPath full_path; // set when the pointee is a loaded resource
+    nc::String shown = "None";
     if (has) {
         if (rc->is_a<nc::IResource>()) {
-            full_path = static_cast<nc::IResource*>( rc )->filepath.c_str();
-            shown     = file_part( full_path );
+            full_path = static_cast<nc::IResource*>( rc )->get_path();
+            shown     = full_path.get_filename();
         } else {
             shown = target.get_type() && target.get_type()->name ? target.get_type()->name : "nc::Object";
         }
@@ -769,7 +762,7 @@ bool PropertyGrid::draw_ref( const char* label, const nc::TypedPtr& slot, int de
     const float btn_w    = std::max( 10.0f, ImGui::GetContentRegionAvail().x - ( has ? h + st.ItemSpacing.x : 0.0f ) );
 
     char text[320];
-    std::snprintf( text, sizeof text, "%s##pick", shown );
+    std::snprintf( text, sizeof text, "%s##pick", shown.c_str() );
 
     ImGui::PushStyleVar( ImGuiStyleVar_ButtonTextAlign, ImVec2( 0.0f, 0.5f ) );
     if (!has)
@@ -780,7 +773,10 @@ bool PropertyGrid::draw_ref( const char* label, const nc::TypedPtr& slot, int de
     ImGui::PopStyleVar();
 
     if (ImGui::IsItemHovered() && has)
-        ImGui::SetTooltip( "%s\n%s", full_path ? full_path : shown, target.get_type() ? target.get_type()->name : "" );
+        ImGui::SetTooltip(
+            "%s\n%s", full_path.is_valid() ? full_path.c_str() : shown.c_str(),
+            target.get_type() ? target.get_type()->name : ""
+        );
 
     bool changed = false;
 
@@ -797,7 +793,7 @@ bool PropertyGrid::draw_ref( const char* label, const nc::TypedPtr& slot, int de
 
     if (clicked)
         ImGui::OpenPopup( "##refpicker" );
-    changed |= pick_ref_popup( ops, slot, full_path );
+    changed |= pick_ref_popup( ops, slot, full_path.c_str() );
 
     if (has) {
         ImGui::SameLine();

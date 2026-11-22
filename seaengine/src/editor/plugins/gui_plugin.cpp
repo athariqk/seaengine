@@ -39,7 +39,7 @@ void register_gui_plugin( nc::Scene& scene )
             // Fonts live in assets/fonts/*.ttf.bin, so they can only be handed to
             // ImGui from memory — the raw TTF no longer ships in the runtime tree.
             // The buffer must come from IM_ALLOC: ImGui frees it with IM_FREE (free),
-            // while BytesBuffer allocates through NcAllocator/mimalloc outside ASAN.
+            // while Blob allocates through NcAllocator/mimalloc outside ASAN.
             auto load_font = [&]( const char* p_path ) -> ImFont* {
                 auto font = io->resources->load<nc::Font>( p_path );
                 if (!font)
@@ -54,9 +54,9 @@ void register_gui_plugin( nc::Scene& scene )
                 return imgui_io.Fonts->AddFontFromMemoryTTF( buf, static_cast<int>( bytes.size() ) );
             };
 
-            load_font( "fonts/SpaceGrotesk-SemiBold.ttf" );
-            load_font( "fonts/SpaceGrotesk-Regular.ttf" );
-            imgui_io.FontDefault = load_font( "fonts/SpaceGrotesk-Medium.ttf" );
+            load_font( "fonts/SpaceGrotesk-SemiBold.nfnt" );
+            load_font( "fonts/SpaceGrotesk-Regular.nfnt" );
+            imgui_io.FontDefault = load_font( "fonts/SpaceGrotesk-Medium.nfnt" );
             if (imgui_io.Fonts->Fonts.empty())
                 imgui_io.FontDefault = imgui_io.Fonts->AddFontDefault();
 
@@ -86,7 +86,7 @@ void register_gui_plugin( nc::Scene& scene )
                 col.z       = col.z <= 0.04045f ? col.z / 12.92f : pow( ( col.z + 0.055f ) / 1.055f, 2.4f );
             }
 
-            auto shader        = io->resources->load<nc::MaterialShader>( "shaders/materials/standard_canvas.slang" );
+            auto shader        = io->resources->load<nc::MaterialShader>( "shaders/materials/editor_canvas.nmts" );
             state->canvas_item = vid->renderer->canvas_item_create();
             if (shader) {
                 // The material owns its GPU instance; the component keeps it alive.

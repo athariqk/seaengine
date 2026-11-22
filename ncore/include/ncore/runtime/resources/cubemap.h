@@ -13,6 +13,7 @@ namespace nc {
  */
 class NCAPI CubeMap : public IResource {
     NCLASS( CubeMap, IResource )
+    NRESOURCE( "ncbm" )
 
 public:
     CubeMap() = default;
@@ -32,7 +33,6 @@ public:
      */
     CubeMap( const Ref<Image>& equirect, uint32_t p_face_size = 0 );
 
-    ResourceFormatID get_format_id() const override;
     size_t get_size_bytes() const override;
 
     RID prepare( Scene& p_scene ) override;
@@ -49,9 +49,9 @@ public:
 private:
     void release() override;
 
-    REFLECT int face_size = 0;
+    NC_PROPERTY() int face_size = 0;
     // 6 faces stored contiguously (face_size * face_size * 4 bytes each).
-    REFLECT BytesBuffer pixels;
+    NC_PROPERTY() Blob pixels;
 
     RenderService* renderer = nullptr;
 };

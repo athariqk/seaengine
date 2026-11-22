@@ -1,7 +1,7 @@
 #pragma once
 
-#include <ncore/types/types.h>
 #include <ncore/runtime/ecs/ecs_component.h>
+#include <ncore/types/types.h>
 
 #include <microcosmos/Genes.h>
 

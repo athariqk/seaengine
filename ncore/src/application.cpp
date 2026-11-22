@@ -14,11 +14,11 @@
 #include <ncore/core/memory.h>
 #include <ncore/game_world.h>
 #include <ncore/object/reference.h>
+#include <ncore/runtime/io/resource_factory.h>
 #include <ncore/runtime/register_base_types.h>
 #include <ncore/runtime/scene.h>
 #include <ncore/services/audio/audio_service.h>
 #include <ncore/services/events/event_bus.h>
-#include <ncore/services/io/asset_service.h>
 #include <ncore/services/io/input_service.h>
 #include <ncore/services/servicedb.h>
 #include <ncore/services/video/render_service.h>
@@ -47,13 +47,17 @@ Error Application::init()
 
     register_base_types();
     TypeDB::initialize();
+    register_resource_types();
 
-    context.config.load( context.app_desc.config_file );
-    auto log_cfg = context.config.read<cfg::Log>();
+    context.config = Ref<CfgFile>::create( context.app_desc.config_file );
+
+    cfg::Log log_cfg;
+    if (auto r = context.config->read( log_cfg ); r != Error::OK)
+        return r;
 
     // Set up logging
-    log::Logger::get_instance().add_sink( Ref<log::FileSink>::create( log_cfg.file_path ) );
-    log::Logger::get_instance().set_level( log::Level( log_cfg.level ) );
+    log::Logger::get().add_sink( Ref<log::FileSink>::create( log_cfg.file_path ) );
+    log::Logger::get().set_level( log::Level( log_cfg.level ) );
     log::Level min_lvl = log::Level( log_cfg.level );
     if (!log_cfg.overrides.empty()) {
         std::istringstream stream( log_cfg.overrides );
@@ -63,7 +67,7 @@ Error Application::init()
             if (sep != std::string::npos) {
                 auto cat = pair.substr( 0, sep );
                 auto lvl = std::stoi( pair.substr( sep + 1 ) );
-                log::Logger::get_instance().set_level( cat, log::Level( lvl ) );
+                log::Logger::get().set_level( cat, log::Level( lvl ) );
                 if (lvl < static_cast<int>( min_lvl ))
                     min_lvl = log::Level( lvl );
             }
@@ -193,7 +197,6 @@ void Application::register_services()
     input    = context.services.provide<InputService>();
     renderer = context.services.provide<RenderService>();
     context.services.provide<AudioService>();
-    context.services.provide<AssetService>(); // TODO: opt out of this
 }
 
 void Application::unregister_services()

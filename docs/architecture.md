@@ -43,11 +43,11 @@ ncore/                              Engine library (nc::), shared: ncore.dll / n
     core/ object/ runtime/ services/ structs/ types/ utils/
     backends/{diligent,flecs,sdl,slang,stb,truetype}/
   external/                        Vendored: Diligent, flecs, SDL3, Slang, stb, freetype, …
-  assets/                          Engine raw assets (*.slang, textures, fonts, audio)
+  (no runtime asset tree; ncore has no data/ yet)
 
 seaengine/                         Application (sea::), single target `seaengine`
   main.cpp                         Entry: parses --editor, creates SeaEngineApp/MainScene
-  seaengine.ini                    Unified config ([WindowSettings], [RenderSettings], [Water],
+  settings.cfg                    Unified config ([WindowSettings], [RenderSettings], [Water],
                                    [Water.Cascade0..], [Log], [Assets])
   src/
     main_scene.h/.cpp              Flycam system, camera, skybox, water, editor bootstrap
@@ -65,11 +65,13 @@ seaengine/                         Application (sea::), single target `seaengine
       fs/                          path utilities
       backends/imgui/              style + utils
   external/                        Vendored: ImGui, ImGuizmo, FreeType
-  assets/                          App raw assets
+  data/                            App raw sources (shaders/, images/, fonts/)
 
 tools/
-  reflection_gen/                  RTTI codegen (runs at build time; generates *.gen.h)
-  resource_compiler/               Raw asset → .bin compiler (used by asset_pipeline)
+  cppreflector/                  RTTI codegen (runs at build time; generates *.gen.h)
+  asset_compiler/                  Raw folder → .pak compiler (assetc, used by asset_pipeline)
+
+scripts/                           Build helpers invoked from CMake (generate_reflection.py, compile_assets.py)
 
 legacy/                            Archived prototypes (eons-game, premake). NOT built.
 .scratch/                          Specs + issue tickets (see docs/agents/issue-tracker.md)
@@ -121,7 +123,7 @@ Notes:
 ## Resource → renderer pipeline
 
 ```
-ResourceLoader::load<T>(path)          deserialize .bin via ResourceArchive
+ResourceLoader::load<T>(path)          resolve data:// → pack + entry, ResourcePack::load
   → IResource (CPU data + Ref<T> deps)
   → IResource::prepare(Scene&)         build neutral descriptor, call RenderService
       Mesh            → MeshUploadDesc
@@ -142,7 +144,7 @@ ResourceLoader::load<T>(path)          deserialize .bin via ResourceArchive
 ## Ocean subsystem (`seaengine/src/water/`)
 
 ```
-[Water] + [Water.Cascade*] in seaengine.ini
+[Water] + [Water.Cascade*] in settings.cfg
   → register_water_sim(scene)          creates WaterSimComponent node + cameras/update system
   → WaveGenerator::init_gpu()          allocates spectrum/FFT textures + compute PSOs
   → WaveGenerator::update(dt)          per frame: JONSWAP spectrum → modulate → Stockham FFT
@@ -163,11 +165,12 @@ Known limit (see `docs/adr/0001-world-precision.md`): the scene is float32 world
 
 ## Asset pipeline
 
-- Raw sources: `ncore/assets/` and `seaengine/assets/` (`*.slang`, images, fonts, audio).
-- `asset_pipeline` (ALL target) runs `resource_compiler` over them and writes `<name>.bin` into
-  `bin/<Config>/assets/`. Raw originals are never staged.
-- Slang `#include` resolution reads raw sources from the asset dirs via `--search-paths`.
-- `.ini` files are copied at build time (e.g. `seaengine.ini` → next to the executable).
+- Raw sources: `seaengine/data/` (`shaders/`, `images/`, `fonts/`).
+- `asset_pipeline` (ALL target) runs `assetc` once per top-level folder and writes
+  `bin/<Config>/data/<folder>.pak` plus `manifest.txt`. Raw originals never ship.
+- Compiled extensions: `.slang` → `.nshd`, images → `.nimg`, `.equirect` → `.ncbm`, fonts → `.nfnt`.
+- Slang `#include` resolution reads raw sources via assetc `--search-root` (the data dir).
+- `.ini` files are copied at build time (e.g. `settings.cfg` → next to the executable).
 
 ## Where to add things
 
@@ -179,5 +182,5 @@ Known limit (see `docs/adr/0001-world-precision.md`): the scene is float32 world
 | New resource type | header under `runtime/resources/`, `prepare()`/`release()`, archive format id, `ncore.hpp`, both CMake lists |
 | New app system/content | `seaengine/src/**` + list it in `seaengine/CMakeLists.txt` (add headers too: reflection codegen globs `src/**/*.h`) |
 | New editor panel | `seaengine/src/editor/panels/` + register in `editor.cpp` |
-| New config knob | `seaengine.ini` + read via `get_app_ctx()->config` |
-| New asset kind | `tools/resource_compiler` backend + `cmake/CompileAssets.cmake` |
+| New config knob | `settings.cfg` + read via `get_app_ctx()->config` |
+| New asset kind | `tools/assetc` backend + `scripts/compile_assets.py` |
