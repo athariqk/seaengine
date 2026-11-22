@@ -8,12 +8,6 @@ Copyright: 2025 Sander Mertens
 License: Expat
 
 Files:
-	external/incbin/*
-Comment: inifile-cpp
-Copyright: 2015 Fabian Meyer
-License: Expat
-
-Files:
 	external/inifile-cpp/inicpp.h
 Comment: inifile-cpp
 Copyright: 2015 Fabian Meyer
