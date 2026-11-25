@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: water.slang
 // adapted from: https://github.com/2Retr0/GodotOceanWaves/blob/main/assets/shaders/spatial/water.gdshader
 
 import spatial;
@@ -68,6 +72,7 @@ struct WaterBRDF : IBRDF {
 public struct WaterMaterial : ISpatialMaterial {
     Texture2DArray<float4> displacementMap;
     Texture2DArray<float4> normalMap;
+    TextureCube skyMap;
     SamplerState sampler;
 
     [Color] uniform float4 waterColor;
@@ -148,6 +153,7 @@ public struct WaterMaterial : ISpatialMaterial {
         // Distance from the camera (the water follows the camera, so this must not be
         // measured from the world origin).
         float dist = length((g.WorldPos - get_camera_position()).xz);
+        float3 V = normalize(get_camera_position() - g.WorldPos);
 
         // Gradient (xy) and foam (z) accumulated over cascades
         float3 gradient = 0;
@@ -163,7 +169,6 @@ public struct WaterMaterial : ISpatialMaterial {
 
         gradient *= lerp(0.015, normalStrength, exp(-dist * 0.0005));
         float3 N = normalize(float3(-gradient.x, 1.0, -gradient.y));
-        float3 V = normalize(get_camera_position() - g.WorldPos);
 
         float foam_factor = smoothstep(0.0, 1.0, gradient.z * 0.75);
         float fresnel = lerp(pow(saturate(1.0 - dot(V, N)), 5.0 * exp(-2.69 * roughness)) / (1.0 + 22.7 * pow(roughness, 1.5)), 1.0, REFLECTANCE);
@@ -173,7 +178,7 @@ public struct WaterMaterial : ISpatialMaterial {
         o.Alpha = 1.0;
         o.Metallic = 0.0;
         o.Roughness = (1.0 - fresnel) * foam_factor + 0.4; // Roughness is proportional to foam/fog amount and fresnel.
-        //o.Emission = envMap.Sample(sampler, reflect(-V, N)).rgb * fresnel * envStrength;
+        o.Emission = skyMap.Sample(sampler, reflect(-V, N)).rgb * fresnel * envStrength;
         o.Vertex = g;
         o.Vertex.Normal = N;
         o.Vertex.Custom.y = fresnel;

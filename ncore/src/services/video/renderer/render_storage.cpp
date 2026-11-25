@@ -1,9 +1,10 @@
+#include "render_storage.h"
+
 #include <algorithm>
 #include <cstring>
 #include <format>
 
 #include <ncore/services/video/gfx_interface.h>
-#include <ncore/services/video/renderer/render_storage.h>
 #include <ncore/services/video/renderer/vertex_format.h>
 #include <ncore/utils/assert.h>
 #include <ncore/utils/log.h>
@@ -52,6 +53,13 @@ bool RenderStorage::PSOKey::operator==( const PSOKey& o ) const
             return false;
     }
     return true;
+}
+
+RenderStorage::RenderStorage( GfxInterface* p_gfx_api ) : gfx_api( p_gfx_api ) {}
+
+RenderStorage::~RenderStorage()
+{
+    shutdown();
 }
 
 RID RenderStorage::get_render_pipeline_or_create( const PSOKey& key )
@@ -803,6 +811,33 @@ bool RenderStorage::mesh_get_layer( RID p_gpu_mesh, uint32_t p_index, MeshLayerD
     return true;
 }
 
+void RenderStorage::mesh_set_layer( RID p_gpu_mesh, uint16_t p_layer )
+{
+    auto* mesh = meshes.get_or_fail( p_gpu_mesh );
+    if (mesh->layer_count == 0) {
+        mesh->active_layer = 0;
+        return;
+    }
+    mesh->active_layer = std::min<uint16_t>( p_layer, static_cast<uint16_t>( mesh->layer_count - 1 ) );
+}
+
+uint16_t RenderStorage::mesh_get_active_layer( RID p_gpu_mesh )
+{
+    return meshes.get_or_fail( p_gpu_mesh )->active_layer;
+}
+
+// ---------------------------------------------------------------------------
+
+RID RenderStorage::get_spatial_push_const_binding()
+{
+    return spatial_push_binding;
+}
+
+RID RenderStorage::get_canvas_push_const_binding()
+{
+    return canvas_push_binding;
+}
+
 // ---------------------------------------------------------------------------
 
 bool RenderStorage::is_rid_owned( RID rid )
@@ -835,15 +870,6 @@ void RenderStorage::flush_pending_destroys()
             is_bound_valid = false;
     }
     pending_destroys.clear();
-}
-
-void RenderStorage::set_graphics_api( GfxInterface* p_gfx_api )
-{
-    if (gfx_api == p_gfx_api)
-        return;
-
-    gfx_api = p_gfx_api;
-    ++device_revision;
 }
 
 void RenderStorage::shutdown()
@@ -887,8 +913,8 @@ void RenderStorage::shutdown()
     default_sampler         = RID::INVALID;
 
     // The device this storage talked to is gone.
-    gfx_api = nullptr;
     ++device_revision;
+    gfx_api = nullptr;
 }
 
 // ---------------------------------------------------------------------------

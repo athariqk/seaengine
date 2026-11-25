@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: lighting.slang
+
 implementing spatial;
 
 // Code inspiration taken from https://github.com/shader-slang/slang/blob/master/examples/model-viewer

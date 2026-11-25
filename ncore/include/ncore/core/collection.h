@@ -186,10 +186,12 @@ public:
     }
 
     /**
-     * @brief Free all objects in memory and reset the internal arena.
-     * This calls object destructors.
+     * @brief Destroys every live object, then resets the pool to its empty state.
      *
-     * NOTE: This does not destroy the arena itself.
+     * Calls T's destructor on each live object, clears the free list, and resets
+     * the underlying arena so its slots can be reused.
+     *
+     * NOTE: This does not free the pool's allocated memory.
      */
     void release_all()
     {
@@ -206,8 +208,16 @@ public:
     }
 
     /**
-     * @brief Reset the internal arena but does not free memory nor call destructors.
-     * Otherwise, use release_all().
+     * @brief Resets the pool to its empty state without destroying objects.
+     *
+     * Clears the free list and resets the underlying arena so its slots can be
+     * reused. T's destructor is NOT called for live objects, so any resources
+     * they own are leaked.
+     *
+     * All pointers previously returned by acquire() become invalid.
+     *
+     * Use this only when T is trivially destructible or its resources are managed
+     * elsewhere. Otherwise, use release_all().
      */
     void reset()
     {

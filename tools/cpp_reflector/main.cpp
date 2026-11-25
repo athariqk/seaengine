@@ -301,7 +301,7 @@ int main( int argc, const char** argv )
         std::string note;
         if (result.records.empty()) {
             content = generate_empty_reflection_header( source, make_guard_macro( out_path ) );
-            note    = "no reflectable classes";
+            note    = "no reflectables";
         } else {
             content        = generate_reflection_header( result, source, make_guard_macro( out_path ) );
             const size_t n = result.records.size();

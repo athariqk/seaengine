@@ -8,46 +8,11 @@
 #include <ncore/runtime/scene.h>
 
 #include <editor/editor_components.h>
-#include <editor/io/editor_assets.h>
 
 namespace sea::editor {
 
-namespace {
-
-// Spawn a node rendering a mesh asset (drag-drop from the asset list). Queued
-// through Scene: entity creation cannot happen while the ECS runs. The mesh is
-// resolved through EditorAssets on the main thread and captured by the task.
-bool spawn_mesh_from_asset( EditorAssets& assets, nc::Node& parent, nc::StringView path )
-{
-    const nc::EcsEntity parent_id = parent.get_id();
-    const nc::String asset_path( path.data(), path.size() );
-
-    nc::Ref<nc::Mesh> mesh = assets.load<nc::Mesh>( asset_path );
-    if (!mesh)
-        return false;
-
-    auto scene = parent.get_scene();
-    scene->queue_task( [&scene, parent_id, asset_path, mesh_handle = std::move( mesh )]() {
-        auto* parent_node = scene->get_node_from_entity( parent_id );
-        if (!parent_node)
-            return;
-
-        const std::string stem = std::filesystem::path( asset_path.c_str() ).stem().string();
-
-        // The mesh resource owns its geometry and material; the entity only
-        // stores the reference (resolved lazily by the render systems).
-        auto node = parent_node->create_child( nc::String( stem.c_str() ) );
-        node->add_component<nc::Transform3DComponent>();
-        node->add_component<nc::MeshInstanceComponent>( nc::MeshInstanceComponent{ .mesh = mesh_handle } );
-    } );
-
-    return true;
-}
-
-} // namespace
-
-SceneTreePanel::SceneTreePanel( EditorSelection& p_selection, EditorAssets& p_assets ) :
-    EditorPanel( "Scene Tree", DockSlot::LEFT_UPPER ), selection( p_selection ), assets( p_assets )
+SceneTreePanel::SceneTreePanel( EditorSelection& p_selection ) :
+    EditorPanel( "Scene Tree", DockSlot::LEFT_UPPER ), selection( p_selection )
 {}
 
 void SceneTreePanel::draw_contents( nc::Scene& p_scene )
@@ -67,9 +32,6 @@ void SceneTreePanel::draw_contents( nc::Scene& p_scene )
                 dragged->reparent_to( root );
         }
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload( "ASSET_PATH" )) {
-            const AssetEntry* entry = assets.find( static_cast<const char*>( payload->Data ) );
-            if (entry && entry->kind == AssetKind::MESH && root)
-                spawn_mesh_from_asset( assets, *root, nc::StringView( entry->path ) );
         }
         ImGui::EndDragDropTarget();
     }
@@ -173,9 +135,6 @@ void SceneTreePanel::draw_node( nc::Node& node, nc::Scene& p_scene )
                 dragged->reparent_to( &node );
         }
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload( "ASSET_PATH" )) {
-            const AssetEntry* entry = assets.find( static_cast<const char*>( payload->Data ) );
-            if (entry && entry->kind == AssetKind::MESH)
-                spawn_mesh_from_asset( assets, node, nc::StringView( entry->path ) );
         }
         ImGui::EndDragDropTarget();
     }

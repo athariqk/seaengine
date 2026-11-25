@@ -17,7 +17,6 @@ struct IRefOps;
 
 namespace sea::editor {
 
-class EditorAssets;
 class PropertyDrawerDB;
 
 /**
@@ -30,7 +29,7 @@ class PropertyDrawerDB;
 class PropertyGrid {
 public:
     PropertyGrid(
-        nc::Scene& p_scene, EditorAssets* assets NC_LIFETIME_BOUND, PropertyDrawerDB* drawers NC_LIFETIME_BOUND,
+        nc::Scene& p_scene, PropertyDrawerDB* drawers NC_LIFETIME_BOUND,
         nc::Span<nc::Ref<InspectorPlugin>> active_plugins NC_LIFETIME_BOUND
     );
 
@@ -88,13 +87,10 @@ private:
     bool draw_vector( const char* label, const nc::TypedPtr& value, int depth );
     bool draw_array( const char* label, const nc::types::TypeInfo* elem, void* base, size_t count, int depth );
     bool draw_ref( const char* label, const nc::TypedPtr& slot, int depth );
-    bool pick_ref_popup( const nc::types::IRefOps* ops, const nc::TypedPtr& slot, const char* current_path );
-    bool assign_ref_path( const nc::types::IRefOps* ops, const nc::TypedPtr& slot, nc::StringView path );
 
     static bool is_object_derived( const nc::types::TypeInfo* type );
     static const nc::types::RecordInfo* resolve_record_info( const nc::types::TypeInfo* static_type, void* instance );
 
-    EditorAssets* assets      = nullptr;
     PropertyDrawerDB* drawers = nullptr;
     nc::Scene& scene;
     nc::Span<nc::Ref<InspectorPlugin>> inspector_plugins;

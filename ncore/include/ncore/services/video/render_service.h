@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: render_service.h
+
 #pragma once
 
 #include <memory>
@@ -12,8 +17,7 @@
 #include "gfx_interface.h"
 #include "renderer/material_desc.h"
 #include "renderer/mesh_desc.h"
-#include "renderer/render_context.h"
-#include "renderer/render_storage.h"
+#include "renderer/render_stats.h"
 #include "renderer/render_type.h"
 #include "renderer/shader_program_desc.h"
 #include "renderer/texture_desc.h"
@@ -36,6 +40,9 @@ public:
     {
         return settings;
     }
+
+    RenderService();
+    ~RenderService() override;
 
     Error init( const Ref<CfgFile>& p_cfg_file ) override;
     void shutdown() override;
@@ -150,6 +157,7 @@ public:
      * @return A new RID handle to the mesh buffer object.
      */
     RID mesh_create( const MeshUploadDesc& p_desc );
+    void mesh_set_layer( RID p_mesh, uint16_t p_layer );
 
     RID compute_pipeline_create( RID p_shader, Span<const RID> p_resource_sets );
     void compute_pipeline_bind( RID pipeline );
@@ -161,25 +169,15 @@ public:
      */
     void compute_dispatch( uint32_t x, uint32_t y, uint32_t z );
 
-    struct CameraAttribs {
-        Mat4f transform = Mat4f::identity();
-        float fov       = 1.5708f; // a.k.a angle-of-view (in radians).
-        float z_near    = 0.1f;    // Near clipping plane.
-        float z_far     = 100.0f;  // Far clipping plane.
-        Vec2i display_size;
-
-        // cached perspective projection.
-        // recomputed only when the projection inputs change.
-        Mat4f cached_proj;
-        float cached_fov     = -1.0f;
-        float cached_znear   = 0.0f;
-        float cached_zfar    = 0.0f;
-        Vec2i cached_display = {};
-    };
-
     RID camera_create();
-    CameraAttribs* camera_attribs_get( RID camera );
-    Mat4f camera_perspective_get( RID camera );
+    void camera_set_transform( RID camera, const Mat4f& p_transform );
+    /**
+     * @brief Set the projection inputs of a spatial camera.
+     */
+    void camera_set_projection( RID camera, float p_fov, float p_z_near, float p_z_far );
+    void camera_set_display_size( RID camera, Vec2i p_size );
+    Mat4f camera_get_transform( RID camera );
+    Mat4f camera_get_perspective_proj( RID camera );
 
     RID spatial_item_create();
     void spatial_item_set_mesh( RID p_spatial_item, RID p_gpu_mesh );
@@ -190,11 +188,15 @@ public:
     void spatial_item_set_transform( RID p_spatial_item, const Mat4f& p_transform );
     void spatial_item_set_material( RID p_spatial_item, RID p_material );
     /**
-     * @brief Draw a spatial (3D) item.
-     *
-     * Pushes a new 3D draw command to the draw list to be rendered next frame.
+     * @brief Set the default instance count used when spatial_item_draw() passes 0.
      */
-    void spatial_item_draw( RID p_spatial_item, uint16_t p_layer_index = 0, uint32_t p_instancing = 1 );
+    void spatial_item_set_instancing( RID p_spatial_item, uint32_t p_instance_count );
+    /**
+     * @brief Queue a spatial (3D) item to be rendered next frame.
+     * @param p_layer_index Mesh layer, or 0xFFFF to use the mesh's active layer.
+     * @param p_instance_count Instance count override, or 0 to use the item's default.
+     */
+    void spatial_item_draw( RID p_spatial_item, uint16_t p_layer_index = 0xFFFF, uint32_t p_instance_count = 0 );
 
     RID canvas_item_create();
     void canvas_item_set_material( RID p_canvas_item, RID p_material );
@@ -219,41 +221,33 @@ public:
     );
 
     /**
-     * @brief Prepare a new frame. Must be called once before render_spatial_target().
+     * @brief Prepare a new frame. Must be called once before render_view().
      */
     void prepare_frame( float delta_time );
 
     /**
-     * @brief Describes one spatial render pass of a camera.
+     * @brief Describes one composited view.
      */
-    struct RenderSpatialDesc {
+    struct RenderViewDesc {
         RID color_texture; // Target color render_texture RID. Uses the primary swapchain if unset.
-        RID depth_texture; // Target depth render_texture RID.
-        Rect2i rectangle;  // Target render dimensions.
+        RID depth_texture; // Target depth render_texture RID. Ignored for the primary swapchain.
+        Rect2i rectangle;  // Target render dimensions. Zero size falls back to the target size.
         Color clear_color = Color( 0, 0, 0, 255 );
         bool clear        = true;
-        RID camera; // A spatial camera.
+        RID camera;              // A spatial camera. Invalid RID skips the spatial pass.
+        bool draw_canvas = true; // Draw the queued canvas items after the spatial pass.
     };
 
     /**
-     * @brief Describes a canvas render pass.
+     * @brief Compose one view into the described target.
+     *
+     * Resolves the target once, then invokes the spatial renderer (if a camera is
+     * given) followed by the canvas renderer (if draw_canvas is set).
      */
-    struct RenderCanvasDesc {
-        RID screen_texture; // Target render_texture RID. Uses the primary swapchain if unset.
-        Vec2i size;         // Required for off-screen targets. Ignored for the swapchain.
-    };
+    void render_view( const RenderViewDesc& p_desc );
 
     /**
-     * @brief Execute one spatial render operation into the described target.
-     */
-    void render_spatial_target( const RenderSpatialDesc& p_desc );
-    /**
-     * @brief Execute one canvas render operation into the described target.
-     */
-    void render_canvas_target( const RenderCanvasDesc& p_desc );
-
-    /**
-     * @brief Present and end the frame. Must be called after all render_spatial_target() calls.
+     * @brief Present and end the frame. Must be called after all render_view() calls.
      */
     void present();
 
@@ -266,17 +260,6 @@ public:
     bool destroy_rid( RID rid );
 
     /**
-     * @brief Monotonic counter of the graphics device generation.
-     *
-     * Resources compare the value they prepared against to decide whether their
-     * handles are still valid on the current device.
-     */
-    uint32_t get_device_revision() const
-    {
-        return storage.get_device_revision();
-    }
-
-    /**
      * @brief Return the internal render hardware interface for advanced use.
      */
     GfxInterface* get_graphics_api() NC_LIFETIME_BOUND
@@ -285,87 +268,27 @@ public:
     }
 
     /**
-     * @brief Return the internal render context for advanced use.
+     * @brief Monotonic counter of the graphics device generation.
+     *
+     * Resources compare the value they prepared against to decide whether their
+     * handles are still valid on the current device.
      */
-    RenderContext* get_context() NC_LIFETIME_BOUND
-    {
-        return &ctx;
-    }
-
-    struct RenderStats {
-        static constexpr int MAX_PASS_TIMESTAMPS = 8;
-
-        // Per-frame render-pass durations (one entry per render_spatial_target call) in ms.
-        // Only pass_count entries are valid.
-        uint32_t pass_count                          = 0;
-        const char* pass_name[MAX_PASS_TIMESTAMPS]   = {};
-        double pass_duration_ms[MAX_PASS_TIMESTAMPS] = {};
-    };
+    uint32_t get_device_revision() const;
 
     /**
      * @brief Return the render statistics result for one frame.
      */
-    RenderStats get_stats() const
-    {
-        return m_stats;
-    }
+    RenderStats get_stats() const;
 
 private:
-    void ensure_canvas_vertex_buf_( uint32_t p_needed_verts );
-    void ensure_canvas_index_buf_( uint32_t p_needed_ids );
-    Mat4f camera_perspective_get_impl( CameraAttribs& attribs );
-
     RenderSettings settings;
     Ptr<GfxInterface> gfx_api;
-    RID gfx_device_ctx;    // The handle of current RHI device context for gfx ops
-    RenderContext ctx;
-    RenderStorage storage; // Access to high-level GPU-bound resources.
+    RID gfx_device_ctx; // The handle of current RHI device context for gfx ops
     HashSet<RID> swapchains;
     RID primary_swapchain;
-    RIDPool<CameraAttribs> cameras{ 16 };
-    float time    = 0.0f;
-    float last_dt = 0.0f;
 
-    class GpuTimerScope {
-    public:
-        GpuTimerScope( RenderService& p_rs NC_LIFETIME_BOUND, const char* p_name );
-        ~GpuTimerScope();
-        GpuTimerScope( const GpuTimerScope& )            = delete;
-        GpuTimerScope& operator=( const GpuTimerScope& ) = delete;
-
-    private:
-        RenderService& rs;
-        uint32_t slot = 0;
-        bool active   = false;
-    };
-    RenderStats m_stats;
-
-    // Canvas
-    RID canvas_vbo;
-    RID canvas_ibo;
-    uint32_t canvas_vbo_size = 0;
-    uint32_t canvas_ibo_size = 0;
-
-    struct SpatialInstanceData {
-        Mat4f model_matrix;
-        Mat4f normal_matrix;
-    };
-
-    // Keeps the C++ block, the size Diligent publishes to VkPushConstantRange, and
-    // ConstantBuffer<SpatialInstance> in spatial.slang in lockstep.
-    static_assert(
-        sizeof( SpatialInstanceData ) == RenderStorage::SPATIAL_PUSH_CONSTANT_UINTS * 4,
-        "SpatialInstanceData must match spatial.slang SpatialInstance and SPATIAL_PUSH_CONSTANT_UINTS"
-    );
-
-    struct CanvasInstanceData {
-        Mat4f view_proj_matrix; // 2D ortho projection for the canvas pass
-    };
-
-    static_assert(
-        sizeof( CanvasInstanceData ) == RenderStorage::CANVAS_PUSH_CONSTANT_UINTS * 4,
-        "CanvasInstanceData must match canvas.slang CanvasInstance and CANVAS_PUSH_CONSTANT_UINTS"
-    );
+    struct Impl;
+    Ptr<Impl> pImpl;
 };
 
 } // namespace nc

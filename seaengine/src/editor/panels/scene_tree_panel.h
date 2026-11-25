@@ -10,7 +10,6 @@ class Scene;
 
 namespace sea::editor {
 
-class EditorAssets;
 class EditorSelection;
 
 /**
@@ -18,7 +17,7 @@ class EditorSelection;
  */
 class SceneTreePanel final : public EditorPanel {
 public:
-    SceneTreePanel( EditorSelection& p_selection NC_LIFETIME_BOUND, EditorAssets& p_assets NC_LIFETIME_BOUND );
+    SceneTreePanel( EditorSelection& p_selection NC_LIFETIME_BOUND );
 
     void draw_contents( nc::Scene& p_scene ) override;
 
@@ -30,7 +29,6 @@ private:
     void draw_rename_modal( nc::Scene& p_scene );
 
     EditorSelection& selection;
-    EditorAssets& assets;
 
     nc::EcsEntity rename_entity = nc::INVALID_ENTITY_ID;
     char rename_buf[256]        = {};

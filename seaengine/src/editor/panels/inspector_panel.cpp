@@ -17,7 +17,6 @@
 #include <editor/editor_selection.h>
 #include <editor/fs/utils.h>
 #include <editor/inspector/property_grid.h>
-#include <editor/io/editor_assets.h>
 
 namespace sea::editor {
 
@@ -65,27 +64,10 @@ void draw_badge( const char* text, ImU32 color )
     ImGui::Dummy( ImVec2( end.x - p.x, end.y - p.y ) );
 }
 
-ImU32 status_color( AssetStatus s )
-{
-    switch (s) {
-        case AssetStatus::READY:
-            return IM_COL32( 110, 200, 120, 255 );
-        case AssetStatus::DIRTY:
-            return IM_COL32( 235, 200, 90, 255 );
-        case AssetStatus::MISSING_SOURCE:
-            return IM_COL32( 150, 150, 150, 255 );
-        case AssetStatus::COMPILING:
-            return IM_COL32( 100, 170, 240, 255 );
-        default:
-            return IM_COL32( 240, 100, 90, 255 );
-    }
-}
-
 } // namespace
 
-InspectorPanel::InspectorPanel( EditorSelection& p_selection, EditorAssets& p_assets, PropertyDrawerDB& p_drawers ) :
-    EditorPanel( "Inspector", DockSlot::RIGHT_UPPER ), selection( p_selection ), assets( p_assets ),
-    property_drawers( p_drawers )
+InspectorPanel::InspectorPanel( EditorSelection& p_selection, PropertyDrawerDB& p_drawers ) :
+    EditorPanel( "Inspector", DockSlot::RIGHT_UPPER ), selection( p_selection ), property_drawers( p_drawers )
 {}
 
 void InspectorPanel::add_plugin( const nc::Ref<InspectorPlugin>& p_plugin )
@@ -316,138 +298,11 @@ void InspectorPanel::draw_add_component( nc::Node& p_node )
     ImGui::EndPopup();
 }
 
-void InspectorPanel::draw_asset( nc::Scene& p_scene, nc::StringView p_path )
-{
-    const AssetEntry* entry = assets.find( p_path );
-    if (!entry) {
-        ImGui::TextDisabled( "Asset not found in the index" );
-        if (ImGui::Button( "Deselect" ))
-            selection.clear();
-        return;
-    }
-
-    bool deselect = false;
-    ImGui::PushID( entry->path.c_str() );
-
-    // ---- Header: name, folder, badges -----------------------------------------
-    const char* full  = entry->path.c_str();
-    const char* slash = std::strrchr( full, '/' );
-    const char* name  = slash ? slash + 1 : full;
-
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted( name );
-    const float bw = ImGui::GetFrameHeight();
-    ImGui::SameLine( ImGui::GetContentRegionMax().x - bw );
-    if (ImGui::Button( "x##deselect", ImVec2( bw, bw ) ))
-        deselect = true;
-    ImGui::SetItemTooltip( "Deselect" );
-
-    if (slash)
-        ImGui::TextDisabled( "%.*s", static_cast<int>( slash - full ), full );
-
-    const nc::StringView kind = asset_kind_name( entry->kind );
-    char kind_buf[32];
-    std::snprintf( kind_buf, sizeof kind_buf, "%.*s", static_cast<int>( kind.size() ), kind.data() );
-    draw_badge( kind_buf, IM_COL32( 150, 170, 230, 255 ) );
-    ImGui::SameLine();
-    const nc::StringView status = asset_status_name( entry->status );
-    char status_buf[32];
-    std::snprintf( status_buf, sizeof status_buf, "%.*s", static_cast<int>( status.size() ), status.data() );
-    draw_badge( status_buf, status_color( entry->status ) );
-
-    if (entry->status == AssetStatus::ERROR && !entry->last_error.empty())
-        ImGui::TextColored( ImVec4( 1.0f, 0.4f, 0.35f, 1.0f ), "%s", entry->last_error.c_str() );
-
-    ImGui::Separator();
-
-    // ---- Import (collapsed: properties are primary) --------------------------
-    if (ImGui::CollapsingHeader( "Import" )) {
-        if (ImGui::BeginTable( "##import", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg )) {
-            ImGui::TableSetupColumn( "k", ImGuiTableColumnFlags_WidthFixed, 90.0f );
-            ImGui::TableSetupColumn( "v", ImGuiTableColumnFlags_WidthStretch );
-
-            auto row = [&]( const char* k ) {
-                ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex( 0 );
-                ImGui::TextDisabled( "%s", k );
-                ImGui::TableSetColumnIndex( 1 );
-            };
-
-            char sz[32];
-            format_bytes( entry->compiled_size, sz, sizeof sz );
-            row( "Compiled" );
-            ImGui::TextUnformatted( sz );
-
-            format_bytes( entry->source_size, sz, sizeof sz );
-            row( "Source size" );
-            ImGui::TextUnformatted( sz );
-
-            row( "Source" );
-            ImGui::TextWrapped( "%s", entry->source_path.empty() ? "<not found>" : entry->source_path.c_str() );
-
-            row( "Hash" );
-            ImGui::Text( "%016llX", static_cast<unsigned long long>( entry->source_hash ) );
-
-            ImGui::EndTable();
-        }
-
-        ImGui::Spacing();
-        const float bwid = ( ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 2.0f ) / 3.0f;
-
-        const bool reimportable = asset_kind_can_import( entry->kind );
-        ImGui::BeginDisabled( !assets.can_import() || !reimportable );
-        if (ImGui::Button( "Reimport", ImVec2( bwid, 0 ) ))
-            assets.reimport( entry->path );
-        ImGui::EndDisabled();
-
-        ImGui::SameLine();
-        if (ImGui::Button( "Reload", ImVec2( bwid, 0 ) ))
-            assets.reload( entry->path );
-
-        ImGui::SameLine();
-        ImGui::BeginDisabled( entry->source_path.empty() );
-        if (ImGui::Button( "Reveal", ImVec2( bwid, 0 ) ))
-            reveal_in_explorer( entry->source_path );
-        ImGui::EndDisabled();
-
-        AssetImportResult result;
-        if (assets.last_result( entry->path, result ) && !result.ok)
-            ImGui::TextColored( ImVec4( 1.0f, 0.35f, 0.3f, 1.0f ), "%s", result.message.c_str() );
-    }
-
-    // ---- Live IResource property sheet ---------------------------------------
-    nc::Ref<nc::IResource> resource = assets.load<nc::IResource>( entry->path );
-
-    if (!resource) {
-        ImGui::Separator();
-        ImGui::TextDisabled( "Resource not loaded" );
-        if (ImGui::Button( "Load" ))
-            assets.ensure( entry->path, true );
-    } else {
-        nc::IResource* res_ptr                  = resource.get();
-        const nc::types::RecordInfo& class_info = res_ptr->get_class_info();
-
-        char title[96];
-        nc::types::prettify_type_name( class_info.name ? class_info.name : "Resource", title, sizeof title );
-
-        ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2( 8.0f, 6.0f ) );
-        const bool open = ImGui::CollapsingHeader( title, ImGuiTreeNodeFlags_DefaultOpen );
-        ImGui::PopStyleVar();
-        if (open) {
-            // Dynamic type, so Material / Mesh / Image fields show up, not only IResource.
-            // Use draw_body so plugins (e.g. MaterialInspectorPlugin for shader uniforms) run.
-            draw_body( p_scene, nc::TypedPtr( &class_info, res_ptr ) );
-        }
-    }
-
-    ImGui::PopID();
-    if (deselect)
-        selection.clear();
-}
+void InspectorPanel::draw_asset( nc::Scene& p_scene, nc::StringView p_path ) {}
 
 bool InspectorPanel::draw_body( nc::Scene& p_scene, nc::TypedPtr p_value )
 {
-    PropertyGrid grid( p_scene, &assets, &property_drawers, plugins );
+    PropertyGrid grid( p_scene, &property_drawers, plugins );
     return grid.draw( p_value );
 }
 

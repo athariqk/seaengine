@@ -80,9 +80,62 @@ def generated_header_rel(header: str, source_dir: str) -> str:
     return clean
 
 
+def parse_windows_command_line(command: str) -> list[str]:
+    """Split a CreateProcess command line into argv (CommandLineToArgvW rules).
+
+    compile_commands.json stores the raw command line, so CMake/Ninja-escaped
+    definitions arrive as `-DFOO=\\"bar\\"`; the CRT unescapes that to
+    `-DFOO="bar"`. shlex cannot: posix=False keeps the backslashes (breaking
+    `#include IMGUI_USER_CONFIG`) and posix=True eats Windows path separators.
+    """
+    args: list[str] = []
+    i, n = 0, len(command)
+    while True:
+        while i < n and command[i] in " \t":
+            i += 1
+        if i >= n:
+            return args
+
+        arg: list[str] = []
+        in_quotes = False
+        while i < n:
+            ch = command[i]
+            if ch in " \t" and not in_quotes:
+                break
+            if ch == "\\":
+                start = i
+                while i < n and command[i] == "\\":
+                    i += 1
+                count = i - start
+                if i < n and command[i] == '"':
+                    # 2n backslashes + quote -> n backslashes (+ quote toggle)
+                    arg.append("\\" * (count // 2))
+                    if count % 2:
+                        arg.append('"')
+                    else:
+                        in_quotes = not in_quotes
+                    i += 1
+                else:
+                    arg.append("\\" * count)
+            elif ch == '"':
+                if in_quotes and i + 1 < n and command[i + 1] == '"':
+                    arg.append('"')  # doubled quote inside a quoted string
+                    i += 2
+                else:
+                    in_quotes = not in_quotes
+                    i += 1
+            else:
+                arg.append(ch)
+                i += 1
+
+        args.append("".join(arg))
+
+
 def split_command(command: str) -> list[str]:
     """Split a compile_commands `command` string into argv."""
-    return shlex.split(command, posix=(os.name != "nt"))
+    if os.name == "nt":
+        return parse_windows_command_line(command)
+    return shlex.split(command, posix=True)
 
 
 def _should_drop_arg(arg: str) -> str | None:
@@ -345,7 +398,7 @@ def generate(
         return rc
 
     buildlog.info(
-        f"{generated} generated, {skipped} up-to-date, " f"{len(headers)} total"
+        f"{generated} files generated, {skipped} up-to-date, " f"{len(headers)} total"
     )
     return 0
 

@@ -6,11 +6,10 @@
 #include <ncore/services/video/gfx_types.h>
 
 #include <editor/inspector/property_grid.h>
-#include <editor/io/editor_assets.h>
 
 namespace sea::editor {
 
-MaterialInspectorPlugin::MaterialInspectorPlugin( EditorAssets& p_assets ) : assets( p_assets ) {}
+MaterialInspectorPlugin::MaterialInspectorPlugin() {}
 
 bool MaterialInspectorPlugin::can_handle( nc::TypedPtr p_value ) const
 {
@@ -107,32 +106,6 @@ const char* file_part( const char* path )
     return s ? s + 1 : path;
 }
 
-const AssetEntry* find_asset_entry_for_rid( EditorAssets& assets, nc::RID rid )
-{
-    if (!rid.is_valid())
-        return nullptr;
-    for (const auto& e : assets.get_entries()) {
-        if (e.kind == AssetKind::IMAGE) {
-            nc::RID cand = assets.ensure( e.path );
-            if (cand == rid)
-                return &e;
-        }
-    }
-    return nullptr;
-}
-
-void draw_texture_thumbnail( EditorAssets& assets, nc::RID rid )
-{
-    if (!rid.is_valid())
-        return;
-    if (const AssetEntry* e = find_asset_entry_for_rid( assets, rid ); e) {
-        if (nc::RID thumb = assets.thumbnail( e->path ); thumb.is_valid()) {
-            ImGui::Image( reinterpret_cast<ImTextureID>( static_cast<uintptr_t>( thumb.value ) ), ImVec2( 22, 22 ) );
-            ImGui::SameLine( 0.0f, 4.0f );
-        }
-    }
-}
-
 ImVec4 sample_material_preview_color( const nc::Material& mat )
 {
     ImVec4 col{ 0.25f, 0.55f, 0.85f, 1.0f };
@@ -178,7 +151,6 @@ void MaterialInspectorPlugin::parse_begin( nc::Scene& p_scene, PropertyGrid& gri
         ImGui::Text( "custom" );
         ImGui::SameLine();
         if (ImGui::SmallButton( "Reload" )) {
-            assets.reload( shader->get_path() );
             // The import driver + refresh_materials_using_shader will pick it up
         }
         ImGui::SetItemTooltip( "Reload shader and refresh materials using it" );
@@ -268,12 +240,6 @@ void MaterialInspectorPlugin::parse_end( nc::Scene& p_scene, PropertyGrid& grid,
             nc::RID current = param.texture_rid;
 
             if (current.is_valid()) {
-                draw_texture_thumbnail( assets, current );
-                if (const AssetEntry* e = find_asset_entry_for_rid( assets, current ); e) {
-                    ImGui::TextUnformatted( file_part( e->path.c_str() ) );
-                } else {
-                    ImGui::Text( "nc::RID:%llu", static_cast<unsigned long long>( current.value ) );
-                }
                 ImGui::SameLine();
             }
 
@@ -284,14 +250,6 @@ void MaterialInspectorPlugin::parse_end( nc::Scene& p_scene, PropertyGrid& grid,
             if (ImGui::BeginDragDropTarget()) {
                 if (auto payload = ImGui::AcceptDragDropPayload( PropertyGrid::ASSET_PAYLOAD )) {
                     const char* path = static_cast<const char*>( payload->Data );
-                    if (const AssetEntry* e = assets.find( path ); e && e->kind == AssetKind::IMAGE) {
-                        nc::RID new_tex = assets.ensure( path );
-                        if (new_tex.is_valid()) {
-                            nc::TypedVar tv( new_tex );
-                            mat->set_param( nc::StringView( full ), tv );
-                            field_changed = true;
-                        }
-                    }
                 }
                 ImGui::EndDragDropTarget();
             }

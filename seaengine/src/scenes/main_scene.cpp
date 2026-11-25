@@ -204,7 +204,7 @@ void MainScene::create_water( Node* camera )
     material->set_shader( shader );
     material->set_param( "displacementMap", waves.get_displacement_map() );
     material->set_param( "normalMap", waves.get_normal_map() );
-    // material->set_param( "envMap", skybox_cubemap );
+    material->set_param( "skyMap", skybox_cubemap );
     material->set_param( "waterColor", water_color.normalize() );
     material->set_param( "foamColor", foam_color.normalize() );
     material->set_param( "roughness", roughness );

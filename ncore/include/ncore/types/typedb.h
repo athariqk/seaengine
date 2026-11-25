@@ -23,7 +23,7 @@ public:
     TypeDB( TypeDB&& )            = delete;
     TypeDB& operator=( TypeDB&& ) = delete;
 
-    static TypeDB& get();
+    static TypeDB* get();
 
     /**
      * @brief Finish static registrations.

@@ -45,7 +45,7 @@ BraceWrapping:
   SplitEmptyNamespace: false
 AlignAfterOpenBracket: BlockIndent
 BreakConstructorInitializers: AfterColon
-PackConstructorInitializers: BinPack
+PackConstructorInitializers: CurrentLine
 PointerAlignment: Left
 IncludeBlocks: Regroup
 IncludeCategories:

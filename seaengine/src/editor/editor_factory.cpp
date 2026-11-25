@@ -37,12 +37,11 @@ void register_default_panels( Editor& editor )
     editor.register_drawer( nc::TypeDB::find<nc::RID>(), draw_rid_property );
 
     editor.register_panel( nc::Ref<ToolbarPanel>::create( scene, editor.get_settings() ) );
-    editor.register_panel( nc::Ref<SceneTreePanel>::create( editor.get_selection(), editor.get_assets() ) );
-    auto inspector_panel =
-        nc::Ref<InspectorPanel>::create( editor.get_selection(), editor.get_assets(), editor.get_property_drawers() );
-    inspector_panel->add_plugin( nc::Ref<MaterialInspectorPlugin>::create( editor.get_assets() ) );
+    editor.register_panel( nc::Ref<SceneTreePanel>::create( editor.get_selection() ) );
+    auto inspector_panel = nc::Ref<InspectorPanel>::create( editor.get_selection(), editor.get_property_drawers() );
+    inspector_panel->add_plugin( nc::Ref<MaterialInspectorPlugin>::create() );
     editor.register_panel( std::move( inspector_panel ) );
-    editor.register_panel( nc::Ref<AssetsPanel>::create( editor.get_assets(), editor.get_selection() ) );
+    editor.register_panel( nc::Ref<AssetsPanel>::create() );
     editor.register_panel( nc::Ref<ConsolePanel>::create( editor.get_logs(), true ) );
 }
 

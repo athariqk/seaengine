@@ -23,20 +23,20 @@ public:
 
 int main( int argc, char* argv[] )
 {
-    nc::CommandLineParser cmdline_parser;
-    cmdline_parser.add_optional_bool( "editor", "Launch in editor/authoring mode (default: Explore Mode)", false );
+    nc::CommandLineParser args;
+    args.add_optional_bool( "editor", "Launch in editor/authoring mode (default: Explore Mode)", false );
 
-    if (!cmdline_parser.parse( argc, argv )) {
-        cmdline_parser.print_help( "SeaEngine" );
-        NC_LOG_ERROR( "Command-line parse error: {}", cmdline_parser.get_error_message() );
+    if (!args.parse( argc, argv )) {
+        args.print_help( "SeaEngine" );
+        NC_LOG_ERROR( "Command-line parse error: {}", args.get_error_message() );
         return 1;
     }
 
 #if defined( DEBUG )
-    cmdline_parser.set_bool( "editor", true );
+    args.set_bool( "editor", true );
 #endif
 
-    NC_LOG_INFO( "SeaEngine starting in {} mode", cmdline_parser.get_bool( "editor" ) ? "EDITOR" : "EXPLORE" );
+    NC_LOG_INFO( "SeaEngine starting in {} mode", args.get_bool( "editor" ) ? "EDITOR" : "EXPLORE" );
 
     SeaEngineApp app(
         nc::AppDesc{
@@ -49,7 +49,7 @@ int main( int argc, char* argv[] )
                     .identifier = SEAENGINE_VERSION_IDENTIFIER
                 },
             .config_file  = "settings.cfg",
-            .cmdline_args = &cmdline_parser
+            .cmdline_args = &args
         }
     );
 

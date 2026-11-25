@@ -20,7 +20,6 @@ class Scene;
 
 namespace sea::editor {
 
-class EditorAssets;
 class EditorSelection;
 
 /**
@@ -28,10 +27,7 @@ class EditorSelection;
  */
 class InspectorPanel final : public EditorPanel {
 public:
-    InspectorPanel(
-        EditorSelection& p_selection NC_LIFETIME_BOUND, EditorAssets& p_assets NC_LIFETIME_BOUND,
-        PropertyDrawerDB& p_drawers NC_LIFETIME_BOUND
-    );
+    InspectorPanel( EditorSelection& p_selection NC_LIFETIME_BOUND, PropertyDrawerDB& p_drawers NC_LIFETIME_BOUND );
 
     void add_plugin( const nc::Ref<InspectorPlugin>& p_plugin );
     void remove_plugin( const nc::Ref<InspectorPlugin>& p_plugin );
@@ -58,7 +54,6 @@ private:
     bool draw_body( nc::Scene& p_scene, nc::TypedPtr p_value );
 
     EditorSelection& selection;
-    EditorAssets& assets;
     PropertyDrawerDB& property_drawers;
 
     nc::DynamicArray<nc::Ref<InspectorPlugin>> plugins;

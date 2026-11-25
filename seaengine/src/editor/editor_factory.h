@@ -12,10 +12,7 @@ namespace sea::editor {
 class Editor;
 
 /**
- * @brief Composition root: resolve app services once and assemble the editor.
- *
- * This is the only editor-side place that knows about AppContext / ServiceDB.
- * Returns null when the required renderer is unavailable.
+ * @brief Assembles editor windows.
  */
 nc::Ptr<Editor> create_editor( nc::Scene& p_scene );
 

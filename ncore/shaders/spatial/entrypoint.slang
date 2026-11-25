@@ -1,10 +1,13 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: entrypoint.slang
 // Design inspiration taken from https://github.com/shader-slang/slang/blob/master/examples/model-viewer
 
 implementing spatial;
 
 // TODO: make this work with any kind of lighting environment
 [[vk::binding(1, 0)]] ConstantBuffer<LightArray<DirectionalLight, 4>> g_LightEnv;
-[[vk::binding(2, 0)]] uniform TextureCube g_SkyMap;
 [[vk::binding(0, 1)]] ParameterBlock<Material> g_Material;
 [[vk::push_constant]] ConstantBuffer<SpatialInstance> g_Instance;
 

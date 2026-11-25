@@ -17,6 +17,15 @@ Logger::Logger()
     add_sink( Ref<ConsoleSink>::create() );
 }
 
+Logger* Logger::get()
+{
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wexit-time-destructors"
+    static Logger instance;
+#pragma clang diagnostic pop
+    return &instance;
+}
+
 void Logger::add_sink( const Ref<Sink>& p_sink )
 {
     // NC_LOG_DEBUG( "Adding global sink '{}'", p_sink->get_class_name() );
@@ -55,7 +64,7 @@ Ref<LogChannel> Logger::channel( StringView p_channel )
 
     // forward message to listeners.
     logger->set_callback( []( const LogMsg& msg ) {
-        auto& cbs = Logger::get().callbacks;
+        auto& cbs = Logger::get()->callbacks;
         auto iter = cbs.begin();
         while (iter != cbs.end()) {
             if (auto fn = iter->lock()) {

@@ -10,14 +10,10 @@
 #include <ImGuizmo.h> // must come after imgui includes
 // clang-format on
 
-#include <cstdint>
-
-#include <ncore/core/memory.h>
 #include <ncore/utils/log.h>
 
 #include "editor_selection.h"
 #include "inspector/property_drawer_db.h"
-#include "io/editor_assets.h"
 #include "panels/editor_panel.h"
 
 namespace nc {
@@ -133,16 +129,6 @@ public:
         return selection_state;
     }
 
-    EditorAssets& get_assets()
-    {
-        return asset_system;
-    }
-
-    const EditorAssets& get_assets() const
-    {
-        return asset_system;
-    }
-
     /**
      * @brief Get panels in draw order (slot, then order).
      */
@@ -182,7 +168,6 @@ private:
     nc::Scene& scene;
     EditorSettings settings;
     EditorSelection selection_state;
-    EditorAssets asset_system;
     LogStore log_store;
     nc::log::ListenerToken log_token = {};
 

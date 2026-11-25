@@ -14,14 +14,7 @@ public:
     Logger( Logger&& )            = delete;
     Logger& operator=( Logger&& ) = delete;
 
-    static Logger& get()
-    {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wexit-time-destructors"
-        static Logger instance;
-#pragma clang diagnostic pop
-        return instance;
-    }
+    static Logger* get();
 
     /**
      * @brief Add to the global sinks for all log channels

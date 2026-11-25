@@ -3,13 +3,12 @@
 #include <cstdint>
 
 #include <ncore/core/collection.h>
+#include <ncore/services/video/gfx_types.h>
+#include <ncore/services/video/renderer/material_desc.h>
+#include <ncore/services/video/renderer/mesh_desc.h>
+#include <ncore/services/video/renderer/shader_program_desc.h>
 #include <ncore/structs/matrix.h>
 #include <ncore/structs/rid.h>
-
-#include "../gfx_types.h"
-#include "material_desc.h"
-#include "mesh_desc.h"
-#include "shader_program_desc.h"
 
 namespace nc {
 
@@ -96,6 +95,10 @@ public:
      * RenderService::CanvasInstanceData (a single Mat4f).
      */
     static constexpr uint32_t CANVAS_PUSH_CONSTANT_UINTS = 16; // 64 bytes
+
+public:
+    RenderStorage( GfxInterface* p_gfx_api NC_LIFETIME_BOUND );
+    ~RenderStorage();
 
     /**
      * @brief Create the GPU shader program described by `p_desc`.
@@ -214,6 +217,19 @@ public:
      * @brief Copies layer `i` of the GPU mesh out.
      */
     bool mesh_get_layer( RID p_gpu_mesh, uint32_t p_index, MeshLayerDesc& p_out );
+    /**
+     * @brief Select the mesh layer spatial_item_draw() uses when no explicit layer is given.
+     *
+     * Clamped to the mesh's layer count. Does not modify GPU buffers.
+     */
+    void mesh_set_layer( RID p_gpu_mesh, uint16_t p_layer );
+    /**
+     * @brief Active/default layer of the GPU mesh.
+     */
+    uint16_t mesh_get_active_layer( RID p_gpu_mesh );
+
+    RID get_spatial_push_const_binding();
+    RID get_canvas_push_const_binding();
 
     bool is_rid_owned( RID rid );
     bool destroy_rid( RID rid );
@@ -223,30 +239,19 @@ public:
     void flush_pending_destroys();
 
     /**
-     * @brief Sets current Graphics API implementation. Called automatically in RenderService init.
+     * @brief Drain pools and mark the current device generation as gone.
      */
-    void set_graphics_api( GfxInterface* p_gfx_api );
+    void shutdown();
 
     /**
      * @brief Monotonic counter of the graphics device generation.
-     *
-     * Bumped on every device (re)creation and on shutdown. Resources compare the
-     * value they prepared against to decide whether their handles are still
-     * valid on the current device.
      */
     uint32_t get_device_revision() const
     {
         return device_revision;
     }
 
-    /**
-     * @brief Flush deferred destroys and verify every pool was drained.
-     */
-    void shutdown();
-
 private:
-    friend class RenderService;
-
     // Last material/PSO actually bound on the graphics context. material_bind()
     // skips SetPipelineState + SRB commits while these match the request. Keyed
     // on the material handle, not just the PSO: get_render_pipeline_or_create()
@@ -352,6 +357,7 @@ private:
         RID indices;
         uint32_t index_count;
         uint8_t layer_count                     = 0;
+        uint16_t active_layer                   = 0;
         Array<MeshLayerDesc, MAX_LAYERS> layers = {};
 
         GfxInterface* gfx_api;
@@ -365,7 +371,14 @@ private:
      * @brief Bake a shader program + fixed-function state into a PSO key.
      */
     PSOKey get_pso_key( RID p_shader, const MaterialStateDesc& p_state );
+    void ensure_global_uniforms();
+    void ensure_push_constant_signatures();
+    RID get_fallback_texture( gfx::ParameterType type );
+    RID ensure_default_sampler();
+    void ensure_fallback_textures();
+    uint32_t align_up( uint32_t p_value, uint32_t p_alignment );
 
+private:
     GfxInterface* gfx_api    = nullptr;
     uint32_t device_revision = 1;
 
@@ -377,7 +390,6 @@ private:
     RIDPool<GPUMesh> meshes;
     HashSet<RID> pending_destroys;
 
-private:
     // Combined set-0 "globals" resource set: g_LightEnv (PIXEL CB) and g_Scene
     // (VS_PS CB) share a single Diligent signature/SRB, so a material/PSO switch
     // costs one CommitShaderResources instead of one per uniform block.
@@ -393,26 +405,19 @@ private:
     // 1x1 D32 fallback bound to `g_SceneDepth` until a real scene depth is provided.
     RID scene_depth_fallback;
     RID scene_depth_texture;
-    void ensure_global_uniforms();
 
     RID spatial_push_sig;
     RID spatial_push_binding;
     RID canvas_push_sig;
     RID canvas_push_binding;
-    void ensure_push_constant_signatures();
 
     RID white_texture_2d;
     RID white_texture_2d_array;
     RID white_texture_cube;
-    RID get_fallback_texture( gfx::ParameterType type );
 
     // material signatures also contain SamplerState slots, which nothing else in
     // the engine binds — every material gets this one until a real sampler is set
     RID default_sampler;
-    RID ensure_default_sampler();
-    void ensure_fallback_textures();
-
-    uint32_t align_up( uint32_t p_value, uint32_t p_alignment );
 };
 
 } // namespace nc

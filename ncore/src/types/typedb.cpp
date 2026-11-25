@@ -20,18 +20,18 @@ int TypeDB::type_query_hits             = 0;
 
 TypeDB::TypeDB() = default;
 
-TypeDB& TypeDB::get()
+TypeDB* TypeDB::get()
 {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wexit-time-destructors"
     static TypeDB instance;
 #pragma clang diagnostic pop
-    return instance;
+    return &instance;
 }
 
 void TypeDB::initialize()
 {
-    auto& cache = get().type_cache;
+    auto& cache = get()->type_cache;
     for (auto* c = type_list_head; c; c = c->next) {
         if (cache.find( c->name ) == cache.end()) {
             cache[c->name] = c;
@@ -41,7 +41,7 @@ void TypeDB::initialize()
         }
     }
 
-    auto& pending = get().pending_fields;
+    auto& pending = get()->pending_fields;
     if (!pending.empty()) {
         for (auto& [id, range] : pending) {
             auto it = cache.find( id );
@@ -65,8 +65,8 @@ void TypeDB::initialize()
 
 void TypeDB::shutdown()
 {
-    get().type_cache.clear();
-    get().pending_fields.clear();
+    get()->type_cache.clear();
+    get()->pending_fields.clear();
 }
 
 void TypeDB::register_type( types::TypeInfo* p_info ) noexcept
@@ -82,7 +82,7 @@ const types::TypeInfo* TypeDB::find( StringView p_type_name ) noexcept
     if (p_type_name.empty())
         return nullptr;
 
-    auto& map = get().type_cache;
+    auto& map = get()->type_cache;
     auto it   = map.find( p_type_name );
     if (it != map.end()) {
         type_query_hits++;
@@ -114,7 +114,7 @@ const types::TypeInfo& TypeDB::get_type( StringView p_type_name ) noexcept
 
 bool TypeDB::contains( StringView name ) noexcept
 {
-    return get().type_cache.contains( name );
+    return get()->type_cache.contains( name );
 }
 
 void TypeDB::to_string( String& out, const void* instance, StringView p_type_name ) noexcept
@@ -143,11 +143,9 @@ void TypeDB::provide_fields(
     StringView p_type_name, const types::FieldInfo* begin, const types::FieldInfo* end
 ) noexcept
 {
-    auto& instance = get();
-
     // Prefer attaching to the current cache winner (ObjectClass or plain).
-    auto it = instance.type_cache.find( p_type_name );
-    if (it != instance.type_cache.end()) {
+    auto it = get()->type_cache.find( p_type_name );
+    if (it != get()->type_cache.end()) {
         if (auto* rec = dynamic_cast<types::RecordInfo*>( it->second ); rec && !rec->fields_begin) {
             rec->fields_begin = begin;
             rec->fields_end   = end;
@@ -162,16 +160,16 @@ void TypeDB::provide_fields(
         if (p_type_name.compare( c->name ) != 0)
             continue;
         if (auto* rec = dynamic_cast<types::RecordInfo*>( c ); rec && !rec->fields_begin) {
-            rec->fields_begin                = begin;
-            rec->fields_end                  = end;
-            instance.type_cache[p_type_name] = rec;
+            rec->fields_begin              = begin;
+            rec->fields_end                = end;
+            get()->type_cache[p_type_name] = rec;
             return;
         }
         return;
     }
 
     // Defer until register_type/initialize creates or caches the type.
-    instance.pending_fields[p_type_name] = { begin, end };
+    get()->pending_fields[p_type_name] = { begin, end };
 }
 
 TypeDB::Iterator::reference TypeDB::Iterator::operator*() const

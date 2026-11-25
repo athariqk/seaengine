@@ -153,13 +153,12 @@ function(generate_headers_reflection target)
             "${_reflection_py}"
             cppreflector
             "${CMAKE_BINARY_DIR}/compile_commands.json"
-        COMMENT "Generating C++ reflection for ${target}"
+        COMMENT "Generating C++ reflection headers for ${target}"
 		USES_TERMINAL
         VERBATIM
     )
 
     target_sources(${target} PRIVATE "${impl_file}")
-    target_include_directories(${target} PRIVATE "${ARG_GEN_DIR}")
 endfunction()
 
 add_subdirectory(tools/cpp_reflector) # ncore depends on this

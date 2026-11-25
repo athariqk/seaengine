@@ -19,8 +19,6 @@
 #include "property_drawer_db.h"
 #include "widgets/vector_widgets.h"
 
-#include <editor/io/editor_assets.h>
-
 namespace sea::editor {
 
 namespace {
@@ -177,9 +175,8 @@ bool apply_element_op(
 //------------------------------------------------------------------------------
 
 PropertyGrid::PropertyGrid(
-    nc::Scene& p_scene, EditorAssets* p_assets, PropertyDrawerDB* p_drawers,
-    nc::Span<nc::Ref<InspectorPlugin>> active_plugins
-) : scene( p_scene ), assets( p_assets ), drawers( p_drawers ), inspector_plugins( active_plugins )
+    nc::Scene& p_scene, PropertyDrawerDB* p_drawers, nc::Span<nc::Ref<InspectorPlugin>> active_plugins
+) : scene( p_scene ), drawers( p_drawers ), inspector_plugins( active_plugins )
 {}
 
 bool PropertyGrid::draw( const nc::TypedPtr& p_value )
@@ -442,7 +439,6 @@ bool PropertyGrid::draw_value(
             ctx.depth     = depth;
             ctx.read_only = false;
             ctx.scene     = &scene;
-            ctx.assets    = assets;
             return fn( ctx );
         }
     }
@@ -645,86 +641,6 @@ bool PropertyGrid::draw_array( const char* label, const nc::types::TypeInfo* ele
 // Ref<T>
 //------------------------------------------------------------------------------
 
-bool PropertyGrid::assign_ref_path( const nc::types::IRefOps* ops, const nc::TypedPtr& slot, nc::StringView path )
-{
-    if (!assets || !ops)
-        return false;
-    nc::RefCounted* rc = assets->resolve( path );
-    return rc && ops->share( slot.get_ptr(), rc );
-}
-
-bool PropertyGrid::pick_ref_popup( const nc::types::IRefOps* ops, const nc::TypedPtr& slot, const char* current_path )
-{
-    ImGui::SetNextWindowSizeConstraints( ImVec2( 300, 120 ), ImVec2( 520, 420 ) );
-    if (!ImGui::BeginPopup( "##refpicker" ))
-        return false;
-
-    static char filter[64] = {}; // only one picker is open at a time
-    static bool failed     = false;
-    if (ImGui::IsWindowAppearing()) {
-        filter[0] = '\0';
-        failed    = false;
-        ImGui::SetKeyboardFocusHere();
-    }
-    ImGui::SetNextItemWidth( -FLT_MIN );
-    ImGui::InputTextWithHint( "##flt", "Search assets...", filter, sizeof filter );
-
-    bool changed = false;
-
-    nc::DynamicArray<uint32_t> matches;
-    if (assets) {
-        uint32_t i = 0;
-        for (const auto& e : assets->get_entries()) {
-            if (icontains( e.path.c_str(), filter ))
-                matches.push_back( i );
-            ++i;
-        }
-    }
-
-    if (ImGui::BeginChild( "##refpick_list", ImVec2( 0, 240 ), ImGuiChildFlags_Borders )) {
-        if (ImGui::Selectable( "<None>", !current_path )) {
-            ops->reset( slot.get_ptr() );
-            changed = true;
-            ImGui::CloseCurrentPopup();
-        }
-
-        if (assets) {
-            auto entries = assets->get_entries();
-            ImGuiListClipper clipper;
-            clipper.Begin( static_cast<int>( matches.size() ) );
-            while (clipper.Step()) {
-                for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
-                    const AssetEntry& e = entries[matches[static_cast<size_t>( row )]];
-                    ImGui::PushID( row );
-
-                    const bool sel = current_path && std::strcmp( e.path.c_str(), current_path ) == 0;
-                    if (ImGui::Selectable( e.path.c_str(), sel )) {
-                        if (assign_ref_path( ops, slot, nc::StringView( e.path ) )) {
-                            changed = true;
-                            ImGui::CloseCurrentPopup();
-                        } else {
-                            failed = true;
-                        }
-                    }
-
-                    const nc::StringView kind = asset_kind_name( e.kind );
-                    const float w             = ImGui::CalcTextSize( kind.data(), kind.data() + kind.size() ).x;
-                    ImGui::SameLine( ImGui::GetWindowWidth() - w - 16.0f );
-                    ImGui::TextDisabled( "%.*s", static_cast<int>( kind.size() ), kind.data() );
-                    ImGui::PopID();
-                }
-            }
-        }
-    }
-    ImGui::EndChild();
-
-    if (failed)
-        ImGui::TextColored( ImVec4( 1.0f, 0.4f, 0.35f, 1.0f ), "That asset can't be assigned to this slot." );
-
-    ImGui::EndPopup();
-    return changed;
-}
-
 bool PropertyGrid::draw_ref( const char* label, const nc::TypedPtr& slot, int depth )
 {
     const nc::types::IRefOps* ops = slot.get_type()->as_ref();
@@ -786,14 +702,12 @@ bool PropertyGrid::draw_ref( const char* label, const nc::TypedPtr& slot, int de
             size_t len    = 0;
             while (len < static_cast<size_t>( p->DataSize ) && d[len])
                 ++len;
-            changed |= assign_ref_path( ops, slot, nc::StringView( d, len ) );
         }
         ImGui::EndDragDropTarget();
     }
 
     if (clicked)
         ImGui::OpenPopup( "##refpicker" );
-    changed |= pick_ref_popup( ops, slot, full_path.c_str() );
 
     if (has) {
         ImGui::SameLine();

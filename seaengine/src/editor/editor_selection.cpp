@@ -140,9 +140,8 @@ void EditorSelection::draw_gizmos( Editor& p_editor )
     if (!cam)
         return;
 
-    auto* cam_attribs   = renderer->camera_attribs_get( cam->source );
-    auto projection_mat = renderer->camera_perspective_get( cam->source );
-    auto view_mat       = cam_attribs->transform.affine_inverse();
+    auto projection_mat = renderer->camera_get_perspective_proj( cam->source );
+    auto view_mat       = renderer->camera_get_transform( cam->source ).affine_inverse();
 
     auto* parent            = selected->get_parent();
     auto* parent_xform      = parent ? parent->get_component_or_null<nc::Transform3DComponent>() : nullptr;

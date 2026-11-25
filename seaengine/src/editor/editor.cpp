@@ -75,16 +75,13 @@ void EditorSettings::save( const char* path ) const
 // Editor
 //------------------------------------------------------------------------------
 
-Editor::Editor( nc::Scene& p_scene ) : scene( p_scene ), selection_state( p_scene ), asset_system( p_scene )
+Editor::Editor( nc::Scene& p_scene ) : scene( p_scene ), selection_state( p_scene )
 {
     log_token = install_log_listener();
 }
 
 Editor::~Editor()
 {
-    if (!is_shutdown)
-        asset_system.shutdown();
-
     property_drawers.clear();
     panels.clear();
 
@@ -97,10 +94,6 @@ void Editor::shutdown( nc::RenderService& renderer )
     if (is_shutdown)
         return;
     is_shutdown = true;
-
-    // The import worker and every panel-owned GPU handle must go before the
-    // renderer/scene are torn down.
-    asset_system.shutdown();
 
     panels.clear();
     property_drawers.clear();
@@ -137,9 +130,6 @@ void Editor::begin_frame()
 
     // the staging buffer must stay bounded even while the console is closed.
     drain_logs();
-
-    // Scans on first frame, pumps finished imports, resets thumbnail budget.
-    asset_system.begin_frame();
 }
 
 void Editor::draw_dockspace()

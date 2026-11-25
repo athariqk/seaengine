@@ -13,8 +13,6 @@ class Scene;
 
 namespace sea::editor {
 
-class EditorAssets;
-
 /**
  * Context passed to a registered property drawer.
  *
@@ -34,7 +32,6 @@ struct PropertyDrawContext {
     bool read_only = false;
 
     nc::Scene* scene     = nullptr;
-    EditorAssets* assets = nullptr; // stable
 
     bool can_edit() const noexcept
     {

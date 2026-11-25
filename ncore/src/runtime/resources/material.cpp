@@ -9,7 +9,7 @@
 #include <ncore/runtime/scene.h>
 #include <ncore/services/servicedb.h>
 #include <ncore/services/video/render_service.h>
-#include <ncore/services/video/renderer/render_storage.h>
+#include <services/video/renderer/render_storage.h>
 #include <ncore/utils/log.h>
 
 #include "service_helpers.h"

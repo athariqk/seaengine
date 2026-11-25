@@ -330,12 +330,9 @@ void register_video_plugin( Scene& scene )
             }
 
             if (cam->source) {
-                auto attribs          = renderer->camera_attribs_get( cam->source );
-                attribs->transform    = xform->global;
-                attribs->fov          = cam->field_of_view;
-                attribs->z_far        = cam->z_far;
-                attribs->z_near       = cam->z_near;
-                attribs->display_size = cam->display_rect.size();
+                renderer->camera_set_transform( cam->source, xform->global );
+                renderer->camera_set_projection( cam->source, cam->field_of_view, cam->z_near, cam->z_far );
+                renderer->camera_set_display_size( cam->source, cam->display_rect.size() );
             }
         } );
 
@@ -360,16 +357,13 @@ void register_video_plugin( Scene& scene )
             auto renderer = it.world().get_singleton_const_or_null<VideoServices>()->renderer;
             auto cam      = it.get_component_or_null<CameraComponent>();
 
-            renderer->render_spatial_target( {
+            renderer->render_view( {
                 .color_texture = cam->render_texture,
                 .depth_texture = cam->depth_texture,
                 .rectangle     = cam->display_rect,
                 .camera        = cam->source,
+                .draw_canvas   = cam->draw_canvas,
             } );
-            if (cam->draw_canvas)
-                renderer->render_canvas_target(
-                    { .screen_texture = cam->render_texture, .size = cam->display_rect.size() }
-                );
 
             // blit offscreen color to swapchain for final display.
             if (cam->render_to_screen)
