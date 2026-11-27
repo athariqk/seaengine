@@ -175,6 +175,9 @@ public:
         return types::detail::type_id<T>();
     }
 
+    /**
+     * @brief Returns the named constant of the given enum value as a string.
+     */
     template<typename T>
     static const char* get_enum_name( const T* value ) noexcept
     {

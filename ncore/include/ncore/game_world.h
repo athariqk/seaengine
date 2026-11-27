@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ncore/object/object_info.h>
+#include <ncore/utils/log.h>
 
 #include "app_context.h"
 

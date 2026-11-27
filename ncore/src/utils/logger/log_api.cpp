@@ -124,4 +124,9 @@ NCAPI ListenerToken add_listener( const LogMsgCallback& p_callback )
     return log::Logger::get()->add_listener( p_callback );
 }
 
+NCAPI void flush()
+{
+    log::Logger::get()->flush_all();
+}
+
 } // namespace nc::log

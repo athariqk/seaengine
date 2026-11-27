@@ -1,4 +1,8 @@
+#include <algorithm>
+#include <cstring>
+
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_init.h>
 #include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_video.h>
@@ -39,6 +43,46 @@ struct WindowService::Impl {
         }
         SDL_free( windows );
     }
+
+    WindowSurfaceFormat to_window_surface_format( SDL_PixelFormat p_format )
+    {
+        // SDL names packed formats high-bit first, so on little-endian ARGB8888
+        // is actually BGRA in memory. Keep SDL's names here so we don't invent a
+        // second convention. The *32 aliases are deliberately not used as cases;
+        // on LE they alias other values and would give us duplicate cases.
+        switch (p_format) {
+            case SDL_PIXELFORMAT_ARGB8888:
+                return WindowSurfaceFormat::ARGB8888;
+            case SDL_PIXELFORMAT_ABGR8888:
+                return WindowSurfaceFormat::ABGR8888;
+            case SDL_PIXELFORMAT_RGBA8888:
+                return WindowSurfaceFormat::RGBA8888;
+            case SDL_PIXELFORMAT_BGRA8888:
+                return WindowSurfaceFormat::BGRA8888;
+            case SDL_PIXELFORMAT_XRGB8888:
+                return WindowSurfaceFormat::XRGB8888;
+            case SDL_PIXELFORMAT_XBGR8888:
+                return WindowSurfaceFormat::XBGR8888;
+            case SDL_PIXELFORMAT_RGBX8888:
+                return WindowSurfaceFormat::RGBX8888;
+            case SDL_PIXELFORMAT_BGRX8888:
+                return WindowSurfaceFormat::BGRX8888;
+            case SDL_PIXELFORMAT_RGB24:
+                return WindowSurfaceFormat::RGB24;
+            case SDL_PIXELFORMAT_BGR24:
+                return WindowSurfaceFormat::BGR24;
+            case SDL_PIXELFORMAT_RGB565:
+                return WindowSurfaceFormat::RGB565;
+            case SDL_PIXELFORMAT_BGR565:
+                return WindowSurfaceFormat::BGR565;
+            case SDL_PIXELFORMAT_XRGB1555:
+                return WindowSurfaceFormat::XRGB1555;
+            case SDL_PIXELFORMAT_XBGR1555:
+                return WindowSurfaceFormat::XBGR1555;
+            default:
+                return WindowSurfaceFormat::UNKNOWN;
+        }
+    }
 };
 
 WindowService::WindowService() : pImpl( std::make_unique<Impl>() ) {}
@@ -49,6 +93,17 @@ Error WindowService::init( const Ref<CfgFile>& cfg_file )
 {
     if (auto r = cfg_file->read( settings ); r != Error::OK)
         return r;
+
+    SDL_SetMemoryFunctions(
+        []( size_t size ) -> void* { return memalloc( size ); },
+        []( size_t nmemb, size_t size ) -> void* { return memcalloc( nmemb, size ); },
+        []( void* ptr, size_t size ) -> void* { return memrealloc( ptr, size ); }, []( void* ptr ) { memfree( ptr ); }
+    );
+
+    if (!SDL_Init( SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_AUDIO )) {
+        NC_LOG_ERROR( "SDL init FAIL: {}", SDL_GetError() );
+        return Error::FAIL;
+    }
 
     for (int i = 0; i < static_cast<int>( SDL_SYSTEM_CURSOR_COUNT ); ++i) {
         auto cursor_type    = static_cast<CursorType>( i );
@@ -94,17 +149,23 @@ void WindowService::set_default_icon( const IconDesc& p_icon )
     default_icon_rgba.assign( p_icon.rgba.begin(), p_icon.rgba.end() );
 }
 
-uint32_t WindowService::window_create( WindowFlag flags )
+WinID WindowService::window_create( WindowFlag flags )
 {
     SDL_WindowFlags sdl_flags = static_cast<SDL_WindowFlags>( 0 );
-    if (static_cast<bool>( flags & WindowFlag::RESIZABLE )) {
+    if (static_cast<bool>( flags & WINDOW_FLAG_RESIZABLE )) {
         sdl_flags |= SDL_WINDOW_RESIZABLE;
     }
-    if (static_cast<bool>( flags & WindowFlag::FULLSCREEN )) {
+    if (static_cast<bool>( flags & WINDOW_FLAG_FULLSCREEN )) {
         sdl_flags |= SDL_WINDOW_FULLSCREEN;
     }
-    if (static_cast<bool>( flags & WindowFlag::MAXIMIZED )) {
+    if (static_cast<bool>( flags & WINDOW_FLAG_MAXIMIZED )) {
         sdl_flags |= SDL_WINDOW_MAXIMIZED;
+    }
+    if (static_cast<bool>( flags & WINDOW_FLAG_BORDERLESS )) {
+        sdl_flags |= SDL_WINDOW_BORDERLESS;
+    }
+    if (static_cast<bool>( flags & WINDOW_FLAG_UTILITY )) {
+        sdl_flags |= SDL_WINDOW_UTILITY;
     }
 
     auto window = SDL_CreateWindow( nullptr, 0, 0, sdl_flags | SDL_WINDOW_HIDDEN );
@@ -113,7 +174,7 @@ uint32_t WindowService::window_create( WindowFlag flags )
         NC_LOG_DEBUG_C( log::GRAPHICS, "NEW SDL window, ID: {}", id );
     } else {
         NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to create SDL window" );
-        return uint32_t();
+        return WinID();
     }
 
     pImpl->window_ids.push_back( id );
@@ -124,10 +185,10 @@ uint32_t WindowService::window_create( WindowFlag flags )
             id, IconDesc{ .width = default_icon_size.x, .height = default_icon_size.y, .rgba = default_icon_rgba }
         );
 
-    return static_cast<uint32_t>( id );
+    return static_cast<WinID>( id );
 }
 
-void WindowService::window_set_parent( WinID p_window_id, uint32_t parent ) const
+void WindowService::window_set_parent( WinID p_window_id, WinID parent ) const
 {
     auto window     = pImpl->get_sdl_window( p_window_id );
     auto parent_win = pImpl->get_sdl_window( parent );
@@ -213,6 +274,175 @@ void WindowService::window_set_fullscreen( WinID p_window_id, bool fullscreen )
     if (!SDL_SetWindowFullscreen( window, fullscreen )) {
         NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to set fullscreen for window {}: {}", p_window_id, SDL_GetError() );
     }
+}
+
+WindowSurface WindowService::window_surface_get( WinID p_window_id ) const
+{
+    WindowSurface surface;
+    auto window = pImpl->get_sdl_window( p_window_id );
+    if (!window) {
+        return surface;
+    }
+
+    auto sdl_surface = SDL_GetWindowSurface( window );
+    if (!sdl_surface || !sdl_surface->pixels) {
+        NC_LOG_WARN_C( log::GRAPHICS, "FAIL to get surface for window {}: {}", p_window_id, SDL_GetError() );
+        return surface;
+    }
+
+    surface.size            = Vec2i( sdl_surface->w, sdl_surface->h );
+    surface.pitch           = sdl_surface->pitch;
+    surface.bytes_per_pixel = SDL_BYTESPERPIXEL( sdl_surface->format );
+    surface.format          = pImpl->to_window_surface_format( sdl_surface->format );
+    surface.pixels          = Span<std::byte>(
+        static_cast<std::byte*>( sdl_surface->pixels ),
+        static_cast<size_t>( sdl_surface->pitch ) * static_cast<size_t>( sdl_surface->h )
+    );
+    return surface;
+}
+
+bool WindowService::window_surface_has( WinID p_window_id ) const
+{
+    auto window = pImpl->get_sdl_window( p_window_id );
+    return window ? SDL_WindowHasSurface( window ) : false;
+}
+
+bool WindowService::window_surface_blit_bmp( WinID p_window_id, Span<const std::byte> p_bmp, Vec2i p_position ) const
+{
+    if (p_bmp.empty()) {
+        NC_LOG_WARN_C( log::GRAPHICS, "FAIL to blit BMP to window {}: empty blob", p_window_id );
+        return false;
+    }
+
+    auto window = pImpl->get_sdl_window( p_window_id );
+    if (!window) {
+        return false;
+    }
+
+    // A resize or show that hasn't landed yet would make us draw into a
+    // surface the backend is about to throw away.
+    SDL_SyncWindow( window );
+
+    auto dst = SDL_GetWindowSurface( window );
+    if (!dst) {
+        NC_LOG_WARN_C( log::GRAPHICS, "FAIL to get surface for window {}: {}", p_window_id, SDL_GetError() );
+        return false;
+    }
+
+    // Closing the stream does not free the caller's bytes.
+    auto io = SDL_IOFromConstMem( p_bmp.data(), p_bmp.size() );
+    if (!io) {
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to read BMP for window {}: {}", p_window_id, SDL_GetError() );
+        return false;
+    }
+
+    auto src = SDL_LoadBMP_IO( io, true );
+    if (!src) {
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to decode BMP for window {}: {}", p_window_id, SDL_GetError() );
+        return false;
+    }
+
+    SDL_Rect rect{ .x = p_position.x, .y = p_position.y, .w = 0, .h = 0 };
+    bool ok = SDL_BlitSurface( src, nullptr, dst, &rect );
+    SDL_DestroySurface( src );
+    if (!ok) {
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to blit BMP to window {}: {}", p_window_id, SDL_GetError() );
+        return false;
+    }
+    return true;
+}
+
+bool WindowService::window_surface_update( WinID p_window_id ) const
+{
+    auto window = pImpl->get_sdl_window( p_window_id );
+    if (!window) {
+        return false;
+    }
+    if (!SDL_UpdateWindowSurface( window )) {
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to update surface for window {}: {}", p_window_id, SDL_GetError() );
+        return false;
+    }
+    return true;
+}
+
+bool WindowService::window_surface_update_rects( WinID p_window_id, Span<const Rect2i> p_rects ) const
+{
+    auto window = pImpl->get_sdl_window( p_window_id );
+    if (!window) {
+        return false;
+    }
+    if (p_rects.empty()) {
+        return true;
+    }
+
+    int width = 0, height = 0;
+    SDL_GetWindowSizeInPixels( window, &width, &height );
+
+    // SDL wants surface pixels, and not every backend clips for us, so do it here.
+    DynamicArray<SDL_Rect> rects;
+    rects.reserve( p_rects.size() );
+    for (const auto& r : p_rects) {
+        int x0 = std::clamp( r.x, 0, width );
+        int y0 = std::clamp( r.y, 0, height );
+        int x1 = std::clamp( r.x + r.w, 0, width );
+        int y1 = std::clamp( r.y + r.h, 0, height );
+        if (x1 <= x0 || y1 <= y0) {
+            continue;
+        }
+        rects.push_back( SDL_Rect{ x0, y0, x1 - x0, y1 - y0 } );
+    }
+
+    if (rects.empty()) {
+        return true;
+    }
+    if (!SDL_UpdateWindowSurfaceRects( window, rects.data(), static_cast<int>( rects.size() ) )) {
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to update surface rects for window {}: {}", p_window_id, SDL_GetError() );
+        return false;
+    }
+    return true;
+}
+
+bool WindowService::window_surface_destroy( WinID p_window_id )
+{
+    auto window = pImpl->get_sdl_window( p_window_id );
+    if (!window) {
+        return false;
+    }
+    if (!SDL_DestroyWindowSurface( window )) {
+        NC_LOG_ERROR_C( log::GRAPHICS, "FAIL to destroy surface for window {}: {}", p_window_id, SDL_GetError() );
+        return false;
+    }
+    return true;
+}
+
+bool WindowService::window_surface_set_vsync( WinID p_window_id, int p_interval ) const
+{
+    auto window = pImpl->get_sdl_window( p_window_id );
+    if (!window) {
+        return false;
+    }
+    if (!SDL_SetWindowSurfaceVSync( window, p_interval )) {
+        NC_LOG_WARN_C( log::GRAPHICS, "FAIL to set surface vsync for window {}: {}", p_window_id, SDL_GetError() );
+        return false;
+    }
+    return true;
+}
+
+bool WindowService::window_surface_get_vsync( WinID p_window_id, int& p_out_interval ) const
+{
+    p_out_interval = 0;
+    auto window    = pImpl->get_sdl_window( p_window_id );
+    if (!window) {
+        return false;
+    }
+
+    int interval = 0;
+    if (!SDL_GetWindowSurfaceVSync( window, &interval )) {
+        NC_LOG_WARN_C( log::GRAPHICS, "FAIL to get surface vsync for window {}: {}", p_window_id, SDL_GetError() );
+        return false;
+    }
+    p_out_interval = interval;
+    return true;
 }
 
 void WindowService::window_set_mouse_confinement( WinID p_window_id, const Rect2f& rect ) const
@@ -384,6 +614,19 @@ void WindowService::pump_events()
                 break;
         }
     }
+}
+
+bool WindowSurface::is_valid() const
+{
+    return size.x > 0 && size.y > 0 && pitch > 0 && bytes_per_pixel > 0 && !pixels.empty();
+}
+
+Span<std::byte> WindowSurface::row( int p_y ) const
+{
+    return Span<std::byte>(
+        pixels.data() + static_cast<size_t>( p_y ) * static_cast<size_t>( pitch ),
+        static_cast<size_t>( size.x ) * static_cast<size_t>( bytes_per_pixel )
+    );
 }
 
 } // namespace nc

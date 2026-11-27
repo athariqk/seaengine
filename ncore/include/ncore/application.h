@@ -4,8 +4,6 @@
 
 #pragma once
 
-#include <memory>
-
 #include <ncore/types/typedb.h>
 #include <ncore/utils/config.h>
 
@@ -72,6 +70,13 @@ public:
     virtual void unregister_services();
 
     /**
+     * @brief Read-only access to the application's current state.
+     */
+    const AppContext& get_app_ctx() const NC_LIFETIME_BOUND;
+
+    const cfg::Log& get_log_cfg() const NC_LIFETIME_BOUND;
+
+    /**
      * @brief Creates initial game world instance.
      * By default, this creates a new Scene.
      */
@@ -80,6 +85,8 @@ public:
 protected:
     AppContext context;         // Current application state.
     Ptr<IGameWorld> game_world; // Current active game world.
+    cfg::Log log_cfg;
+    uint32_t splash;            // ID of a window that is shown for the duration of app init.
 
     EventBus* events        = nullptr;
     WindowService* window   = nullptr;

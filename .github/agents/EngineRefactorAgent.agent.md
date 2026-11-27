@@ -45,12 +45,13 @@ Primary references:
 
 ## Build Validation
 ```powershell
-ninja -C build/windows-debug ncore      # fast engine loop
-ninja -C build/windows-debug seaengine  # app + editor
+cmake --build --preset windows-debug --target ncore      # fast engine loop
+cmake --build --preset windows-debug                     # app + editor
 ```
-Only reconfigure (`cmake --preset windows-debug`) when the preset/cache is stale. If linking fails
+Only reconfigure (`cmake --preset windows`) when the preset/cache is stale. If linking fails
 with `machine type x86 conflicts with x64`, point `LIB` at the x64 MSVC libraries (see AGENTS.md).
-ASAN is opt-in (`-DSE_ENABLE_ASAN=ON`) and off by default.
+Presets are Ninja Multi-Config: Debug and Release share `build/windows`, selected by build preset
+(or `--config`). ASAN is opt-in and off by default (`cmake --preset windows-asan`).
 
 ## Output Requirements
 - List changed files grouped by module (engine vs app).

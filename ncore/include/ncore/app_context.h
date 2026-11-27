@@ -31,10 +31,11 @@ struct NCAPI AppVersion {
  * @brief AppDesc can be used to initialize an app with the given specification.
  */
 struct NCAPI AppDesc {
-    NC_PROPERTY() char name[64];                   // Name of the application.
+    NC_PROPERTY() StringView name;                 // Name of the application.
     NC_PROPERTY() AppVersion version;              // Semantic version of the application.
-    NC_PROPERTY() char config_file[64];            // Relative path to the application's config file.
+    NC_PROPERTY() StringView config_file;          // Relative path to the application's config file.
     NC_PROPERTY() CommandLineParser* cmdline_args; // The command-line arguments provided to the application.
+    NC_PROPERTY() Span<const std::byte> splash_bmp;
 };
 
 /**

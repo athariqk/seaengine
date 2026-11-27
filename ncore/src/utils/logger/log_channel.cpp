@@ -24,6 +24,11 @@ void LogChannel::write( const LogMsg& msg )
     }
 }
 
+void LogChannel::add_sink( const Ref<Sink>& p_sink )
+{
+    sinks.push_back( p_sink );
+}
+
 void LogChannel::flush()
 {
     for (auto& sink : sinks)

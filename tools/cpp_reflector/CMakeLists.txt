@@ -46,3 +46,17 @@ target_link_libraries(
           clangTooling
           clangToolingCore
           ${LLVM_LIBS})
+
+if(MSVC)
+  # This subdirectory is configured before ncore, and project() above only
+  # enables CXX. RC is already on for the MSVC/clang-cl toolset, but enable it
+  # explicitly so the .rc is not added before the language exists.
+  enable_language(RC)
+  # ncore.ico is found by llvm-rc via this include path, not a copied icon.
+  set(_ncore_icon "${CMAKE_SOURCE_DIR}/ncore/platforms/win32/ncore.ico")
+  target_sources(cppreflector PRIVATE "platforms/win32/cppreflector_res.rc")
+  target_include_directories(cppreflector PRIVATE
+                             "${CMAKE_SOURCE_DIR}/ncore/platforms/win32")
+  set_source_files_properties("platforms/win32/cppreflector_res.rc"
+                              PROPERTIES OBJECT_DEPENDS "${_ncore_icon}")
+endif()

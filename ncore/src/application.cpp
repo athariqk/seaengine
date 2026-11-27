@@ -8,13 +8,11 @@
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
-#include <SDL3/SDL_stdinc.h>
 
 #include <ncore/application.h>
 #include <ncore/core/memory.h>
 #include <ncore/game_world.h>
 #include <ncore/object/reference.h>
-#include <ncore/runtime/io/resource_factory.h>
 #include <ncore/runtime/register_base_types.h>
 #include <ncore/runtime/scene.h>
 #include <ncore/services/audio/audio_service.h>
@@ -50,13 +48,23 @@ Error Application::init()
     register_resource_types();
 
     context.config = Ref<CfgFile>::create( context.app_desc.config_file );
+    auto cfg_error = context.config->read( log_cfg );
 
-    cfg::Log log_cfg;
-    if (auto r = context.config->read( log_cfg ); r != Error::OK)
-        return r;
-
-    // Set up logging
+    // when the config is what failed, the file log is the only place the reason will survive.
     log::Logger::get()->add_sink( Ref<log::FileSink>::create( log_cfg.file_path ) );
+
+    if (NC_FAILED( cfg_error )) {
+        String detail = context.config->get_error_message();
+        if (!detail.empty())
+            detail = String( ": " ) + detail;
+        NC_LOG_ERROR(
+            "Failed to load config '{}': {} ({}){}", context.app_desc.config_file, get_error_string( cfg_error ),
+            TypeDB::get_enum_name( &cfg_error ), detail
+        );
+        log::flush();
+        return cfg_error;
+    }
+
     log::Logger::get()->set_level( log::Level( log_cfg.level ) );
     log::Level min_lvl = log::Level( log_cfg.level );
     if (!log_cfg.overrides.empty()) {
@@ -81,7 +89,29 @@ Error Application::init()
     );
 
     register_services();
-    context.services.init_all( context.config );
+
+    for (auto s : context.services.view()) {
+        NC_LOG_DEBUG( "Initializing service: {}", s->get_class_name() );
+        if (auto e = s->init( context.config ); NC_FAILED( e )) {
+            NC_LOG_ERROR(
+                "{} - service init FAIL: {} ({})", s->get_class_name(), get_error_string( e ),
+                TypeDB::get_enum_name( &e )
+            );
+            log::flush();
+            return e;
+        }
+
+        if (!context.app_desc.splash_bmp.empty() && s->is_a<WindowService>()) {
+            // show splash screen for the rest of the init
+            auto wins = static_cast<WindowService*>( s );
+            splash = wins->window_create( WindowService::WINDOW_FLAG_BORDERLESS | WindowService::WINDOW_FLAG_UTILITY );
+            wins->window_set_resolution( splash, Vec2i( 868, 579 ) );
+            wins->window_set_centered( splash );
+            wins->window_set_visible( splash, true );
+            wins->window_surface_blit_bmp( splash, context.app_desc.splash_bmp );
+            wins->window_surface_update( splash );
+        }
+    }
 
     game_world = create_world();
 
@@ -145,6 +175,11 @@ void Application::run()
             }
         }
 
+        if (window && splash) {
+            window->window_pop( splash );
+            splash = 0;
+        }
+
         throttle_framerate( cur_time, TARGET_FRAME_TIME );
 
         NC_FRAME_MARK;
@@ -157,10 +192,23 @@ void Application::finish()
 {
     NC_ZONE_COLOR( "Application::finish", NC_COLOR_APP )
 
-    NC_LOG_TRACE( "Application teardown" );
-    game_world->on_exit();
-    game_world.reset(); // destroy heap allocations.
-    context.services.cleanup_all();
+    if (window && splash) {
+        // a fatal error probably happened during splash screen.
+        window->window_pop( splash );
+        splash = 0;
+    }
+
+    if (game_world) {
+        NC_LOG_TRACE( "Game world teardown" );
+        game_world->on_exit();
+        game_world.reset(); // destroy world's heap allocations right here.
+    }
+
+    for (auto s : context.services.view()) {
+        NC_LOG_DEBUG( "Finalizing service: {}", s->get_class_name() );
+        s->shutdown();
+    }
+
     unregister_services();
     TypeDB::shutdown();
 }
@@ -181,17 +229,6 @@ void Application::register_services()
 {
     NC_ZONE_NAMED( "Application::register_services" )
 
-    SDL_SetMemoryFunctions(
-        []( size_t size ) -> void* { return memalloc( size ); },
-        []( size_t nmemb, size_t size ) -> void* { return memcalloc( nmemb, size ); },
-        []( void* ptr, size_t size ) -> void* { return memrealloc( ptr, size ); }, []( void* ptr ) { memfree( ptr ); }
-    );
-
-    if (!SDL_Init( SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_AUDIO )) {
-        NC_LOG_ERROR( "SDL init FAIL: {}", SDL_GetError() );
-        abort(); // TODO: handle this more gracefully
-    }
-
     window   = context.services.provide<WindowService>();
     events   = context.services.provide<EventBus>();
     input    = context.services.provide<InputService>();
@@ -208,6 +245,16 @@ void Application::unregister_services()
 Ptr<IGameWorld> Application::create_world()
 {
     return std::make_unique<Scene>();
+}
+
+const AppContext& Application::get_app_ctx() const
+{
+    return context;
+}
+
+const cfg::Log& Application::get_log_cfg() const
+{
+    return log_cfg;
 }
 
 } // namespace nc

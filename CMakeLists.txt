@@ -4,13 +4,11 @@ project(seaengine-project LANGUAGES C CXX)
 
 enable_testing()
 
-set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_OBJECT_PATH_MAX 200)
-
-string(APPEND CMAKE_CXX_FLAGS " /std:c++latest")
 
 option(SEAENGINE_ENABLE_ASAN "SeaEngine Project: Compile with Address Sanitizer" OFF)
 
@@ -161,6 +159,75 @@ function(generate_headers_reflection target)
     target_sources(${target} PRIVATE "${impl_file}")
 endfunction()
 
+# Add an embeddable resources build target
+# add_resbuild(<target>
+#   PATHS <dir>...                 # folders (relative to current CMake source dir) holding a resbuild.py recipe
+#   [OUTDIR <dir>]                 # default: ${CMAKE_CURRENT_BINARY_DIR}/generated
+#   [NAME <custom target name>]    # default: <target>_resbuild
+#   [OUTPUTS_VAR <var>])           # receives the list of generated files in the caller's scope
+function(add_resbuild TARGET)
+  cmake_parse_arguments(PARSE_ARGV 1 ARG "" "OUTDIR;NAME;OUTPUTS_VAR" "PATHS")
+
+  set(DRIVER_SCRIPT "${PROJECT_SOURCE_DIR}/scripts/resbuild.py")
+
+  if(ARG_UNPARSED_ARGUMENTS)
+    message(FATAL_ERROR "add_resbuild: unknown arguments: ${ARG_UNPARSED_ARGUMENTS}")
+  endif()
+  if(NOT ARG_PATHS)
+    message(FATAL_ERROR "add_resbuild: PATHS is required")
+  endif()
+  if(NOT ARG_OUTDIR)
+    set(ARG_OUTDIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  endif()
+  if(NOT ARG_NAME)
+    set(ARG_NAME "${TARGET}_resbuild")
+  endif()
+
+  if(NOT Python3_EXECUTABLE)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  endif()
+
+  find_program(SLANGC NAMES slangc HINTS "$ENV{SLANG_SDK}/bin" "$ENV{VULKAN_SDK}/Bin")
+  if(NOT SLANGC)
+    message(FATAL_ERROR "NCORE: slangc not found (set SLANGC or add it to PATH)")
+  endif()
+
+  set(_path_args --root "${CMAKE_CURRENT_SOURCE_DIR}")
+  set(_recipes "")
+  foreach(p IN LISTS ARG_PATHS)
+    list(APPEND _path_args --build-path "${p}")
+    list(APPEND _recipes "${CMAKE_CURRENT_SOURCE_DIR}/${p}/resbuild.py")
+  endforeach()
+
+  file(MAKE_DIRECTORY "${ARG_OUTDIR}")
+
+  # Ask the script which files it will generate (declared as BYPRODUCTS below)
+  execute_process(
+    COMMAND "${Python3_EXECUTABLE}" "${DRIVER_SCRIPT}"
+            --cmd list-outputs --outdir "${ARG_OUTDIR}" ${_path_args}
+    OUTPUT_VARIABLE _outputs
+    COMMAND_ERROR_IS_FATAL ANY)
+  string(STRIP "${_outputs}" _outputs)
+  string(REPLACE "\n" ";" _outputs "${_outputs}")
+
+  # Reconfigure when the driver or any recipe changes (output list may change)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${DRIVER_SCRIPT}" ${_recipes})
+
+  add_custom_target(${ARG_NAME}
+    COMMAND ${CMAKE_COMMAND} -E env "SLANGC=${SLANGC}"
+            "${Python3_EXECUTABLE}" "${DRIVER_SCRIPT}"
+            --cmd build --outdir "${ARG_OUTDIR}" ${_path_args}
+    BYPRODUCTS ${_outputs}
+    COMMENT "Building embeddable resources for ${TARGET}"
+    VERBATIM)
+  add_dependencies(${TARGET} ${ARG_NAME})
+
+  if(ARG_OUTPUTS_VAR)
+    set(${ARG_OUTPUTS_VAR} "${_outputs}" PARENT_SCOPE)
+  endif()
+endfunction()
+
 add_subdirectory(tools/cpp_reflector) # ncore depends on this
 
 # apply ASAN to targets except the cpp_reflector
@@ -212,11 +279,25 @@ add_custom_target(asset_pipeline ALL DEPENDS ${_paks})
 # add_dependencies(EonsPrototype asset_pipeline)
 add_dependencies(SeaEngine asset_pipeline)
 
-set(_asset_asan_copy "")
+# Copy the ASAN runtime DLL next to the binaries. This must happen before
+# assetc runs (the asset pipeline executes it), otherwise an instrumented
+# assetc.exe fails to start with STATUS_DLL_NOT_FOUND and the whole build
+# stalls before SeaEngine is ever linked. assetc, ncore and SeaEngine all
+# share the same bin/$<CONFIG> directory, so one copy covers them all.
 if(SEAENGINE_ENABLE_ASAN AND SE_ASAN_RUNTIME_PATH)
-  set(_asset_asan_copy
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SE_ASAN_RUNTIME_PATH}"
-      "$<TARGET_FILE_DIR:assetc>")
+  if(NOT EXISTS "${SE_ASAN_RUNTIME_PATH}")
+    message(
+      WARNING
+        "ASAN runtime DLL not found at ${SE_ASAN_RUNTIME_PATH} — ASAN builds will fail to start"
+    )
+  endif()
+  add_custom_target(
+    asan_runtime ALL
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${SE_ASAN_RUNTIME_PATH}" "$<TARGET_FILE_DIR:assetc>"
+    COMMENT "Copying clang ASAN runtime DLL"
+    VERBATIM)
+  add_dependencies(assetc asan_runtime)
 endif()
 
 # --- Install rules ---

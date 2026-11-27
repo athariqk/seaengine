@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "../types/typedb.h"
 #include "collection.h"
 
 namespace nc {
@@ -38,6 +39,16 @@ enum class Error : uint8_t {
     ERR_OUT_OF_MEMORY,      // Out of memory
     COUNT
 };
+NENUM(
+    Error, NENUM_ELEMENT( Error, OK ), NENUM_ELEMENT( Error, FAIL ), NENUM_ELEMENT( Error, FATAL ),
+    NENUM_ELEMENT( Error, ERR_ABORTED ), NENUM_ELEMENT( Error, ERR_NOT_AVAILABLE ),
+    NENUM_ELEMENT( Error, ERR_NOT_CONFIGURED ), NENUM_ELEMENT( Error, ERR_NOT_SUPPORTED ),
+    NENUM_ELEMENT( Error, ERR_INVALID_PARAMETER ), NENUM_ELEMENT( Error, ERR_FILE_NOT_FOUND ),
+    NENUM_ELEMENT( Error, ERR_FILE_CANT_OPEN ), NENUM_ELEMENT( Error, ERR_FILE_CANT_READ ),
+    NENUM_ELEMENT( Error, ERR_FILE_CANT_WRITE ), NENUM_ELEMENT( Error, ERR_FILE_CORRUPT ),
+    NENUM_ELEMENT( Error, ERR_COMPILATION_FAILED ), NENUM_ELEMENT( Error, ERR_LINK_FAILED ),
+    NENUM_ELEMENT( Error, ERR_OUT_OF_MEMORY )
+)
 
 /**
  * @brief Human-readable message for an error code.

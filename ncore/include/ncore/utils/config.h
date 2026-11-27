@@ -1,8 +1,9 @@
 #pragma once
 
-#include <ncore/core/typedefs.h>
 #include <ncore/core/collection.h>
 #include <ncore/core/errors.h>
+#include <ncore/core/filesystem.h>
+#include <ncore/core/typedefs.h>
 #include <ncore/object/object_info.h>
 #include <ncore/structs/color.h>
 #include <ncore/structs/vector.h>
@@ -19,12 +20,31 @@ class NCAPI CfgFile : public RefCounted {
 
 public:
     CfgFile() = default;
-    CfgFile( const String& p_path );
+    CfgFile( const FileSystemPath& p_path );
 
-    void operator()( const String& p_path );
+    /**
+     * @brief Load the config file at the given filesystem path.
+     *
+     * A missing file loads as an empty config (all reads fall back to
+     * their defaults).
+     *
+     * @return OK, or ERR_FILE_CORRUPT when the file cannot be parsed.
+     */
+    Error load( const FileSystemPath& p_path );
+    Error operator()( const FileSystemPath& p_path );
+
+    /**
+     * @brief Error captured by the last load() call.
+     */
+    Error get_load_error() const;
+
+    /**
+     * @brief Detail message for the last load error, if any.
+     */
+    const String& get_error_message() const NC_LIFETIME_BOUND;
+
     String operator[]( const String& key ) const;
 
-    void load( const String& path );
     String get( const String& key, const String& default_value = "" ) const;
     bool has( const String& key ) const;
     [[noreturn]] void save();
@@ -38,10 +58,13 @@ public:
      */
     Color get_color( const String& key, Color default_value = Color() ) const;
 
+    /**
+     * @brief Deserializes data into a type-safe struct/class.
+     */
     template<typename T>
     Error read( T& p_container ) const
     {
-        return read_into( TypeDB::find_record<T>(), &p_container );
+        return NC_FAILED( load_error ) ? load_error : read_into( TypeDB::find_record<T>(), &p_container );
     }
 
 private:
@@ -50,8 +73,10 @@ private:
      */
     Error read_into( const types::RecordInfo* type_info, void* result ) const;
 
-    String path;
+private:
     OrderedHashMap<String, String> data; // ordered by field name.
+    Error load_error = Error::OK;
+    String error_msg;
 };
 
 } // namespace nc

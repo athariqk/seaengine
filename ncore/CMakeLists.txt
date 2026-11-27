@@ -126,39 +126,12 @@ file(
 generate_headers_reflection(ncore HEADERS ${NCORE_PUBLIC_HEADERS} FLAGS_FROM
                             "ncore/")
 
-# Embedded resource build
-find_program(SLANGC NAMES slangc HINTS "$ENV{SLANG_SDK}/bin" "$ENV{VULKAN_SDK}/Bin")
-if(NOT SLANGC)
-  message(FATAL_ERROR "NCORE: slangc not found (set SLANGC or add it to PATH)")
-endif()
-set(RESBUILD_PY "${CMAKE_CURRENT_SOURCE_DIR}/resbuild.py")
-set(NCORE_RESBUILD_PATHS "misc" "shaders")  # folders with a resbuild.py recipe. **UPDATE THIS** if more is added
-set(_resbuild_path_args "")
-set(_resbuild_recipes "")
-foreach(p IN LISTS NCORE_RESBUILD_PATHS)
-  list(APPEND _resbuild_path_args --build-path "${p}")
-  list(APPEND _resbuild_recipes "${CMAKE_CURRENT_SOURCE_DIR}/${p}/resbuild.py")
-endforeach()
-execute_process(
-  COMMAND "${Python3_EXECUTABLE}" "${RESBUILD_PY}"
-          --cmd list-outputs --outdir "${GENERATED_FILES_DIR}"
-          ${_resbuild_path_args}
-  OUTPUT_VARIABLE _resbuild_outputs
-  COMMAND_ERROR_IS_FATAL ANY)
-string(STRIP "${_resbuild_outputs}" _resbuild_outputs)
-string(REPLACE "\n" ";" NCORE_RESBUILD_OUTPUTS "${_resbuild_outputs}")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  "${RESBUILD_PY}" ${_resbuild_recipes})
-add_custom_target(
-  resbuild
-  COMMAND ${CMAKE_COMMAND} -E env "SLANGC=${SLANGC}"
-          "${Python3_EXECUTABLE}" "${RESBUILD_PY}"
-          --cmd build --outdir "${GENERATED_FILES_DIR}"
-          ${_resbuild_path_args}
-  BYPRODUCTS ${NCORE_RESBUILD_OUTPUTS}
-  COMMENT "Building embedded resources"
-  VERBATIM)
-add_dependencies(ncore resbuild)
+# Embeddable resources build
+add_resbuild(ncore
+  PATHS misc shaders
+  OUTDIR "${GENERATED_FILES_DIR}"
+  OUTPUTS_VAR NCORE_RESBUILD_OUTPUTS)
+add_dependencies(ncore ncore_resbuild)
 
 # Copy runtime DLLs alongside ncore target in the build tree
 if(NOT NCORE_STATIC_DEPS)

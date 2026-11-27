@@ -9,7 +9,6 @@
 #include <ncore/services/service.h>
 #include <ncore/types/typedb.h>
 #include <ncore/utils/assert.h>
-#include <ncore/utils/log.h>
 
 namespace nc {
 
@@ -70,6 +69,8 @@ public:
      * NOTE: services are ordered by insertion. This is an important
      * property for cross-service dependency and in-order initialization
      * if using init_all().
+     *
+     * @return New allocated instance or existing one if the type is already registered.
      */
     template<std::derived_from<IService> T, typename... Args>
     T* provide( Args&&... args )
@@ -79,8 +80,9 @@ public:
 
         types::TypeId id = TypeDB::get_type_id<T>();
 
-        for (auto& [existing_id, s] : services)
-            NC_ASSERT_MSG( existing_id != id, "Service already registered" );
+        auto cached = cache_by_id.find( id );
+        if (cached != cache_by_id.end())
+            return static_cast<T*>( cached->second );
 
         auto instance       = std::make_unique<T>( std::forward<Args>( args )... );
         ServiceEntry& entry = services.emplace_back();
@@ -104,29 +106,6 @@ public:
         }
 
         NC_FAIL_MSG_RETVAL( false, nullptr, std::format( "Service '{}' could not be resolved", p_name ).c_str() );
-    }
-
-    Error init_all( const Ref<CfgFile>& cfg_file )
-    {
-        for (auto& [_, s] : services) {
-            NC_LOG_DEBUG( "Initializing service: {}", s->get_class_name() );
-            if (s->init( cfg_file ) != Error::OK) {
-                NC_LOG_ERROR( "{} - service init FAIL", s->get_class_name() );
-                return Error::FAIL;
-            }
-        }
-        return Error::OK;
-    }
-
-    /**
-     * @brief Finalizes all registered services.
-     */
-    void cleanup_all()
-    {
-        for (auto& [_, s] : services) {
-            NC_LOG_DEBUG( "Finalizing service: {}", s->get_class_name() );
-            s->shutdown();
-        }
     }
 
     /**

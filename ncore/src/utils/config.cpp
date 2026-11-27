@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <exception>
 #include <sstream>
 
 #include <inicpp.h>
@@ -31,14 +32,14 @@ int parse_floats_( const String& value, float* out, int max_count )
 
 } // namespace
 
-CfgFile::CfgFile( const String& p_path )
+CfgFile::CfgFile( const FileSystemPath& p_path )
 {
     load( p_path );
 }
 
-void CfgFile::operator()( const String& p_path )
+Error CfgFile::operator()( const FileSystemPath& p_path )
 {
-    load( p_path );
+    return load( p_path );
 }
 
 String CfgFile::operator[]( const String& key ) const
@@ -46,25 +47,47 @@ String CfgFile::operator[]( const String& key ) const
     return get( key );
 }
 
-void CfgFile::load( const String& p_path )
+Error CfgFile::load( const FileSystemPath& p_path )
 {
-    ini::IniFile file( p_path.c_str() );
-	// TODO: file load error handling
-    for (auto& it : file) {
-        auto& section = it.second;
-        for (auto& field_it : section) {
-            auto& field                  = field_it.second;
-            auto qualified_name          = it.first + "." + field_it.first;
-            data[qualified_name.c_str()] = field.as<std::string>();
+    data.clear();
+    load_error = Error::OK;
+    error_msg.clear();
+
+    try {
+        ini::IniFile file( p_path.string() );
+        for (auto& it : file) {
+            auto& section = it.second;
+            for (auto& field_it : section) {
+                auto& field                  = field_it.second;
+                auto qualified_name          = it.first + "." + field_it.first;
+                data[qualified_name.c_str()] = field.as<std::string>();
+            }
         }
+        file.clear();
+    } catch (const std::exception& p_ex) {
+        data.clear();
+        load_error = Error::ERR_FILE_CORRUPT;
+        error_msg  = p_ex.what();
+        NC_LOG_ERROR( "Config file '{}' is malformed: {}", p_path.string(), error_msg );
+        return load_error;
     }
-    file.clear();
 
     String summary;
     std::for_each( data.begin(), data.end(), [&summary]( const std::pair<String, String>& pair ) {
         summary += "\n    " + pair.first + " = " + pair.second;
     } );
-    NC_LOG_INFO( "Config file \"{}\" loaded: {}", p_path, summary );
+    NC_LOG_INFO( "Config file \"{}\" loaded: {}", p_path.string(), summary );
+    return Error::OK;
+}
+
+Error CfgFile::get_load_error() const
+{
+    return load_error;
+}
+
+const String& CfgFile::get_error_message() const
+{
+    return error_msg;
 }
 
 void CfgFile::save()

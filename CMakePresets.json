@@ -4,16 +4,22 @@
 		{
 			"name": "base",
 			"hidden": true,
-			"generator": "Ninja"
+			"generator": "Ninja Multi-Config"
 		},
 		{
 			"name": "windows-base",
 			"hidden": true,
 			"inherits": "base",
+			"condition": {
+				"type": "equals",
+				"lhs": "${hostSystemName}",
+				"rhs": "Windows"
+			},
 			"cacheVariables": {
 				"CMAKE_C_COMPILER": "clang-cl",
 				"CMAKE_CXX_COMPILER": "clang-cl",
-				"CMAKE_RC_COMPILER": "llvm-rc"
+				"CMAKE_RC_COMPILER": "llvm-rc",
+				"CMAKE_DEFAULT_BUILD_TYPE": "Debug"
 			},
 			"architecture": {
 				"value": "x64",
@@ -34,6 +40,14 @@
 			"name": "linux-base",
 			"hidden": true,
 			"inherits": "base",
+			"condition": {
+				"type": "equals",
+				"lhs": "${hostSystemName}",
+				"rhs": "Linux"
+			},
+			"cacheVariables": {
+				"CMAKE_DEFAULT_BUILD_TYPE": "Debug"
+			},
 			"vendor": {
 				"microsoft.com/VisualStudioSettings/CMake/1.0": {
 					"hostOS": [ "Linux" ]
@@ -44,22 +58,10 @@
 			}
 		},
 		{
-			"name": "windows-debug",
-			"displayName": "Windows Debug x64",
+			"name": "windows",
+			"displayName": "Windows x64 (Debug/Release)",
 			"inherits": "windows-base",
-			"binaryDir": "${sourceDir}/build/windows-debug",
-			"cacheVariables": {
-				"CMAKE_BUILD_TYPE": "Debug"
-			}
-		},
-		{
-			"name": "windows-release",
-			"displayName": "Windows Release x64",
-			"inherits": "windows-base",
-			"binaryDir": "${sourceDir}/build/windows-release",
-			"cacheVariables": {
-				"CMAKE_BUILD_TYPE": "Release"
-			}
+			"binaryDir": "${sourceDir}/build/windows"
 		},
 		{
 			"name": "windows-dist",
@@ -67,54 +69,56 @@
 			"inherits": "windows-base",
 			"binaryDir": "${sourceDir}/build/windows-dist",
 			"cacheVariables": {
-				"CMAKE_BUILD_TYPE": "Dist",
-				"NCORE_STATIC_DEPS": "ON"
+				"NCORE_STATIC_DEPS": "ON",
+				"CMAKE_DEFAULT_BUILD_TYPE": "Dist"
 			}
 		},
 		{
-			"name": "linux-debug",
-			"displayName": "Linux Debug x64",
-			"inherits": "linux-base",
-			"binaryDir": "${sourceDir}/build/linux-debug",
+			"name": "windows-asan",
+			"displayName": "Windows x64 ASAN (Debug/Release)",
+			"inherits": "windows-base",
+			"binaryDir": "${sourceDir}/build/windows-asan",
 			"cacheVariables": {
-				"CMAKE_BUILD_TYPE": "Debug"
+				"SEAENGINE_ENABLE_ASAN": "ON"
 			}
 		},
 		{
-			"name": "linux-release",
-			"displayName": "Linux Release x64",
+			"name": "linux",
+			"displayName": "Linux x64 (Debug/Release)",
 			"inherits": "linux-base",
-			"binaryDir": "${sourceDir}/build/linux-release",
-			"cacheVariables": {
-				"CMAKE_BUILD_TYPE": "Release"
-			}
+			"binaryDir": "${sourceDir}/build/linux"
 		}
 	],
 	"buildPresets": [
 		{
 			"name": "windows-debug",
-			"configurePreset": "windows-debug",
-			"displayName": "Build Windows Debug"
+			"configurePreset": "windows",
+			"configuration": "Debug"
 		},
 		{
 			"name": "windows-release",
-			"configurePreset": "windows-release",
-			"displayName": "Build Windows Release"
+			"configurePreset": "windows",
+			"configuration": "Release"
 		},
 		{
 			"name": "windows-dist",
 			"configurePreset": "windows-dist",
-			"displayName": "Build Windows Dist"
+			"configuration": "Dist"
+		},
+		{
+			"name": "windows-asan-debug",
+			"configurePreset": "windows-asan",
+			"configuration": "Debug"
 		},
 		{
 			"name": "linux-debug",
-			"configurePreset": "linux-debug",
-			"displayName": "Build Linux Debug"
+			"configurePreset": "linux",
+			"configuration": "Debug"
 		},
 		{
 			"name": "linux-release",
-			"configurePreset": "linux-release",
-			"displayName": "Build Linux Release"
+			"configurePreset": "linux",
+			"configuration": "Release"
 		}
 	]
 }

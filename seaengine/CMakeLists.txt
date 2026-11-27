@@ -73,7 +73,9 @@ target_sources(
           "src/water/wave_generator.h"
           "src/water/wave_generator.cpp")
 
-configure_file("misc/version.h.in" "${CMAKE_CURRENT_BINARY_DIR}/generated/version.h")
+set(SEAENGINE_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
+configure_file("misc/version.h.in" "${SEAENGINE_GENERATED_DIR}/version.h")
 
 if(MSVC)
   target_sources(SeaEngine PRIVATE "platforms/win32/seaengine_res.rc" "platforms/win32/resource.h")
@@ -113,27 +115,7 @@ target_link_options(
   $<$<AND:$<CXX_COMPILER_ID:MSVC>,$<NOT:$<CONFIG:Debug,RelWithDebInfo>>>:/ENTRY:mainCRTStartup>
 )
 
-if(SEAENGINE_ENABLE_ASAN)
-  if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
-     AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-    if(EXISTS "${SE_ASAN_RUNTIME_PATH}")
-      add_custom_command(
-        TARGET SeaEngine
-        POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "${SE_ASAN_RUNTIME_PATH}" "$<TARGET_FILE_DIR:SeaEngine>"
-        COMMENT "SeaEngine: copying ASAN runtime DLL file")
-    else()
-      message(
-        WARNING
-          "SeaEngine: ASAN runtime DLL not found at ${SE_ASAN_RUNTIME_PATH} — Debug builds will fail to start"
-      )
-    endif()
-  endif()
-endif()
-
-# Copy the (single unified) config file (used for both Explore Mode (default)
-# and --editor).
+# Copy the config file
 add_custom_command(
   TARGET SeaEngine
   POST_BUILD
@@ -144,8 +126,7 @@ add_custom_command(
   COMMENT "SeaEngine: copying settings.cfg file"
   VERBATIM)
 
-# Reflection code generation — covers both the core SeaEngine sources and the
-# editor sources (editor code is always compiled in as plain sources).
+# Reflection code generation
 file(
   GLOB_RECURSE SE_HEADERS
   LIST_DIRECTORIES false
@@ -153,3 +134,10 @@ file(
 
 generate_headers_reflection(SeaEngine HEADERS ${SE_HEADERS} FLAGS_FROM
                             "seaengine/src")
+
+# Embeddable resources build
+add_resbuild(SeaEngine
+  PATHS misc
+  OUTDIR "${SEAENGINE_GENERATED_DIR}"
+  OUTPUTS_VAR SEAENGINE_RESBUILD_OUTPUTS)
+add_dependencies(SeaEngine SeaEngine_resbuild)

@@ -23,4 +23,4 @@ Before making changes:
 1. Confirm the target files are not inside `build/`, `legacy/`, or a vendored `external/` tree.
 2. Read the module map in `docs/architecture.md` and use `GLOSSARY.md` vocabulary.
 3. Keep changes incremental with a clear migration path; add new files to the correct CMake list.
-4. Validate with the flow in `AGENTS.md` (`ninja -C build/windows-debug seaengine`).
+4. Validate with the flow in `AGENTS.md` (`cmake --build --preset windows-debug`).

@@ -53,23 +53,31 @@ docs/         Vision, architecture, ADRs, agent docs
 
 ## Build and run (Windows)
 
+Presets use **Ninja Multi-Config**: one configure per platform, with Debug and Release sharing a
+build tree. `Dist` keeps its own tree because `NCORE_STATIC_DEPS` is a configure-time switch.
+
 ```powershell
 # Configure (only when the preset/cache is stale)
-cmake --preset windows-debug
+cmake --preset windows
 
-# Build the app (primary target; pulls ncore + asset_pipeline)
-ninja -C build/windows-debug seaengine
+# Build Debug (default config; pulls ncore + asset_pipeline)
+cmake --build --preset windows-debug
+# equivalent: ninja -C build/windows seaengine
+
+# Build Release
+cmake --build --preset windows-release
+# equivalent: ninja -C build/windows -f build-Release.ninja seaengine
 
 # Engine only (fast loop while editing ncore)
-ninja -C build/windows-debug ncore
+cmake --build --preset windows-debug --target ncore
 
-# Release / Dist
-cmake --preset windows-release
-ninja -C build/windows-release seaengine
+# Dist (static deps, separate tree)
+cmake --preset windows-dist
+cmake --build --preset windows-dist
 ```
 
-Output: `build/windows-debug/bin/Debug/`. Debug builds use `DEBUG_POSTFIX "_d"` for the app and the
-engine only:
+Output: `build/windows/bin/Debug/` and `build/windows/bin/Release/`. Debug builds use
+`DEBUG_POSTFIX "_d"` for the app and the engine only:
 
 ```
 seaengine_d.exe   ncore_d.dll   assetc.exe   cppreflector.exe
@@ -78,9 +86,9 @@ seaengine_d.exe   ncore_d.dll   assetc.exe   cppreflector.exe
 Run:
 
 ```powershell
-.\build\windows-debug\bin\Debug\seaengine_d.exe            # editor in Debug (see below)
-.\build\windows-debug\bin\Debug\seaengine_d.exe --editor   # explicit
-.\build\windows-release\bin\Release\seaengine.exe           # Explore Mode
+.\build\windows\bin\Debug\seaengine_d.exe            # editor in Debug (see below)
+.\build\windows\bin\Debug\seaengine_d.exe --editor   # explicit
+.\build\windows\bin\Release\seaengine.exe            # Explore Mode
 ```
 
 ### Modes
@@ -110,20 +118,22 @@ Run:
 
 - Do **not** delete or reconfigure `build/` unnecessarily; the existing build tree is canonical and
   a full reconfigure is slow. Never edit files under `build/`.
-- Presets are Ninja single-config: use `cmake --build build/windows-debug` (no meaningful
-  `--config`).
+- Presets are Ninja Multi-Config: pick the config with a build preset (`cmake --build --preset
+  windows-release`) or `--config`/`-f build-Release.ninja`. Plain `ninja -C build/windows <target>`
+  builds the default config (Debug).
 - Linking may fail with `machine type x86 conflicts with x64` if the shell's `LIB` env var points at
   x86 MSVC libs. Point `LIB` at the x64 toolchain libs:
   `$env:LIB = "...\VC\Tools\MSVC\<ver>\lib\x64;...\Windows Kits\10\lib\<ver>\ucrt\x64;...\um\x64"`.
 
 ### AddressSanitizer (opt-in)
 
-ASAN is **off by default** (`SEAENGINE_ENABLE_ASAN` option in the root `CMakeLists.txt`). Enable it at
-configure time:
+ASAN is **off by default** (`SEAENGINE_ENABLE_ASAN` option in the root `CMakeLists.txt`). ASAN is a
+configure-time switch (it changes the CRT to `/MD` and instruments the vendored libs), so it gets its
+own build tree:
 
 ```powershell
-cmake --preset windows-debug -DSE_ENABLE_ASAN=ON
-ninja -C build/windows-debug seaengine
+cmake --preset windows-asan
+cmake --build --preset windows-asan
 ```
 
 - Requires `find_package(LLVM)`; Debug then uses the release CRT (`/MD`) because clang-cl rejects
@@ -147,13 +157,13 @@ ninja -C build/windows-debug seaengine
 
 ## Logs and crash diagnosis
 
-- App log: `build\windows-debug\bin\Debug\logs\seaengine.log` (path/level from `[Log]` in
+- App log: `build\windows\bin\Debug\logs\seaengine.log` (path/level from `[Log]` in
   `settings.cfg`; `level` is numeric: 0 trace … 5 critical, `overrides = channel:level`).
 - Debug builds add a `Debug` log level; check `ERROR`/`FATAL`/`sentinel`/`assert` first.
 
 ```powershell
-Get-Content "build\windows-debug\bin\Debug\logs\seaengine*.log" -Wait -Tail 20
-Select-String -Path "build\windows-debug\bin\Debug\logs\*.log" -Pattern "ERROR|FATAL|sentinel|assert"
+Get-Content "build\windows\bin\Debug\logs\seaengine*.log" -Wait -Tail 20
+Select-String -Path "build\windows\bin\Debug\logs\*.log" -Pattern "ERROR|FATAL|sentinel|assert"
 ```
 
 ## Architecture in brief
@@ -231,7 +241,7 @@ Resource → renderer:
 - Use `Scene::queue_destroy_node()` for node destruction; never destroy entities mid-iteration.
 - Destroy a node's cached child query (`EcsWorld::destroy_query(name)`) before destroying the node
   when you own a cached query.
-- Run `cmake --preset windows-debug` only when the configure stamp is stale.
+- Run `cmake --preset windows` only when the configure stamp is stale.
 - Keep docs in sync: if you change mode selection, targets, paths, or the resource/render boundary,
   update `AGENTS.md` / `docs/architecture.md` in the same change.
 
@@ -262,11 +272,11 @@ Resource → renderer:
 There is no automated test suite wired up at the repo root. Verification is build + smoke:
 
 ```powershell
-ninja -C build/windows-debug seaengine
+cmake --build --preset windows-debug
 # Release (Explore Mode) smoke:
-.\build\windows-release\bin\Release\seaengine.exe
+.\build\windows\bin\Release\seaengine.exe
 # Editor smoke:
-.\build\windows-debug\bin\Debug\seaengine_d.exe --editor
+.\build\windows\bin\Debug\seaengine_d.exe --editor
 ```
 
 - Explore: main free-cam works, ocean clipmap follows the camera, skybox renders, no seams/popping

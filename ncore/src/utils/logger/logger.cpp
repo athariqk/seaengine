@@ -28,8 +28,13 @@ Logger* Logger::get()
 
 void Logger::add_sink( const Ref<Sink>& p_sink )
 {
-    // NC_LOG_DEBUG( "Adding global sink '{}'", p_sink->get_class_name() );
+    // Channels copy the global sink list when they are created, so a sink added
+    // later (e.g. the file sink, installed after the first log lines) must also
+    // be pushed into the channels that already exist.
+    const std::lock_guard<std::mutex> lock( mutex );
     global_sinks.push_back( p_sink );
+    for (auto& [name, ch] : channels)
+        ch->add_sink( p_sink );
 }
 
 bool Logger::set_pattern( StringView p_pattern )

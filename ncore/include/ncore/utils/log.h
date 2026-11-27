@@ -84,6 +84,12 @@ NCAPI void print( const String& msg );
 NCAPI void print_error( const String& msg );
 
 /**
+ * @brief Flush every sink. Call before exiting on a fatal path so buffered
+ * file output is committed.
+ */
+NCAPI void flush();
+
+/**
  * @brief Print formatted INFO message to default channel and sink (stdout).
  */
 template<typename... Args>

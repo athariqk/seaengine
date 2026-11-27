@@ -23,8 +23,53 @@ struct NCAPI IconDesc {
     Span<const std::byte> rgba;
 };
 
+/**
+ * @brief CPU-side pixel layout of a window surface.
+ *
+ * Names follow the usual packed pixel format convention (component order high
+ * bit -> low bit), so on little-endian ARGB8888 is really bytes B, G, R, A in
+ * memory. UNKNOWN means the surface is usable but we don't recognize the
+ * layout.
+ */
+enum class WindowSurfaceFormat : uint8_t {
+    UNKNOWN = 0,
+    ARGB8888,
+    ABGR8888,
+    RGBA8888,
+    BGRA8888,
+    XRGB8888,
+    XBGR8888,
+    RGBX8888,
+    BGRX8888,
+    RGB24,
+    BGR24,
+    RGB565,
+    BGR565,
+    XRGB1555,
+    XBGR1555,
+};
+
+/**
+ * @brief View of a window's CPU framebuffer.
+ */
+struct NCAPI WindowSurface {
+    Vec2i size;                     // In pixels.
+    int pitch                  = 0; // Bytes per row.
+    int bytes_per_pixel        = 0;
+    WindowSurfaceFormat format = WindowSurfaceFormat::UNKNOWN;
+    Span<std::byte> pixels; // pitch * size.y bytes.
+
+    bool is_valid() const;
+
+    /**
+     * @brief First byte of row p_y. The span covers size.x * bytes_per_pixel.
+     */
+    Span<std::byte> row( int p_y ) const;
+};
+
 using WinID                           = uint32_t;
 static constexpr WinID INVALID_WIN_ID = UINT32_MAX;
+using WindowFlag                      = uint8_t;
 
 /**
  * @brief WindowService defines an interface for OS window/display management.
@@ -33,13 +78,13 @@ class NCAPI WindowService : public IService {
     NCLASS( WindowService, IService )
 
 public:
-    enum WindowFlag : uint8_t {
-        RESIZABLE  = 1 << 0,
-        FULLSCREEN = 1 << 1,
-        MAXIMIZED  = 1 << 2,
-    };
+    static constexpr WindowFlag WINDOW_FLAG_RESIZABLE  = 1;
+    static constexpr WindowFlag WINDOW_FLAG_FULLSCREEN = 2;
+    static constexpr WindowFlag WINDOW_FLAG_MAXIMIZED  = 4;
+    static constexpr WindowFlag WINDOW_FLAG_BORDERLESS = 8;
+    static constexpr WindowFlag WINDOW_FLAG_UTILITY    = 16;
 
-    static const WindowFlag DEFAULT_WINDOW_FLAGS = WindowFlag::RESIZABLE;
+    static const WindowFlag DEFAULT_WINDOW_FLAGS = WINDOW_FLAG_RESIZABLE;
 
     struct NCAPI WindowSettings {
         NC_PROPERTY() int size_width         = 800;
@@ -62,8 +107,13 @@ public:
 
     void set_default_icon( const IconDesc& p_icon );
 
-    uint32_t window_create( WindowFlag flags = DEFAULT_WINDOW_FLAGS );
-    void window_set_parent( WinID p_window_id, uint32_t parent ) const;
+    /**
+	* @brief Creates a new OS window.
+	* 
+	* The window is initially hidden.
+	*/
+    WinID window_create( WindowFlag flags = DEFAULT_WINDOW_FLAGS );
+    void window_set_parent( WinID p_window_id, WinID parent ) const;
     /**
      * @brief Request that the window's position be set.
      *
@@ -90,6 +140,61 @@ public:
     void window_set_icon( WinID p_window_id, const IconDesc& p_icon ) const;
     void window_set_title( WinID p_window_id, StringView title ) const;
     void window_set_fullscreen( WinID p_window_id, bool fullscreen );
+
+    /**
+     * @brief Grab the window's CPU framebuffer.
+     *
+     * This gives you the CPU framebuffer behind the window. Calling it every
+     * frame is cheap and is also the safe way to survive a resize. Returns an
+     * invalid WindowSurface if the window can't do software rendering.
+     *
+     * Main thread only, and don't mix this with the 3D renderer on the same
+     * window, the windowing backend explicitly forbids that.
+     */
+    WindowSurface window_surface_get( WinID p_window_id ) const;
+
+    /**
+     * @brief Whether a surface already exists. Does not create one.
+     */
+    bool window_surface_has( WinID p_window_id ) const;
+
+    /**
+     * @brief Decode a BMP from memory and copy it onto the window surface.
+     *
+     * NOTE: does not show up until window_surface_update().
+	 *
+	 * @param p_bmp data to an entire .bmp file in memory.
+	 * @param p_position position is the top-left in surface pixels.
+     */
+    bool window_surface_blit_bmp( WinID p_window_id, Span<const std::byte> p_bmp, Vec2i p_position = {} ) const;
+
+    /**
+     * @brief Copy the whole surface to the screen.
+     */
+    bool window_surface_update( WinID p_window_id ) const;
+
+    /**
+     * @brief Copy just the dirty rects to the screen.
+     *
+     * Rects are in surface pixels, not window coordinates, and get clipped
+     * to the surface bounds. An empty span is a no-op.
+     */
+    bool window_surface_update_rects( WinID p_window_id, Span<const Rect2i> p_rects ) const;
+
+    /**
+     * @brief Drop the surface and its memory. It gets recreated on the next get.
+     */
+    bool window_surface_destroy( WinID p_window_id );
+
+    /**
+     * @brief VSync for the surface path. 0 = off, n = every nth refresh,
+     * -1 = adaptive.
+     *
+     * Not every backend supports this; the Windows software path usually
+     * doesn't.
+     */
+    bool window_surface_set_vsync( WinID p_window_id, int p_interval ) const;
+    bool window_surface_get_vsync( WinID p_window_id, int& p_out_interval ) const;
 
     /**
      * @brief Confines the mouse cursor to a rectangle within the window.

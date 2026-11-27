@@ -76,9 +76,9 @@ void register_video_plugin( Scene& scene )
             if (win->source == INVALID_WIN_ID) {
                 auto flags = WindowService::DEFAULT_WINDOW_FLAGS;
                 if (win->mode == WindowMode::MAXIMIZED) {
-                    flags = static_cast<WindowService::WindowFlag>( flags | WindowService::MAXIMIZED );
+                    flags = static_cast<WindowFlag>( flags | WindowService::WINDOW_FLAG_MAXIMIZED );
                 } else if (win->mode == WindowMode::FULLSCREEN) {
-                    flags = static_cast<WindowService::WindowFlag>( flags | WindowService::FULLSCREEN );
+                    flags = static_cast<WindowFlag>( flags | WindowService::WINDOW_FLAG_FULLSCREEN );
                 }
                 win->source = vid->window->window_create( flags );
                 vid->window->window_set_resolution( win->source, win->resolution );
@@ -380,19 +380,21 @@ void register_video_plugin( Scene& scene )
             it.get_component_or_null<VideoServices>()->renderer->present();
         } );
 
-    auto display_settings = window_svc->get_settings();
-    scene.get_ecs()
-        .entity( "MainWindow" )
-        .add<MainWindowTag>()
-        .add<WindowComponent>( WindowComponent{
-            .swapchain        = 0, // will be created by the window init system above.
-            .title            = scene.get_app_ctx()->app_desc.name,
-            .resolution       = Vec2i( display_settings.size_width, display_settings.size_height ),
-            .mode             = display_settings.mode,
-            .visible          = true,
-            .pixels_per_meter = display_settings.pixels_per_meter
-        } )
-        .build();
+    scene.add_startup( [window_svc, &scene] {
+        auto display_settings = window_svc->get_settings();
+        scene.get_ecs()
+            .entity( "MainWindow" )
+            .add<MainWindowTag>()
+            .add<WindowComponent>( WindowComponent{
+                .swapchain        = 0, // will be created by the window init system above.
+                .title            = scene.get_app_ctx()->app_desc.name,
+                .resolution       = Vec2i( display_settings.size_width, display_settings.size_height ),
+                .mode             = display_settings.mode,
+                .visible          = true,
+                .pixels_per_meter = display_settings.pixels_per_meter
+            } )
+            .build();
+    } );
 }
 
 void register_inputs_plugin( Scene& scene )

@@ -47,3 +47,13 @@ target_link_libraries(assetc PUBLIC ncore slang::slang)
 target_include_directories(assetc SYSTEM PUBLIC
 	"${CMAKE_CURRENT_SOURCE_DIR}/src"
 	"${CMAKE_CURRENT_SOURCE_DIR}/external/stb")
+
+if(MSVC)
+  # ncore.ico is found by llvm-rc via this include path, not a copied icon.
+  set(_ncore_icon "${CMAKE_SOURCE_DIR}/ncore/platforms/win32/ncore.ico")
+  target_sources(assetc PRIVATE "platforms/win32/assetc_res.rc")
+  target_include_directories(assetc PRIVATE
+                             "${CMAKE_SOURCE_DIR}/ncore/platforms/win32")
+  set_source_files_properties("platforms/win32/assetc_res.rc"
+                              PROPERTIES OBJECT_DEPENDS "${_ncore_icon}")
+endif()

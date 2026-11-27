@@ -20,6 +20,11 @@ public:
 	*/
     void write( const LogMsg& msg );
 
+    /**
+     * @brief Add a sink to this channel's output targets.
+     */
+    void add_sink( const Ref<Sink>& p_sink );
+
     template<typename... Args>
     void write( Level p_level, SourceLoc p_loc, std::format_string<Args...> p_fmt, Args&&... p_args )
     {

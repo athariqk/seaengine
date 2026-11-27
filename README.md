@@ -9,18 +9,18 @@ In SeaEngine, you can freely explore Earth's oceans, from the serene surface of 
 Requires CMake ≥ 4.3, Ninja, clang-cl (LLVM), and the Windows SDK. Project is developed with cross-platform support in mind but the main focus is still on Windows.
 
 ```powershell
-cmake --preset windows-debug
-ninja -C build/windows-debug seaengine
-.\build\windows-debug\bin\Debug\seaengine_d.exe            # editor (Debug forces it on)
-.\build\windows-debug\bin\Debug\seaengine_d.exe --editor   # explicit
+cmake --preset windows
+cmake --build --preset windows-debug
+.\build\windows\bin\Debug\seaengine_d.exe            # editor (Debug forces it on)
+.\build\windows\bin\Debug\seaengine_d.exe --editor   # explicit
 
-cmake --preset windows-release
-ninja -C build/windows-release seaengine
-.\build\windows-release\bin\Release\seaengine.exe           # Explore Mode
+cmake --build --preset windows-release
+.\build\windows\bin\Release\seaengine.exe            # Explore Mode
 ```
 
-Debug builds force Editor Mode on for now. ASAN is opt-in
-(`-DSE_ENABLE_ASAN=ON`).
+Presets use Ninja Multi-Config, so Debug and Release share one build tree (`build/windows`).
+Debug builds force Editor Mode on for now. ASAN is opt-in and lives in its own tree
+(`cmake --preset windows-asan`).
 
 ## Documentation
 

@@ -1,6 +1,13 @@
 #define NC_LOG_CHANNEL_NAME "SEA"
 
+#if defined( _WIN32 )
+#include <windows.h>
+#endif
+
+#include <generated/misc/splash0.gen.h>
+
 #include <ncore/application.h>
+#include <ncore/utils/log.h>
 
 // Global operator new/delete overrides for the SeaEngine executable.
 // Must be included in exactly one translation unit in this module.
@@ -21,6 +28,20 @@ public:
     }
 };
 
+constexpr const char* CONFIG_FILE = "settings.cfg";
+
+void report_startup_failure( nc::Error p_error )
+{
+    auto reason = std::format( "{} ({})", nc::get_error_string( p_error ), nc::TypeDB::get_enum_name( &p_error ) );
+    NC_LOG_ERROR( "Startup failed: {}", reason );
+    nc::log::flush();
+
+#if defined( _WIN32 )
+    std::string text = std::format( "SeaEngine failed to start. See the logs for more details.\nError: {}", reason );
+    MessageBoxA( nullptr, text.c_str(), "SeaEngine", MB_OK | MB_ICONERROR );
+#endif
+}
+
 int main( int argc, char* argv[] )
 {
     nc::CommandLineParser args;
@@ -28,8 +49,7 @@ int main( int argc, char* argv[] )
 
     if (!args.parse( argc, argv )) {
         args.print_help( "SeaEngine" );
-        NC_LOG_ERROR( "Command-line parse error: {}", args.get_error_message() );
-        return 1;
+        // let the app run normally even if args are invalid.
     }
 
 #if defined( DEBUG )
@@ -48,15 +68,26 @@ int main( int argc, char* argv[] )
                     .patch      = SEAENGINE_VERSION_PATCH,
                     .identifier = SEAENGINE_VERSION_IDENTIFIER
                 },
-            .config_file  = "settings.cfg",
-            .cmdline_args = &args
+            .config_file  = CONFIG_FILE,
+            .cmdline_args = &args,
+            .splash_bmp   = { reinterpret_cast<const std::byte*>( g_splash0_bmp_data ), g_splash0_bmp_size }
         }
     );
 
-    if (app.init() != nc::Error::OK) {
-        return 1;
+    if (auto e = app.init(); NC_FAILED( e )) {
+        report_startup_failure( e );
+        app.finish();
+        return static_cast<int>( e );
     }
     app.run();
     app.finish();
-    return 0;
+
+    return static_cast<int>( nc::Error::OK );
 }
+
+#if defined( _WIN32 )
+int WINAPI WinMain( HINSTANCE, HINSTANCE, LPSTR, int )
+{
+    return main( __argc, __argv );
+}
+#endif
