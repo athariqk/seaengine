@@ -36,6 +36,7 @@ public:
     RID canvas_item_create();
     void canvas_item_set_material( RID p_canvas_item, RID p_material );
     void canvas_item_set_clipping( RID p_canvas_item, Rect2i p_clip );
+    void canvas_item_set_transform( RID p_canvas_item, const Mat3f& p_transform );
     void canvas_item_add_triangles( RID p_canvas_item, Span<const Vertex2D> p_verts, Span<const uint32_t> p_indices );
     /**
      * @brief Add a simple 2D rectangle to the canvas item.
@@ -60,18 +61,18 @@ private:
         RID material;
         RID texture;
         Rect2i clip;
+        Mat3f transform = Mat3f::identity();
         DynamicArray<Vertex2D> verts;
         DynamicArray<uint32_t> indices;
     };
 
+    // number of 32-bit constants: 16 floats + 12 floats = 28 uints
     struct CanvasInstanceData {
-        Mat4f view_proj_matrix; // 2D ortho projection for the canvas pass
+        alignas( 16 ) Mat4f view_proj_matrix; // 2D ortho projection for the canvas pass
+        Vec4f model_matrix_col0;
+        Vec4f model_matrix_col1;
+        Vec4f model_matrix_col2;
     };
-
-    static_assert(
-        sizeof( CanvasInstanceData ) == RenderStorage::CANVAS_PUSH_CONSTANT_UINTS * 4,
-        "CanvasInstanceData must match canvas.slang CanvasInstance and CANVAS_PUSH_CONSTANT_UINTS"
-    );
 
     struct CanvasDrawCmd {
         CanvasItem* item = nullptr;

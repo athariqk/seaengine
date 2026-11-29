@@ -90,6 +90,12 @@ public:
         return *this;
     }
 
+    /**
+     * @brief Traverse relationship bottom-up.
+     *
+     * Set up traversal on the last added term (default: ChildOf).
+     * TODO: allow custom relationship traversal
+     */
     EcsSystemBuilder& up() NC_LIFETIME_BOUND
     {
         qb_.up();
@@ -108,6 +114,11 @@ public:
         return *this;
     }
 
+    /**
+     * @brief Traverse relationship top-down.
+     *
+     * Order results breadth-first through the ChildOf hierarchy (cascade).
+     */
     EcsSystemBuilder& cascade() NC_LIFETIME_BOUND
     {
         qb_.cascade();

@@ -51,10 +51,11 @@ public:
     /**
      * @brief Get the material bound to this mesh.
      */
-    Ref<Material> get_material() const
-    {
-        return desc.material;
-    }
+    Ref<Material> get_material() const;
+    /**
+     * @brief Set the material bound to this mesh.
+     */
+    void set_material( const Ref<Material>& p_material );
 
 protected:
     void release() override;
@@ -84,6 +85,11 @@ public:
 
 private:
     MeshDesc build_mesh_desc( uint32_t x_segments, uint32_t z_segments );
+};
+
+class NCAPI QuadMesh2d : public Mesh {
+public:
+    QuadMesh2d();
 };
 
 } // namespace nc

@@ -12,6 +12,8 @@
 
 #include "wave_generator.h"
 
+#include <scenes/main_scene.h>
+
 namespace sea {
 
 static WaveGenerator g_waves;
@@ -91,7 +93,7 @@ static void apply_cascade_params( const WaterSimComponent& p_sim, nc::Ref<nc::Ma
     p_material->set_param( "mapScales", nc::TypedVar::from_array( scales ) );
 }
 
-nc::Node* register_water_sim( nc::Scene* p_scene )
+nc::Node* register_water_sim( MainScene* p_scene )
 {
     auto* app = p_scene->get_app_ctx();
     auto* rd  = app->services.resolve<nc::RenderService>();
@@ -112,7 +114,7 @@ nc::Node* register_water_sim( nc::Scene* p_scene )
                 apply_cascade_params( *sim, sim->material );
         } );
 
-    auto result = p_scene->root()->create_child( "WaterSim" );
+    auto result = p_scene->get_root_3d()->create_child( "WaterSim" );
     result->add_component<WaterSimComponent>();
     auto ws_cmp           = result->get_component_or_null<WaterSimComponent>();
     ws_cmp->cascade_count = 1;

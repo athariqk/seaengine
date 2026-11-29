@@ -31,6 +31,8 @@ docs/         Vision, architecture, ADRs, agent docs
 
 ## First reads
 
+If `graphify-out/graph.json` exists, run `graphify query` for the question before opening this list.
+
 1. `ncore/include/ncore.hpp` — umbrella header, shows every public include
 2. `ncore/include/ncore/application.h` — `Application`, `AppDesc`, lifecycle
 3. `ncore/include/ncore/app_context.h` — `AppContext`: services, config, app desc
@@ -266,6 +268,12 @@ Resource → renderer:
   `fft_unpack`); changing one without the other silently corrupts the wave sim.
 - **Loop variables**: table iteration requires `for (auto& it : query)` (move-only cursor); entity
   iteration yields copies (`for (auto ctx : query.entities())`).
+- **Shaders are not in the graph.** graphify does not parse `.slang`. Shader questions start at
+  `seaengine/data/shaders/` and `ncore/shaders/`.
+- **Knowledge graph is local.** `graphify-out/` is gitignored. If `graph.json` is missing, rebuild
+  from the repo root with `graphify extract . --backend gemini` (`GEMINI_API_KEY` required) or
+  `graphify update .` for code-only. `.graphifyignore` excludes vendored trees; do not scan
+  `external/` or `legacy/`.
 
 ## Verification (build-only)
 
@@ -309,3 +317,16 @@ Check `git status` before assuming the descriptions above match the tree exactly
   `.github/instructions/`.
 - `.github/hooks/block-restricted-paths.ps1` denies writes under `build/`, `ncore/external/`,
   `seaengine/external/`, and `legacy/`.
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+When the user types `/graphify`, invoke the `skill` tool with `skill: "graphify"` before doing anything else.
+
+Rules:
+- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).

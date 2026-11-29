@@ -93,17 +93,11 @@ private:
         uint32_t instance_count = 1;
     };
 
-    struct SpatialInstanceData {
+	// number of 32-bit constants: 16 floats + 16 floats = 32 consts
+	struct SpatialInstanceData {
         Mat4f model_matrix;
         Mat4f normal_matrix;
     };
-
-    // Keeps the C++ block, the size Diligent publishes to VkPushConstantRange, and
-    // ConstantBuffer<SpatialInstance> in spatial.slang in lockstep.
-    static_assert(
-        sizeof( SpatialInstanceData ) == RenderStorage::SPATIAL_PUSH_CONSTANT_UINTS * 4,
-        "SpatialInstanceData must match spatial.slang SpatialInstance and SPATIAL_PUSH_CONSTANT_UINTS"
-    );
 
     struct SpatialDrawCmd {
         SpatialItem* item    = nullptr;

@@ -92,7 +92,7 @@ public:
      * @param p_skip_cache Force re-loading from disk rather than from cache. Use this
      * for hot-reloading.
      *
-     * @return Typed reference to the loaded resource or null if fail.
+     * @return Typed reference to the loaded resource or nullptr if failed.
      */
     template<class T>
     Ref<T> load( const DataPath& p_path, bool p_skip_cache = false )

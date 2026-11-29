@@ -389,6 +389,11 @@ RID RenderService::canvas_item_create()
     return pImpl->canvas_rd.canvas_item_create();
 }
 
+void RenderService::canvas_item_set_transform( RID p_canvas_item, const Mat3f& p_transform )
+{
+    pImpl->canvas_rd.canvas_item_set_transform( p_canvas_item, p_transform );
+}
+
 void RenderService::canvas_item_set_material( RID p_canvas_item, RID p_material )
 {
     pImpl->canvas_rd.canvas_item_set_material( p_canvas_item, p_material );
@@ -456,6 +461,7 @@ void RenderService::render_view( const RenderViewDesc& p_desc )
     void* rtv = nullptr;
     void* dsv = nullptr;
 
+    Vec2i target_pos  = p_desc.rectangle.position();
     Vec2i target_size = p_desc.rectangle.size();
 
     if (!p_desc.color_texture) {
@@ -481,7 +487,7 @@ void RenderService::render_view( const RenderViewDesc& p_desc )
     IRenderer::RenderTarget target{
         .render_texture_view = rtv,
         .depth_stencil_view  = dsv,
-        .rect                = Rect2i( p_desc.rectangle.x, p_desc.rectangle.y, target_size.x, target_size.y ),
+        .rect                = Rect2i( target_pos.x, target_pos.y, target_size.x, target_size.y ),
         .clear               = p_desc.clear,
         .clear_color         = p_desc.clear_color,
     };

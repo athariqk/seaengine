@@ -105,7 +105,7 @@ Error Application::init()
             // show splash screen for the rest of the init
             auto wins = static_cast<WindowService*>( s );
             splash = wins->window_create( WindowService::WINDOW_FLAG_BORDERLESS | WindowService::WINDOW_FLAG_UTILITY );
-            wins->window_set_resolution( splash, Vec2i( 868, 579 ) );
+            wins->window_set_resolution( splash, Vec2i( 868, 579 ) ); // TODO: standardize splash size
             wins->window_set_centered( splash );
             wins->window_set_visible( splash, true );
             wins->window_surface_blit_bmp( splash, context.app_desc.splash_bmp );
@@ -118,7 +118,7 @@ Error Application::init()
     game_world->app_ctx = &context;
     game_world->on_enter();
 
-    NC_LOG_TRACE( "Application initialized" );
+    NC_LOG_TRACE( "Application::init OK" );
 
     return Error::OK;
 }
@@ -199,7 +199,7 @@ void Application::finish()
     }
 
     if (game_world) {
-        NC_LOG_TRACE( "Game world teardown" );
+        NC_LOG_TRACE( "IGameWorld::on_exit" );
         game_world->on_exit();
         game_world.reset(); // destroy world's heap allocations right here.
     }

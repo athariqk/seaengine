@@ -18,6 +18,56 @@ Mat3f Mat3f::identity()
     // clang-format on
 }
 
+Mat3f Mat3f::multiply( const Mat3f& rhs ) const
+{
+    return Mat3f( multiply( rhs.col0 ), multiply( rhs.col1 ), multiply( rhs.col2 ) );
+}
+
+Vec3f Mat3f::multiply( const Vec3f& v ) const
+{
+    return Vec3f(
+        col0.x * v.x + col1.x * v.y + col2.x * v.z, col0.y * v.x + col1.y * v.y + col2.y * v.z,
+        col0.z * v.x + col1.z * v.y + col2.z * v.z
+    );
+}
+
+Vec2f Mat3f::multiply( const Vec2f& v ) const
+{
+    Vec3f r = multiply( Vec3f( v.x, v.y, 1.0f ) );
+    return Vec2f( r.x, r.y );
+}
+
+Mat3f Mat3f::operator*( const Mat3f& rhs ) const
+{
+    return multiply( rhs );
+}
+
+Mat3f& Mat3f::operator*=( const Mat3f& rhs )
+{
+    *this = multiply( rhs );
+    return *this;
+}
+
+Vec3f Mat3f::operator*( const Vec3f& rhs ) const
+{
+    return multiply( rhs );
+}
+
+Vec2f Mat3f::operator*( const Vec2f& rhs ) const
+{
+    return multiply( rhs );
+}
+
+bool Mat3f::operator==( const Mat3f& rhs ) const
+{
+    return col0 == rhs.col0 && col1 == rhs.col1 && col2 == rhs.col2;
+}
+
+bool Mat3f::operator!=( const Mat3f& rhs ) const
+{
+    return !( *this == rhs );
+}
+
 // -----------------------------------------------------------
 
 Mat4f::Mat4f( float p_ident ) noexcept

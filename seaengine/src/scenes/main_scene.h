@@ -15,11 +15,16 @@ public:
     void on_ready() override;
     void on_exit() override;
 
+    nc::Node* get_root_3d() const;
+    nc::Node* get_root_2d() const;
+
 private:
     void create_environment();
     void create_water( nc::Node* camera );
 
-    bool editor_mode = false;
+    bool editor_mode  = false;
+    nc::Node* root_3d = nullptr;
+    nc::Node* root_2d = nullptr;
     nc::Ref<nc::CubeMap> skybox_cubemap;
 };
 

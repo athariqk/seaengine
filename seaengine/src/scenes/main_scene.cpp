@@ -26,6 +26,87 @@ namespace sea {
 
 void MainScene::on_ready()
 {
+    root_3d = root()->create_child( "Root3D" );
+    root_3d->add_component<Transform3DComponent>();
+
+    root_2d = root()->create_child( "Root2D" );
+    root_2d->add_component<Transform2DComponent>();
+
+    Ref<Material> fade_material;
+    auto fade_shader = get_resource_loader().load<MaterialShader>( "shaders/materials/screen_fade.nmts" );
+    if (fade_shader) {
+        fade_material = Ref<Material>::create();
+        fade_material->set_shader( fade_shader );
+    }
+    auto screenfade_quad = Ref<QuadMesh2d>::create();
+    screenfade_quad->set_material( fade_material );
+
+    auto screen_fade = root_2d->create_child( "ScreenFader" );
+    screen_fade->add_component<Transform2DComponent>();
+    screen_fade->add_component<MeshInstance2DComponent>(
+        MeshInstance2DComponent{ .mesh = screenfade_quad, .z_order = 0xFFFFFFFFu }
+    );
+    screen_fade->add_component<ScreenFadeComponent>( ScreenFadeComponent{
+        .fade = fade_material ? 1.0f : 0.0f,
+    } );
+
+    get_ecs()
+        .system( "MainScene_ScreenFade" )
+        .with<Transform2DComponent, MeshInstance2DComponent, ScreenFadeComponent>()
+        .in( EcsSystemPhase::PRE_UPDATE )
+        .each( []( EcsIterState& it ) {
+            auto vid   = it.world().get_singleton_const_or_null<VideoServices>();
+            auto xform = it.get_component_or_null<Transform2DComponent>();
+            auto mesh  = it.get_component_or_null<MeshInstance2DComponent>();
+            auto fade  = it.get_component_or_null<ScreenFadeComponent>();
+
+            if (!fade || fade->fade <= 0.0f)
+                return;
+            if (!vid || !vid->renderer)
+                return;
+
+            const RID swapchain = vid->renderer->swapchain_get_primary();
+            if (!swapchain)
+                return;
+            const Vec2i size = vid->renderer->swapchain_get_size( swapchain );
+            if (size.x <= 1 || size.y <= 1)
+                return;
+
+            // QuadMesh2d is centered on its origin (-0.5..0.5). Scale is the screen size;
+            // position is the screen center so the quad covers the canvas.
+            const float w   = static_cast<float>( size.x );
+            const float h   = static_cast<float>( size.y );
+            xform->scale    = Vec2f( w, h );
+            xform->position = Vec2f( w * 0.5f, h * 0.5f );
+
+            if (fade->duration <= 0.0f) {
+                fade->fade = 0.0f;
+                return;
+            }
+
+            // Smoothstep on elapsed time. Easing the coverage itself would not be this curve.
+            fade->elapsed += static_cast<float>( it.delta_time() );
+            const float u = std::clamp( fade->elapsed / fade->duration, 0.0f, 1.0f );
+            const float s = u * u * ( 3.0f - 2.0f * u );
+            fade->fade    = 1.0f - s;
+
+            auto material = mesh->mesh ? mesh->mesh->get_material() : Ref<Material>();
+            if (!material)
+                return;
+            material->set_param( "color", fade->color.normalize() );
+            material->set_param( "fade", fade->fade );
+        } );
+
+    auto main_camera = root_3d->create_child( "MainCamera" );
+    main_camera->add_component<ActiveCameraTag>();
+    main_camera->add_component<Transform3DComponent>( Transform3DComponent{
+        .translation = Vec3f( 0, 350, 0 ),
+        .rotation    = Quaternion( -60.0f, Vec3f::up() ) * Quaternion( -25.0f, Vec3f::right() )
+    } );
+    main_camera->add_component<CameraComponent>( CameraComponent{ .z_near = 1.0f, .z_far = 500000.0f } );
+    main_camera->add_component<InputComponent>();
+    main_camera->add_component<PlayerFlyCamComponent>();
+
     get_ecs()
         .system( "Flycam_Mover" )
         .with<ActiveCameraTag, Transform3DComponent, CameraComponent, InputComponent, PlayerFlyCamComponent>()
@@ -88,16 +169,6 @@ void MainScene::on_ready()
             xform->rotation = Quaternion::normalize( xform->rotation );
         } );
 
-    auto main_camera = root()->create_child( "MainCamera" );
-    main_camera->add_component<ActiveCameraTag>();
-    main_camera->add_component<Transform3DComponent>( Transform3DComponent{
-        .translation = Vec3f( 0, 350, 0 ),
-        .rotation    = Quaternion( -60.0f, Vec3f::up() ) * Quaternion( -25.0f, Vec3f::right() )
-    } );
-    main_camera->add_component<CameraComponent>( CameraComponent{ .z_near = 1.0f, .z_far = 500000.0f } );
-    main_camera->add_component<InputComponent>();
-    main_camera->add_component<PlayerFlyCamComponent>();
-
     create_environment();
     create_water( main_camera );
 
@@ -113,6 +184,16 @@ void MainScene::on_exit()
         sea::editor::shutdown_editor( *this );
     }
     Scene::on_exit();
+}
+
+nc::Node* MainScene::get_root_3d() const
+{
+    return root_3d;
+}
+
+nc::Node* MainScene::get_root_2d() const
+{
+    return root_2d;
 }
 
 //------------------------------------------------------------------------------
@@ -152,7 +233,7 @@ void MainScene::create_environment()
 
     auto mesh = Ref<Mesh>::create(
         MeshDesc{
-            .vertices = DynamicArray<std::byte>(
+            .vertices = Blob(
                 reinterpret_cast<std::byte const*>( box_verts.data() ),
                 reinterpret_cast<std::byte const*>( box_verts.data() + box_verts.size() )
             ),
@@ -162,7 +243,7 @@ void MainScene::create_environment()
         }
     );
 
-    auto skybox = root()->create_child( "Skybox" );
+    auto skybox = root_3d->create_child( "Skybox" );
     skybox->add_component<Transform3DComponent>(
         Transform3DComponent{ .translation = Vec3f(), .rotation = Quaternion::identity(), .scale = Vec3f( 80, 80, 80 ) }
     );

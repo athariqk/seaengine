@@ -1,8 +1,39 @@
+#include <cmath>
+
 #include <ncore/runtime/components.h>
+#include <ncore/utils/math.h>
 
 namespace nc {
 
-Mat4f nc::Transform3DComponent::to_matrix() const
+Vec2f Transform2DComponent::get_world_center_point() const
+{
+    return Vec2f( position.x + ( scale.x * 0.5f ), position.y + ( scale.y * 0.5f ) );
+}
+
+Mat3f Transform2DComponent::to_matrix() const
+{
+    float rad = math::deg_to_rad( angle );
+    float c   = std::cos( rad );
+    float s   = std::sin( rad );
+
+    // clang-format off
+	// TransformMatrix = Translation * Rotation * Scale
+	return Mat3f(
+		Vec3f(  scale.x * c, scale.x * s, 0.0f ),
+		Vec3f( -scale.y * s, scale.y * c, 0.0f ),
+		Vec3f(  position.x,  position.y,  1.0f )
+	);
+    // clang-format on
+}
+
+Mat3f Transform2DComponent::parent_contrib( const Mat3f& parent_global ) const
+{
+    return parent_global;
+}
+
+// -----------------------------------------------------------
+
+Mat4f Transform3DComponent::to_matrix() const
 {
     Mat3f r = rotation.to_rotation_matrix();
 

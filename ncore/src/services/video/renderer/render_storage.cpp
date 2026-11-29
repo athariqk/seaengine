@@ -734,10 +734,9 @@ RID RenderStorage::mesh_create( const MeshUploadDesc& p_desc )
 
     NC_VERIFY( gfx_api );
 
-    if (p_desc.vertices.empty() || p_desc.indices.empty() || p_desc.vertex_stride == 0) {
-        NC_LOG_ERROR_C( log::GRAPHICS, "mesh_create: empty vertex/index data" );
-        return RID();
-    }
+    NC_FAIL_MSG_RETVAL( !p_desc.vertices.empty(), RID(), "Empty vertex data given." );
+    NC_FAIL_MSG_RETVAL( !p_desc.indices.empty(), RID(), "Empty index data given." );
+    NC_FAIL_MSG_RETVAL( p_desc.vertex_stride, RID(), "Vertex stride has 0 value." );
 
     auto rid     = meshes.acquire( gfx_api );
     auto* result = meshes.get_or_fail( rid );
@@ -828,12 +827,12 @@ uint16_t RenderStorage::mesh_get_active_layer( RID p_gpu_mesh )
 
 // ---------------------------------------------------------------------------
 
-RID RenderStorage::get_spatial_push_const_binding()
+RID RenderStorage::get_spatial_PC_binding()
 {
     return spatial_push_binding;
 }
 
-RID RenderStorage::get_canvas_push_const_binding()
+RID RenderStorage::get_canvas_PC_binding()
 {
     return canvas_push_binding;
 }

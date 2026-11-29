@@ -8,17 +8,19 @@ implementing canvas;
 [shader("vertex")]
 Vertex2dOut vertexMain(Vertex2dIn v)
 {
+    float3 screenPos = mul(g_Instance.ModelMatrix, float3(v.Position, 1.0));
+
     CanvasGeometry g;
-    g.WorldPos = v.Position;
+    g.WorldPos = screenPos.xy;
     g.UV = v.UV;
     g.Color = v.Color;
 
     g_Material.vertex(g);
 
-    float4 screenPos = mul(g_Instance.ViewProjMatrix, float4(g.WorldPos, 0.0, 1.0));
+    float4 projectedPos = mul(g_Instance.ViewProjMatrix, float4(g.WorldPos, 0.0, 1.0));
 
     Vertex2dOut o;
-    o.Position = screenPos;
+    o.Position = projectedPos;
     o.UV = g.UV;
     o.Color = g.Color;
 

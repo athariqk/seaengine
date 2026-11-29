@@ -133,6 +133,16 @@ uint32_t Mesh::get_vertex_stride() const
     return desc.vertex_stride;
 }
 
+Ref<Material> Mesh::get_material() const
+{
+    return desc.material;
+}
+
+void Mesh::set_material( const Ref<Material>& p_material )
+{
+    desc.material = p_material;
+}
+
 size_t Mesh::vertex_count( const uint8_t p_layer_index ) const
 {
     auto vertices = get_vertices( p_layer_index );
@@ -194,7 +204,7 @@ constexpr Array<uint32_t, 36> CUBE_INDICES = {
 CubeMesh::CubeMesh() :
     Mesh(
         MeshDesc{
-            .vertices = DynamicArray<std::byte>(
+            .vertices = Blob(
                 reinterpret_cast<std::byte const*>( CUBE_VERTS.data() ),
                 reinterpret_cast<std::byte const*>( CUBE_VERTS.data() + CUBE_VERTS.size() )
             ),
@@ -255,5 +265,34 @@ MeshDesc PlaneMesh::build_mesh_desc( uint32_t x_segments, uint32_t z_segments )
         .material      = {},
     };
 }
+
+// clang-format off
+constexpr Array<Vertex2D, 4> QUAD_2D_VERTS   = { {
+    //  x      y      u     v     color
+    { -0.5f, -0.5f, 0.0f, 0.0f, 0xFFFFFFFF },  // 0: bottom-left
+    {  0.5f, -0.5f, 1.0f, 0.0f, 0xFFFFFFFF },  // 1: bottom-right
+    {  0.5f,  0.5f, 1.0f, 1.0f, 0xFFFFFFFF },  // 2: top-right
+    { -0.5f,  0.5f, 0.0f, 1.0f, 0xFFFFFFFF },  // 3: top-left
+} };
+constexpr Array<uint32_t, 6> QUAD_2D_INDICES = { {
+    0, 1, 2,
+    2, 3, 0,
+} };
+// clang-format on
+
+QuadMesh2d::QuadMesh2d() :
+    Mesh(
+        MeshDesc{
+            .vertices = Blob(
+                reinterpret_cast<std::byte const*>( QUAD_2D_VERTS.data() ),
+                reinterpret_cast<std::byte const*>( QUAD_2D_VERTS.data() + QUAD_2D_VERTS.size() )
+            ),
+            .indices =
+                DynamicArray<uint32_t>( QUAD_2D_INDICES.data(), QUAD_2D_INDICES.data() + QUAD_2D_INDICES.size() ),
+            .vertex_stride = sizeof( Vertex2D ),
+            .material      = {},
+        }
+    )
+{}
 
 } // namespace nc

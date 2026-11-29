@@ -22,6 +22,26 @@ struct NCAPI Mat3f {
     Mat3f( Vec3f pcol0, Vec3f pcol1, Vec3f pcol2 ) : col0( pcol0 ), col1( pcol1 ), col2( pcol2 ) {}
 
     static Mat3f identity();
+
+    /**
+     * @brief Perform `M * M` operation.
+     */
+    Mat3f multiply( const Mat3f& rhs ) const;
+    /**
+     * @brief Perform `M * v` operation.
+     */
+    Vec3f multiply( const Vec3f& v ) const;
+    /**
+     * @brief Affine point transform. Implicit w = 1.
+     */
+    Vec2f multiply( const Vec2f& v ) const;
+
+    Mat3f operator*( const Mat3f& rhs ) const;
+    Mat3f& operator*=( const Mat3f& rhs );
+    Vec3f operator*( const Vec3f& rhs ) const;
+    Vec2f operator*( const Vec2f& rhs ) const;
+    bool operator==( const Mat3f& rhs ) const;
+    bool operator!=( const Mat3f& rhs ) const;
 };
 
 /**

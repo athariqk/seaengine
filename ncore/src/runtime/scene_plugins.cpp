@@ -12,13 +12,13 @@
 #include <ncore/runtime/ecs/ecs_system.h>
 #include <ncore/runtime/ecs/ecs_world.h>
 #include <ncore/runtime/io/resource_loader.h>
-#include <ncore/runtime/resources/image.h>
 #include <ncore/runtime/resources/material.h>
 #include <ncore/runtime/resources/mesh.h>
 #include <ncore/runtime/scene.h>
 #include <ncore/services/io/input_event.h>
 #include <ncore/services/io/input_service.h>
 #include <ncore/services/video/render_service.h>
+#include <ncore/services/video/renderer/vertex_format.h>
 #include <ncore/services/video/window/window_event.h>
 #include <ncore/services/video/window_service.h>
 #include <ncore/utils/log.h>
@@ -183,8 +183,6 @@ void register_video_plugin( Scene& scene )
 
             RID material_rid = material ? material->prepare( scene ) : RID();
 
-            // TODO: we need to disambiguate 3d and 2d mesh, currently
-            // just assume the mesh is 3d (spatial).
             renderer->spatial_item_set_transform( instance->internal_handle, xform->global );
             renderer->spatial_item_set_material( instance->internal_handle, material_rid );
             renderer->spatial_item_draw( instance->internal_handle, instance->layer_index, instance->instance_count );
@@ -201,52 +199,78 @@ void register_video_plugin( Scene& scene )
                 renderer->destroy_rid( instance->internal_handle );
         } );
 
-    // TODO: disabled. canvas_draw_quad() no longer exists — this needs a rewrite on top of
-    // RenderService::canvas_item_add_quad(), and the canvas item has to be owned per-entity
-    // (create once, refill each frame) rather than create/draw per tick. No live users today:
-    // the only SpriteComponent reference in the repo is also commented out
-    // (eons-game/src/microcosmos/systems/FoodSystem.cpp).
     scene.get_ecs()
-        .system( "SceneVideoPlugin_SpriteRenderer_Draw" )
-        .with<Transform2DComponent>()
-        .with<SpriteComponent>()
-        .in( EcsSystemPhase::UPDATE )
+        .observer( "SceneVideoPlugin_Mesh2D_Init" )
+        .on<MeshInstance2DComponent>( ecs::ON_SET )
         .each( []( EcsIterState& it ) {
-            //        auto xform    = it.get_component_or_null<Transform2DComponent>();
-            //        auto material = it.get_component_or_null<MaterialComponent>();
-            //        auto sprite   = it.get_component_or_null<SpriteComponent>();
-            //        auto vid      = it.world().get_singleton_or_null<VideoServices>();
+            auto renderer = it.world().get_singleton_const_or_null<VideoServices>()->renderer;
+            auto instance = it.get_component_or_null<MeshInstance2DComponent>();
 
-            //        float r = math::deg_to_rad( xform->Angle );
+            if (!instance->internal_handle)
+                instance->internal_handle = renderer->canvas_item_create();
 
-            //        // clang-format off
-            // auto c_local = xform->Size * 0.5f;
-            // Vec2f local_coords[4] = {
-            //	{ -c_local.x, -c_local.y },
-            //	{  c_local.x, -c_local.y },
-            //	{  c_local.x,  c_local.y },
-            //	{ -c_local.x,  c_local.y }
-            //};
-            //        // clang-format on
+            if (instance->mesh) {
+                // no need to prepare the mesh
 
-            //        float cs = std::cos( r );
-            //        float sn = std::sin( r );
+                if (instance->mesh->get_vertex_stride() != sizeof( Vertex2D ))
+                    return;
 
-            //        auto c_world = xform->get_world_center_point();
-            //        Vec2f world_coords[4];
-            //        for (int i = 0; i < 4; i++) {
-            //            const Vec2f& p    = local_coords[i];
-            //            world_coords[i].x = p.x * cs - p.y * sn;
-            //            world_coords[i].y = p.x * sn + p.y * cs;
-            //            world_coords[i] += c_world;
-            //        }
+                const auto layers = instance->mesh->get_layers();
+                if (instance->layer_index >= layers.size())
+                    return;
 
-            //        if (material->Instance) {
-            //            auto item = vid->renderer->canvas_item_create();
-            //            vid->renderer->canvas_item_set_material( item, material->Instance );
-            //            vid->renderer->canvas_item_add_quad( item, world_coords, Rect2i(), sprite->Tint );
-            //            vid->renderer->canvas_item_draw( item );
-            //        }
+                const auto verts        = instance->mesh->get_vertices( instance->layer_index );
+                const auto indices      = instance->mesh->get_indices( instance->layer_index );
+                const size_t vert_count = verts.size() / sizeof( Vertex2D );
+                if (vert_count == 0 || indices.empty())
+                    return;
+
+                renderer->canvas_item_add_triangles(
+                    instance->internal_handle,
+                    Span<const Vertex2D>( reinterpret_cast<const Vertex2D*>( verts.data() ), vert_count ), indices
+                );
+            }
+        } );
+
+    scene.get_ecs()
+        .system( "SceneVideoPlugin_Mesh2D_Draw" )
+        .with<MeshInstance2DComponent>()
+        .with<Transform2DComponent>()
+        .in( EcsSystemPhase::POST_UPDATE )
+        .each( [&scene]( EcsIterState& it ) {
+            auto renderer = it.world().get_singleton_const_or_null<VideoServices>()->renderer;
+            auto instance = it.get_component_or_null<MeshInstance2DComponent>();
+            auto xform    = it.get_component_or_null<Transform2DComponent>();
+
+            if (!instance->internal_handle || !instance->mesh)
+                return;
+
+            // no need to prepare the mesh
+
+            Ref<Material> material = instance->mesh->get_material();
+            if (auto* override_mat = it.get_entity_component<MaterialOverrideComponent>();
+                override_mat && override_mat->override_mesh_material) {
+                material = override_mat->material;
+            }
+
+            const RID material_rid = material ? material->prepare( scene ) : RID();
+            if (!material_rid)
+                return;
+
+            renderer->canvas_item_set_transform( instance->internal_handle, xform->global );
+            renderer->canvas_item_set_material( instance->internal_handle, material_rid );
+            renderer->canvas_item_draw( instance->internal_handle, instance->z_order );
+        } );
+
+    scene.get_ecs()
+        .observer( "SceneVideoPlugin_Mesh2D_Cleanup" )
+        .on<MeshInstance2DComponent>( ecs::ON_REMOVE )
+        .each( []( EcsIterState& it ) {
+            auto renderer = it.world().get_singleton_const_or_null<VideoServices>()->renderer;
+            auto instance = it.get_component_or_null<MeshInstance2DComponent>();
+
+            if (instance->internal_handle)
+                renderer->destroy_rid( instance->internal_handle );
         } );
 
     scene.get_ecs()

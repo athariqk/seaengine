@@ -111,18 +111,17 @@ void CanvasRenderer::render( const RenderTarget& p_target, const FrameInfo& p_fr
     // the SRB, so set it once and only re-commit after each PSO bind.
     const float sx = static_cast<float>( target_size.x );
     const float sy = static_cast<float>( target_size.y );
-    CanvasInstanceData instance;
-    instance.view_proj_matrix = Mat4f(
-        Vec4f( 2.0f / sx, 0.0f, 0.0f, 0.0f ), Vec4f( 0.0f, -2.0f / sy, 0.0f, 0.0f ), Vec4f( 0.0f, 0.0f, 1.0f, 0.0f ),
-        Vec4f( -1.0f, 1.0f, 0.0f, 1.0f )
+    // clang-format off
+	// calculate view-proj-matrix
+    auto vpm = Mat4f(
+        Vec4f(  2.0f / sx,  0.0f,      0.0f,   0.0f ),
+		Vec4f(  0.0f,      -2.0f / sy, 0.0f,   0.0f ),
+		Vec4f(  0.0f,       0.0f,      1.0f,   0.0f ),
+        Vec4f( -1.0f,       1.0f,      0.0f,   1.0f )
     );
-    constexpr uint32_t CANVAS_PUSH_UINTS = static_cast<uint32_t>( sizeof( CanvasInstanceData ) / 4 );
-    const RID canvas_push_binding        = storage->get_canvas_push_const_binding();
-    gfx_api->set_inline_constants(
-        canvas_push_binding, RenderStorage::SHADER_INSTANCE_VARNAME, &instance, 0, CANVAS_PUSH_UINTS
-    );
+    // clang-format on
 
-    // draw
+    // draw instances
     for (uint32_t idx : order) {
         auto* cmd = draw_list[idx];
         if (!cmd || !cmd->item || cmd->idx_count == 0)
@@ -133,15 +132,29 @@ void CanvasRenderer::render( const RenderTarget& p_target, const FrameInfo& p_fr
             storage->material_set_texture( material, "texture", cmd->texture_override );
 
         const bool pso_rebound = storage->material_bind( material, false );
+
+        CanvasInstanceData instance{
+            .view_proj_matrix  = vpm,
+            .model_matrix_col0 = Vec4f( cmd->item->transform.col0 ),
+            .model_matrix_col1 = Vec4f( cmd->item->transform.col1 ),
+            .model_matrix_col2 = Vec4f( cmd->item->transform.col2 )
+        };
+        const RID canvas_push_binding = storage->get_canvas_PC_binding();
+        gfx_api->set_inline_constants(
+            canvas_push_binding, RenderStorage::SHADER_INSTANCE_VARNAME, &instance, 0,
+            RenderStorage::CANVAS_PUSH_CONSTANT_UINTS
+        );
+
         if (pso_rebound)
             gfx_api->resource_binding_commit( canvas_push_binding );
 
         auto clip = cmd->clip_override;
         if (!clip.has_area())
             clip = cmd->item->clip;
+        if (!clip.has_area())
+            clip = p_target.rect;
 
-        if (clip.x >= 0 && clip.y >= 0 && clip.has_area())
-            gfx_api->render_target_set_scissor_rect( { &clip, 1 } );
+        gfx_api->render_target_set_scissor_rect( { &clip, 1 } );
 
         gfx_api->draw_indexed( cmd->idx_count, cmd->start_idx, cmd->start_vert );
     }
@@ -198,6 +211,12 @@ void CanvasRenderer::canvas_item_set_clipping( RID p_canvas_item, Rect2i clip )
 {
     auto item  = canvas_items.get_or_fail( p_canvas_item );
     item->clip = clip;
+}
+
+void CanvasRenderer::canvas_item_set_transform( RID p_canvas_item, const Mat3f& p_transform )
+{
+    auto item       = canvas_items.get_or_fail( p_canvas_item );
+    item->transform = p_transform;
 }
 
 void CanvasRenderer::canvas_item_add_triangles(

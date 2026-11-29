@@ -9,7 +9,6 @@
 #include <ncore/core/collection.h>
 #include <ncore/runtime/ecs/ecs_component.h>
 #include <ncore/runtime/io/resource_loader.h>
-#include <ncore/runtime/resources/image.h>
 #include <ncore/runtime/resources/material.h>
 #include <ncore/runtime/resources/mesh.h>
 #include <ncore/services/io/input_service.h>
@@ -232,15 +231,31 @@ NC_COMPONENT_API( IoServices )
 
 // ----------------------------------------------------------------------------------
 
-NC_COMPONENT_API( SpriteComponent )
+/**
+ * @brief Canvas instance of a 2D mesh.
+ */
+NC_COMPONENT_API( MeshInstance2DComponent )
 {
     NC_PROPERTY()
-    Ref<Image> texture;
+    Ref<Mesh> mesh;
 
     NC_PROPERTY()
-    Color tint{ 255, 255, 255, 255 };
+    uint8_t layer_index = 0;
+
+    /**
+     * @brief Canvas sort key. Higher values draw later.
+     */
+    NC_PROPERTY()
+    uint32_t z_order = 0;
+
+    /**
+     * @brief The internal canvas item RID, populated by the engine. DO NOT TOUCH.
+     */
+    NC_PROPERTY( types::PropertyFlags::HIDDEN )
+    RID internal_handle = 0;
 };
 
+// vestigial
 NC_COMPONENT( EcsCircleDraw )
 {
     float radius = 1.0f;
@@ -254,20 +269,44 @@ NC_COMPONENT( EcsCircleDraw )
 // TODO: turn into a 2x3 matrix
 NC_COMPONENT_API( Transform2DComponent )
 {
+    /**
+     * @brief Local translation.
+     */
     NC_PROPERTY()
-
     Vec2f position;
-    NC_PROPERTY()
 
-    Vec2f size;
+    /**
+     * @brief Local non-uniform scale.
+     */
     NC_PROPERTY()
+    Vec2f scale = Vec2f( 1, 1 );
 
+    /**
+     * @brief Local rotation around Z, in degrees.
+     */
+    NC_PROPERTY()
     float angle = 0.0f;
 
-    Vec2f get_world_center_point()
-    {
-        return Vec2f( position.x + ( size.x * 0.5f ), position.y + ( size.y * 0.5f ) );
-    }
+    /**
+     * @brief Global transform, auto-computed.
+     */
+    NC_PROPERTY( types::PropertyFlags::READ_ONLY )
+    Mat3f global = Mat3f::identity();
+
+    Vec2f get_world_center_point() const;
+
+    /**
+     * @brief Compose 3x3 transform/model matrix from
+     * the local position, angle and size.
+     */
+    Mat3f to_matrix() const;
+
+    /**
+     * @brief Parent contribution to the global transform.
+     *
+     * Always the full parent global. Transform2D has no inherit flags.
+     */
+    Mat3f parent_contrib( const Mat3f& parent_global ) const;
 };
 
 NC_COMPONENT_API( Transform3DComponent )

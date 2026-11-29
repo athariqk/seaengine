@@ -193,12 +193,14 @@ public:
     void spatial_item_set_instancing( RID p_spatial_item, uint32_t p_instance_count );
     /**
      * @brief Queue a spatial (3D) item to be rendered next frame.
+	 * @param p_spatial_item The spatial item.
      * @param p_layer_index Mesh layer, or 0xFFFF to use the mesh's active layer.
      * @param p_instance_count Instance count override, or 0 to use the item's default.
      */
     void spatial_item_draw( RID p_spatial_item, uint16_t p_layer_index = 0xFFFF, uint32_t p_instance_count = 0 );
 
     RID canvas_item_create();
+    void canvas_item_set_transform( RID p_canvas_item, const Mat3f& p_transform );
     void canvas_item_set_material( RID p_canvas_item, RID p_material );
     void canvas_item_set_clipping( RID p_canvas_item, Rect2i p_clip );
     void canvas_item_add_triangles( RID p_canvas_item, Span<const Vertex2D> p_verts, Span<const uint32_t> p_indices );

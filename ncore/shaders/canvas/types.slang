@@ -4,6 +4,7 @@ public struct CanvasInstance
 {
     // 2D ortho projection, updated once per canvas pass.
     float4x4 ViewProjMatrix;
+    float3x3 ModelMatrix;
 };
 
 public interface ICanvasMaterial {

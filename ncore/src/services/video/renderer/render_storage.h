@@ -77,24 +77,8 @@ public:
     static constexpr const char* SHADER_MATERIAL_VARNAME = "g_Material";
     static constexpr const char* SHADER_INSTANCE_VARNAME = "g_Instance";
 
-    /**
-     * @brief Size of the spatial [[vk::push_constant]] block, in 4-byte constants.
-     *
-     * Must match `ConstantBuffer<SpatialInstance>` in shaders/ncore/spatial.slang and
-     * RenderService::SpatialInstanceData. Diligent derives the VkPushConstantRange from
-     * PipelineResourceDesc::ArraySize (for inline constants it is a count of 4-byte values),
-     * so an undersized value makes Vulkan reject the PSO with
-     * VUID-VkGraphicsPipelineCreateInfo-layout-10069 and makes SetInlineConstants() assert.
-     */
     static constexpr uint32_t SPATIAL_PUSH_CONSTANT_UINTS = 32; // 128 bytes
-
-    /**
-     * @brief Size of the canvas [[vk::push_constant]] block, in 4-byte constants.
-     *
-     * Must match `ConstantBuffer<CanvasInstance>` in shaders/ncore/canvas.slang and
-     * RenderService::CanvasInstanceData (a single Mat4f).
-     */
-    static constexpr uint32_t CANVAS_PUSH_CONSTANT_UINTS = 16; // 64 bytes
+    static constexpr uint32_t CANVAS_PUSH_CONSTANT_UINTS  = 28; // 112 bytes
 
 public:
     RenderStorage( GfxInterface* p_gfx_api NC_LIFETIME_BOUND );
@@ -228,8 +212,8 @@ public:
      */
     uint16_t mesh_get_active_layer( RID p_gpu_mesh );
 
-    RID get_spatial_push_const_binding();
-    RID get_canvas_push_const_binding();
+    RID get_spatial_PC_binding();
+    RID get_canvas_PC_binding();
 
     bool is_rid_owned( RID rid );
     bool destroy_rid( RID rid );

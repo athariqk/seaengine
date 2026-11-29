@@ -1,0 +1,45 @@
+# Graphify corpus. A root .graphifyignore replaces .gitignore for scans,
+# so the build/IDE rules below are repeated here on purpose.
+#
+# Vendored and archived trees bury the engine graph. Do not remove these.
+ncore/external/
+seaengine/external/
+tools/asset_compiler/external/
+legacy/
+.scratch/archive/
+
+# Binary, generated, and license noise. Licenses are not architecture.
+*.pyc
+*.log
+*.png
+*.svg
+*.ttf
+*.html
+ncore/docs/sphinx/_build/
+**/LICENSE.txt
+**/LICENSE.md
+**/COPYRIGHT.txt
+**/COPYING.txt
+
+# From .gitignore (not merged automatically once this file exists)
+**/bin/
+bin-int/
+out/
+build/
+cmake-build-debug/
+cmake-build-release/
+cmake-build-dist/
+**/Testing
+.vs/
+**.sln
+**.vcxproj
+**.vcxproj.filters
+**.vcxproj.user
+.idea/
+**.**.bak
+__pycache__/
+imgui.ini
+CMakeUserPresets.json
+vcpkg_installed/
+.opencode/
+graphify-out/

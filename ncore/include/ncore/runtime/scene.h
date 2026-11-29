@@ -142,12 +142,13 @@ public:
      */
     void queue_task( std::function<void()> p_task );
 
-    /** @brief
-	* Generate a unique display name for an unnamed child node.
-	*/
+    /**
+	 * @brief Generate a unique display name for an unnamed child node.
+	 */
     String generate_node_name();
 
 private:
+    void bootstrap_default_systems();
     void ensure_root_node_exists_();
     void process_pending_tasks_();
     void process_pending_node_deletions_();

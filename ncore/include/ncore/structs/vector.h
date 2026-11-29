@@ -362,6 +362,7 @@ struct NCAPI Vec4f : CommonVectorOps<Vec4f, float, 4> {
 
     Vec4f() = default;
     Vec4f( float px, float py, float pz, float pw ) : x( px ), y( py ), z( pz ), w( pw ) {}
+    explicit Vec4f( const Vec3f& rhs, float pw = 0.0f ) : x( rhs.x ), y( rhs.y ), z( rhs.z ), w( pw ) {}
 
     float* data();
     const float* data() const;

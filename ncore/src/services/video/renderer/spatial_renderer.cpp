@@ -97,7 +97,7 @@ void SpatialRenderer::render( const RenderTarget& p_target, const FrameInfo& p_f
         return key_a < key_b;
     } );
 
-    const RID spatial_push_binding = storage->get_spatial_push_const_binding();
+    const RID spatial_push_binding = storage->get_spatial_PC_binding();
     RID last_bound_mesh;
     for (uint32_t idx : order) {
         auto* cmd = draw_list[idx];
@@ -111,8 +111,10 @@ void SpatialRenderer::render( const RenderTarget& p_target, const FrameInfo& p_f
 
         SpatialInstanceData instance{ .model_matrix = cmd->item->transform, .normal_matrix = cmd->item->normal_matrix };
         gfx_api->set_inline_constants(
-            spatial_push_binding, RenderStorage::SHADER_INSTANCE_VARNAME, &instance, 0, sizeof( instance ) / 4
+            spatial_push_binding, RenderStorage::SHADER_INSTANCE_VARNAME, &instance, 0,
+            RenderStorage::SPATIAL_PUSH_CONSTANT_UINTS
         );
+
         if (rebound)
             gfx_api->resource_binding_commit( spatial_push_binding );
 

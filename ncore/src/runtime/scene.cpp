@@ -21,64 +21,7 @@ void Scene::on_enter()
     // register_gui_plugin( *this );
     register_debug_plugin( *this );
 
-    ecs_world.system( "Scene_NodeActivenessUpdater" )
-        .with<NodeRefComponent>()
-        .in( EcsSystemPhase::PRE_UPDATE )
-        .each( []( EcsIterState& it ) {
-            auto ref   = it.get_component_or_null<NodeRefComponent>();
-            auto world = reinterpret_cast<ecs_world_t*>( it.world().get_native_handle() );
-            ecs_enable( world, it.entity(), ref->node->active );
-        } );
-
-    ecs_world.system( "Scene_ComponentActivenessUpdater" )
-        .with<NodeRefComponent>()
-        .in( EcsSystemPhase::PRE_UPDATE )
-        .each( []( EcsIterState& it ) {
-            auto ref   = it.get_component_or_null<NodeRefComponent>();
-            auto world = reinterpret_cast<ecs_world_t*>( it.world().get_native_handle() );
-            for (auto& comp : ref->node->get_components()) {
-                if (comp.Toggleable)
-                    ecs_enable_id( world, it.entity(), comp.EcsId, comp.Active );
-            }
-        } );
-
-    ecs_world.system( "Scene_Transform2D" )
-        .in( EcsSystemPhase::UPDATE )
-        .with<Transform2DComponent>()
-        .each( []( EcsIterState& it ) {
-            auto xform = it.get_component_or_null<Transform2DComponent>();
-            ( void ) xform;
-            // TODO: implement
-        } );
-
-    ecs_world.system( "Scene_Transform3D" )
-        .in( EcsSystemPhase::UPDATE )
-        .with<Transform3DComponent>()
-        .with<Transform3DComponent>()
-        .cascade()
-        .without<Constraints3DComponent>()
-        .each( []( EcsIterState& it ) {
-            auto self   = it.get_component<Transform3DComponent>( 0 );
-            auto parent = it.get_component<Transform3DComponent>( 1 );
-
-            self->global = self->parent_contrib( parent->global ) * self->to_matrix();
-        } );
-
-    ecs_world.system( "Scene_Transform3D_Constrained" )
-        .in( EcsSystemPhase::UPDATE )
-        .with<Transform3DComponent, Constraints3DComponent>()
-        .with<Transform3DComponent>()
-        .cascade()
-        .each( []( EcsIterState& it ) {
-            auto self   = it.get_component<Transform3DComponent>( 0 );
-            auto cons   = it.get_component<Constraints3DComponent>( 1 );
-            auto parent = it.get_component<Transform3DComponent>( 2 );
-
-            self->global = self->parent_contrib( parent->global ) * self->to_matrix();
-            cons->apply_position_locks( self );
-        } );
-
-    ecs_world.finalize_ordering();
+    bootstrap_default_systems();
 
     ensure_root_node_exists_();
     on_ready();
@@ -104,7 +47,7 @@ bool Scene::on_variable_update( double p_delta )
 
 void Scene::on_exit()
 {
-    NC_LOG_DEBUG_C( log::ECS, "Scene teardown" );
+    NC_LOG_TRACE( "Scene::on_exit" );
     // unregister_gui_plugin( *this );
 }
 
@@ -153,6 +96,89 @@ void Scene::queue_task( std::function<void()> p_task )
         pending_tasks.push_back( std::move( p_task ) );
 }
 
+void Scene::bootstrap_default_systems()
+{
+    ecs_world.system( "Scene_NodeActivenessUpdater" )
+        .with<NodeRefComponent>()
+        .in( EcsSystemPhase::PRE_UPDATE )
+        .each( []( EcsIterState& it ) {
+            auto ref   = it.get_component_or_null<NodeRefComponent>();
+            auto world = reinterpret_cast<ecs_world_t*>( it.world().get_native_handle() );
+            ecs_enable( world, it.entity(), ref->node->active );
+        } );
+
+    ecs_world.system( "Scene_ComponentActivenessUpdater" )
+        .with<NodeRefComponent>()
+        .in( EcsSystemPhase::PRE_UPDATE )
+        .each( []( EcsIterState& it ) {
+            auto ref   = it.get_component_or_null<NodeRefComponent>();
+            auto world = reinterpret_cast<ecs_world_t*>( it.world().get_native_handle() );
+            for (auto& comp : ref->node->get_components()) {
+                if (comp.Toggleable)
+                    ecs_enable_id( world, it.entity(), comp.EcsId, comp.Active );
+            }
+        } );
+
+    ecs_world.system( "Scene_Transform2D_Root" )
+        .in( EcsSystemPhase::UPDATE )
+        .with<Transform2DComponent>()
+        .without<Transform2DComponent>()
+        .up()
+        .each( []( EcsIterState& it ) {
+            auto self    = it.get_component_or_null<Transform2DComponent>();
+            self->global = self->to_matrix();
+        } );
+
+    ecs_world.system( "Scene_Transform2D" )
+        .in( EcsSystemPhase::UPDATE )
+        .with<Transform2DComponent>()
+        .with<Transform2DComponent>()
+        .cascade()
+        .each( []( EcsIterState& it ) {
+            auto self   = it.get_component<Transform2DComponent>( 0 );
+            auto parent = it.get_component<Transform2DComponent>( 1 );
+
+            self->global = self->parent_contrib( parent->global ) * self->to_matrix();
+        } );
+
+    ecs_world.system( "Scene_Transform3D_Root" )
+        .in( EcsSystemPhase::UPDATE )
+        .with<Transform3DComponent>()
+        .without<Transform3DComponent>()
+        .up()
+        .each( []( EcsIterState& it ) {
+            auto self    = it.get_component_or_null<Transform3DComponent>();
+            self->global = self->to_matrix();
+        } );
+
+    ecs_world.system( "Scene_Transform3D" )
+        .in( EcsSystemPhase::UPDATE )
+        .with<Transform3DComponent>()
+        .with<Transform3DComponent>()
+        .cascade()
+        .without<Constraints3DComponent>()
+        .each( []( EcsIterState& it ) {
+            auto self   = it.get_component<Transform3DComponent>( 0 );
+            auto parent = it.get_component<Transform3DComponent>( 1 );
+
+            self->global = self->parent_contrib( parent->global ) * self->to_matrix();
+        } );
+
+    ecs_world.system( "Scene_Transform3D_Constrained" )
+        .in( EcsSystemPhase::UPDATE )
+        .with<Transform3DComponent, Constraints3DComponent>()
+        .with<Transform3DComponent>()
+        .cascade()
+        .each( []( EcsIterState& it ) {
+            auto self   = it.get_component<Transform3DComponent>( 0 );
+            auto cons   = it.get_component<Constraints3DComponent>( 1 );
+            auto parent = it.get_component<Transform3DComponent>( 2 );
+
+            self->global = self->parent_contrib( parent->global ) * self->to_matrix();
+            cons->apply_position_locks( self );
+        } );
+}
+
 void Scene::ensure_root_node_exists_()
 {
     if (root_node)
@@ -164,7 +190,6 @@ void Scene::ensure_root_node_exists_()
     root_node->internal_id = ecs_world.entity( "RootNode" )
                                  .add<NodeRefComponent>( NodeRefComponent{ .node = root_node } )
                                  .add<RootNodeTag>()
-                                 .add<Transform3DComponent>()
                                  .build();
 
     NC_LOG_TRACE( "Root node was missing but is now created with entity ID {}", root_node->internal_id );
