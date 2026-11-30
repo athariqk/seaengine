@@ -33,7 +33,7 @@ private:
     nc::EcsEntity rename_entity = nc::INVALID_ENTITY_ID;
     char rename_buf[256]        = {};
     bool show_rename            = false;
-    nc::BumpAllocator<nc::Node*> sorted_children;
+    nc::BumpAllocator<nc::Node*> sorted_children{ 4096 }; // scratch stack for draw_node.
 };
 
 } // namespace sea::editor

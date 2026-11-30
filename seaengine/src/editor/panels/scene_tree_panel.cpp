@@ -6,6 +6,7 @@
 #include <ncore/runtime/components.h>
 #include <ncore/runtime/node.h>
 #include <ncore/runtime/scene.h>
+#include <ncore/utils/assert.h>
 
 #include <editor/editor_components.h>
 
@@ -17,6 +18,9 @@ SceneTreePanel::SceneTreePanel( EditorSelection& p_selection ) :
 
 void SceneTreePanel::draw_contents( nc::Scene& p_scene )
 {
+    // draw_node stacks child slices on this arena. Start each frame empty.
+    sorted_children.reset();
+
     nc::Node* root = p_scene.root();
 
     if (root) {
@@ -140,22 +144,29 @@ void SceneTreePanel::draw_node( nc::Node& node, nc::Scene& p_scene )
     }
 
     if (open) {
-        // Flecs stores entities per archetype, so adding or removing anything
-        // (selection is a tag; the inspector adds components) moves the row in
-        // child-query order — the node appears to jump to the bottom. Sort by
-        // entity id, which is creation order and never changes, so the authored
-        // hierarchy stays put.
-        sorted_children.reset();
-        for (auto& child : node.get_children())
-            sorted_children.emplace( &child );
+        // Child queries follow archetype tables, so a component add (selection
+        // tag, inspector) reshuffles iteration order. Entity ids are assigned at
+        // creation and do not change; sort on them so the hierarchy stays put.
+        //
+        // One arena backs the whole walk. Append a slice and rewind it. reset()
+        // would overwrite the caller's siblings mid-loop: expanding Root3D drops
+        // Root2D and redraws a Root3D child (Skybox) in that slot.
+        const size_t slice_begin = sorted_children.head();
+        for (auto& child : node.get_children()) {
+            nc::Node** slot = sorted_children.emplace( &child );
+            NC_ASSERT_MSG( slot, "Scene tree child buffer exhausted" );
+        }
+        const size_t slice_end = sorted_children.head();
 
-        std::sort( sorted_children.begin(), sorted_children.end(), []( const nc::Node* a, const nc::Node* b ) {
-            return a->get_id() < b->get_id();
-        } );
+        std::sort(
+            sorted_children.begin() + slice_begin, sorted_children.begin() + slice_end,
+            []( const nc::Node* a, const nc::Node* b ) { return a->get_id() < b->get_id(); }
+        );
 
-        for (auto* child : sorted_children)
-            draw_node( *child, p_scene );
+        for (size_t index = slice_begin; index < slice_end; ++index)
+            draw_node( **sorted_children[index], p_scene );
 
+        sorted_children.set_head( slice_begin );
         ImGui::TreePop();
     }
 
