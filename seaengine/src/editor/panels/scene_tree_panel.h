@@ -33,10 +33,7 @@ private:
     nc::EcsEntity rename_entity = nc::INVALID_ENTITY_ID;
     char rename_buf[256]        = {};
     bool show_rename            = false;
-    // Scratch stack for draw_node. Holds every visible node for the frame:
-    // each open node appends a slice and rewinds it. reset() inside the walk
-    // would drop ancestor siblings.
-    nc::BumpAllocator<nc::Node*> sorted_children{ 4096 };
+    nc::BumpAllocator<nc::Node*> sorted_children{ 4096 }; // scratch stack for draw_node.
 };
 
 } // namespace sea::editor
