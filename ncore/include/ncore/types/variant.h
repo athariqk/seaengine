@@ -10,7 +10,6 @@
 
 #include <ncore/object/object_info.h>
 
-#include "classinfo.h"
 #include "typedb.h"
 #include "typeinfo.h"
 
@@ -389,7 +388,7 @@ inline bool coerce_value( TypedPtr p_dst, ConstTypedPtr p_src )
  * registered with the TypeDB. This is conceptually similar to std::any,
  * Godot's Variant, or C#'s Object.
  *
- * This container is directly integrated with NCORE's reflection system, which
+ * This container is directly integrated with ncore's reflection system, which
  * means that an instance of TypeInfo is embedded within it for runtime type
  * information.
  *

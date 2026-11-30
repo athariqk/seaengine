@@ -1,9 +1,9 @@
-.. NCORE documentation master file, created by
+.. ncore documentation master file, created by
    sphinx-quickstart on Fri Jun 19 00:22:06 2026.
    You can adapt this file completely to your liking, but it should at least
    contain the root `toctree` directive.
 
-NCORE documentation
+ncore documentation
 ===================
 
 Add your content using ``reStructuredText`` syntax. See the

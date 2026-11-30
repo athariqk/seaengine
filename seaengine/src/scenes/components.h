@@ -6,20 +6,12 @@
 #pragma once
 
 #include <ncore/runtime/ecs/ecs_component.h>
-#include <ncore/runtime/resources/material.h>
 #include <ncore/structs/color.h>
-#include <ncore/structs/rid.h>
 
 namespace sea {
 
 /**
- * @brief Fullscreen canvas veil, drawn above every other canvas item.
- *
- * `fade` is coverage in 0..1, evaluated from `elapsed / duration` with smoothstep.
- * 1 is fully veiled. 0 skips the draw. The system overwrites it each tick.
- * `color.rgb` is the veil. `color.a` is ignored.
- * `duration` is how long the startup curve takes to reach 0. 0 disables it.
- * Inspector edits are the tweak surface. Nothing here is read from settings.cfg.
+ * @brief Controls a screen fade behavior.
  */
 NC_COMPONENT( ScreenFadeComponent )
 {

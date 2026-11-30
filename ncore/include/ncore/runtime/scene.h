@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: scene.h
+
 #pragma once
 
 #include <functional>
@@ -28,21 +33,20 @@ NC_COMPONENT_API( NodeRefComponent )
 /**
  * @brief Scene defines the default IGameWorld implementation where game objects are
  * represented as a hierarchical node structure. A scene contains a root Node which
- * can have many child Nodes, and each Node can have multiple components attached to it,
- * which defines its "type" and thus archetype. You compose game logic by defining systems
- * over these archetypes via the Scene API.
+ * can have many child Nodes, and each Node can have multiple components attached to
+ * it, which defines its "type" and thus archetype. You compose game logic by defining
+ * systems over these archetypes via the Scene API.
  *
- * In practice, this is just a thin layer of abstraction on top of EcsWorld which is
- * a pure ECS runtime and may not be easily approachable to most game developers.
- * Therefore, with this we can at least make game authoring a little bit easier.
+ * In practice, this is just a thin layer of abstraction on top of EcsWorld which is a
+ * pure ECS runtime and may not be easily approachable to most game developers. Therefore,
+ * with this we can at least make game authoring a little bit easier.
  *
- * Scene by default loads a feature bundle which provides
- * NCORE Engine functionalities for the ECS runtime.
- * This includes but not limited to: rendering, physics, and
- * others. You may bypass this altogether and just load whichever
- * features you need by overriding Scene.on_enter().
+ * Scene by default loads a feature bundle which provides ncore-based functionalities
+ * for the ECS runtime. This includes but not limited to: rendering, physics, and others.
+ * You may bypass this altogether and just load whichever features you need by overriding
+ * Scene.on_enter().
  *
- * This was very inspired by Godot's Node system.
+ * This was largely inspired by Godot's Node system.
  */
 class NCAPI Scene : public IGameWorld {
     NCLASS( Scene, IGameWorld )

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
-// File: resource.h - Base class for resources
+// File: resource.h - base class for resources
 
 #pragma once
 
@@ -46,13 +46,13 @@ struct NCAPI ResourceFormatId {
 
 /**
  * @brief IResource is the base class for any CPU-side and
- * reference-counted objects. Resources are data containers
- * owned by the world that loaded (or constructed) them.
+ * reference-counted objects.
  *
- * A resource owns its live representation — a GPU buffer/texture, a decoded
- * buffer, a rasterized atlas — and creates/releases it through the services it
- * resolves from a ResourceContext. Consumers pull that representation with
- * prepare() at the point of use.
+ * Resources are data containers owned by the world that loaded them.
+ *
+ * A resource owns its live representation (e.g. a GPU buffer/texture).
+ * Consumers pull that representation with `IResource::prepare()` at
+ * the point of use.
  */
 class NCAPI IResource : public ISerializable {
     NCLASS( IResource, ISerializable )
@@ -74,7 +74,7 @@ public:
      * @brief Handle of this resource's prepared representation.
      *
      * RID::INVALID when nothing has been prepared yet, or when the resource has
-     * no prepared representation at all (e.g. AudioClip).
+     * no prepared representation at all.
      */
     RID get_rid() const;
 
@@ -137,6 +137,9 @@ struct hash<nc::ResourceFormatId> {
 };
 } // namespace std
 
+/**
+ * @brief Registers a format ID to a resource class.
+ */
 #define NRESOURCE( format_id )                                                                                         \
 public:                                                                                                                \
     static const ::nc::ResourceFormatId& get_static_format_id()                                                        \

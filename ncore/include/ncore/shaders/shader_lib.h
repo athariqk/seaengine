@@ -15,7 +15,7 @@ struct NCAPI EmbeddedShaderModule {
 };
 
 /**
- * @brief Get module entries to the NCORE's shader library in dependency order.
+ * @brief Get module entries to the ncore's shader library in dependency order.
  */
 Span<const EmbeddedShaderModule> NCAPI get_modules();
 

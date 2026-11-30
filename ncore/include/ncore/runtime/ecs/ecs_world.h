@@ -87,7 +87,7 @@ public:
 
     /**
      * @brief Registers and/or resolves a component type to/from world
-     * via NCORE's RTTI system.
+     * via ncore's RTTI system.
      *
      * @return The resolved component ID.
      */

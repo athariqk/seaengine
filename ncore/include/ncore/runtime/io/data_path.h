@@ -13,6 +13,9 @@
 
 namespace nc {
 
+/**
+ * @brief Virtual path for persisted data.
+ */
 class NCAPI DataPath {
 public:
     constexpr static StringView PATH_PREFIX       = "data://";

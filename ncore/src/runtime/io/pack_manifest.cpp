@@ -11,6 +11,7 @@
 #include <ncore/utils/log.h>
 
 namespace nc {
+
 namespace {
 
 StringView trim_impl( StringView sv )

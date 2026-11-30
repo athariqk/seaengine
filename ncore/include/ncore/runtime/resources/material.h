@@ -16,8 +16,7 @@ namespace nc {
  *
  * A material parameter is either a uniform (a value inside the material's
  * constant buffer) or a texture. Which one it is comes from the shader
- * reflection, never from the caller: Material::set_param() looks the name up
- * here and rejects a value for a texture slot and a resource for a uniform slot.
+ * reflection.
  */
 struct MaterialParam {
     enum class Kind : uint8_t {
@@ -97,7 +96,7 @@ public:
      * @brief Resolve a reflected parameter by name.
      *
      * @return The staged value of the parameter, or an invalid TypedVar when the shader
-     *         does not declare the parameter. Invalidated by set_shader().
+     * does not declare the parameter. Invalidated by set_shader().
      */
     TypedVar get_param( StringView p_name ) const;
 

@@ -15,6 +15,10 @@ namespace nc {
 using BinaryReader = std::basic_istringstream<char, std::char_traits<char>, NcAllocator<char>>;
 using BinaryWriter = std::basic_ostringstream<char, std::char_traits<char>, NcAllocator<char>>;
 
+/**
+ * @brief Classes inheriting ISerializable defines
+ * serializable object via the reflection system.
+ */
 class ISerializable : public RefCounted {
     NCLASS( ISerializable, RefCounted )
 

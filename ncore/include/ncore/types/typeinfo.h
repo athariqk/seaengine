@@ -5,8 +5,8 @@
 
 #pragma once
 
-#include <ncore/core/typedefs.h>
 #include <ncore/core/collection.h>
+#include <ncore/core/typedefs.h>
 
 #include "types.h"
 
@@ -210,11 +210,6 @@ public:
 
     /**
      * @brief Resize a container instance to @p length elements.
-     *
-     * Called by RecordVisitor implementations that read serialized arrays back
-     * from a stream (the count lives in the stream, not in the default-
-     * constructed object). Base impl is a no-op: fixed-size arrays and
-     * non-container records need no resize. VectorClass overrides it.
      */
     virtual void resize( void* instance, size_t length ) const noexcept;
 
@@ -260,10 +255,10 @@ struct NCAPI RecordVisitor {
 
     /**
      * @param container_type RTTI of the container being walked (RecordInfo /
-     *        VectorClass). Readers use it to call resize() before elements are
-     *        visited; writers ignore it.
+     * VectorClass). Readers use it to call resize() before elements are
+     * visited; writers ignore it.
      * @param container Address of the container itself (the vector instance, or
-     *        the inline array field for fixed arrays).
+     * the inline array field for fixed arrays).
      */
     virtual void
     array_begin( const TypeInfo* t, const RecordInfo* container_type, void* container, int depth, int length ) = 0;
@@ -274,33 +269,19 @@ struct NCAPI RecordVisitor {
     virtual void string( const TypeInfo* t, void* instance )    = 0;
 
     /**
-     * @brief Visit a reference-counted handle slot (TypeKind::REF).
-     *
-     * Called by RecordInfo::visit_field() instead of primitive() so archives
-     * can persist a stable identity (path / RID) instead of raw pointer bytes.
-     * Editors use it to display the pointee. The default is a no-op: a visitor
-     * that does not understand refs leaves the slot untouched.
+     * @brief Visit a reference-counted handle slot (TypeKind::REF)
      */
     virtual void reference( const RecordInfo* c, void* instance );
 
     /**
      * @brief Bulk-visit `count` contiguous elements of `elem_type` at `data`.
-     *
-     * Called by VectorClass::visit for primitive element types instead of the
-     * per-element array_element()/primitive() loop. Resource archives override it
-     * to read/write the whole run (e.g. a large byte buffer) in one operation. The
-     * default preserves per-element semantics for other visitors.
      */
     virtual void primitive_array( const TypeInfo* elem_type, void* data, size_t count );
 };
 
 /**
  * @brief Implements the IValueOps lifecycle (construct/destruct/clone/replace)
- * for a concrete C++ type T on top of any TypeInfo-derived Base.
- *
- * Operations T can't support fall back to Base's implementation, so a RecordInfo
- * base walks reflected fields and a plain TypeInfo base keeps its default.
- * The mixin knows nothing about records, refs or fields.
+ * for a whole concrete C++ type T on top of any TypeInfo-derived Base.
  */
 template<typename T, typename Base>
 struct TypedLifecycle : Base {

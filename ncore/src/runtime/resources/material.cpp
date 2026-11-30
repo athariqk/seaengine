@@ -45,7 +45,7 @@ RID resolve_texture_rid( const TypedVar& p_value )
 constexpr uint32_t PARAM_BUFFER_ALIGNMENT = 256;
 
 /**
- * @brief Map a reflected shader uniform type onto a registered NCORE type.
+ * @brief Map a reflected shader uniform type onto a registered ncore type.
  *
  * Returns null for types we have no reflection counterpart for (packed formats,
  * half floats, integer vectors beyond Vec2i, ...). Such a parameter is skipped:

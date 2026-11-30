@@ -28,7 +28,7 @@ public:
     /**
      * @brief Look up a mounted pack by filename.
      *
-     * Accepts both "shaders" and "shaders.pak".
+     * Accepts both "foldername" and "foldername.pak".
      */
     Ref<ResourcePack> find_package( StringView p_filename ) const;
 

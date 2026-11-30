@@ -1,7 +1,8 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
-// File: defines template classes and some non-template ones for managing
+// File: collection.h
+// Defines template classes and some non-template ones for managing
 // objects in a collection/container.
 
 #pragma once
@@ -144,7 +145,9 @@ class PagedPool {
 
 public:
     PagedPool( uint32_t page_capacity = PagedAllocator<T>::DEFAULT_PAGE_SIZE ) :
-        arena( page_capacity ), free_list( nullptr ), active_count( 0 )
+        arena( page_capacity ),
+        free_list( nullptr ),
+        active_count( 0 )
     {}
 
     ~PagedPool()

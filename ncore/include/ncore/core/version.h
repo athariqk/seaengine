@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
-// File: version.h
+// File: version.h - wrapper for generated version header
 
 #pragma once
 

@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "../types/typedb.h"
+#include "../types/typedb.h" // a bit hacky
 #include "collection.h"
 
 namespace nc {

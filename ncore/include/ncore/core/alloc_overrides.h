@@ -1,10 +1,10 @@
 #pragma once
 
 // ----------------------------------------------------------------------------
-// Global operator new/delete overrides for NCORE.
+// Global operator new/delete overrides for ncore.
 //
 // This header defines all replaceable C++ global operator new and operator
-// delete variants, routing every allocation through the NCORE allocation API
+// delete variants, routing every allocation through the ncore allocation API
 // (memalloc / memfree / memalloc_aligned / memfree_align), which is backed by
 // mimalloc.
 //

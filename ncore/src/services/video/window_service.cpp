@@ -119,7 +119,7 @@ Error WindowService::init( const Ref<CfgFile>& cfg_file )
         set_default_icon( IconDesc{ .width = ncore_png->w, .height = ncore_png->h, .rgba = ncore_png_data } );
         SDL_DestroySurface( ncore_png );
     } else {
-        NC_LOG_WARN_C( log::GRAPHICS, "Failed loading default NCORE Engine logo: ", SDL_GetError() );
+        NC_LOG_WARN_C( log::GRAPHICS, "Failed loading default ncore engine logo: ", SDL_GetError() );
     }
 
     return Error::OK;

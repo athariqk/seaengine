@@ -6,7 +6,7 @@
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
-project = 'NCORE'
+project = 'ncore'
 copyright = '2026, Ahmad Ghalib Athariq'
 author = 'Ahmad Ghalib Athariq'
 
@@ -27,7 +27,7 @@ html_theme = 'sphinx_rtd_theme'
 html_static_path = ['_static']
 
 
-breathe_default_project = "NCORE"
+breathe_default_project = "ncore"
 breathe_projects_source = {
     "auto" : ( 
         "../../include/ncore", 

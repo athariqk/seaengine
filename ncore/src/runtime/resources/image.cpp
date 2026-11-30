@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: image.cpp
+
 #include <ncore/runtime/resources/image.h>
 #include <ncore/runtime/scene.h>
 #include <ncore/services/servicedb.h>

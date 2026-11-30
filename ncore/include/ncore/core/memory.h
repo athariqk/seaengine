@@ -1,7 +1,8 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
-// File: The most important file and innermost core header of the engine.
+// File: memory.h
+// The most important file and innermost core header of the engine.
 
 #pragma once
 
@@ -32,7 +33,7 @@ NCAPI void* memrealloc( void* ptr, size_t size );
 NCAPI void* memcalloc( size_t count, size_t size );
 
 /**
- * @brief STL-compatible allocator object for NCORE.
+ * @brief STL-compatible allocator object for ncore.
  */
 template<typename T>
 struct NcAllocator {

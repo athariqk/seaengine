@@ -12,6 +12,7 @@
 #include <ncore/utils/log.h>
 #include <ncore/utils/math.h>
 #include <utils/profiler.h>
+
 namespace nc {
 
 ResourceLoader::ResourceLoader( Scene& p_scene )

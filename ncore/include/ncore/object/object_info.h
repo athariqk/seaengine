@@ -13,8 +13,8 @@ namespace nc::types {
 /**
  * @brief A RecordInfo with whole-object lifecycle for T.
  *
- * Construct/destruct/clone/replace operate on the C++ object as a
- * whole instead of walking reflected fields.
+ * Lifetime operations on the C++ object as a whole instead
+ * of walking reflected fields.
  */
 template<typename T>
 struct ObjectClass : public TypedLifecycle<T, RecordInfo> {
@@ -240,7 +240,7 @@ private:                                                                        
  * @brief Registers a record type in TypeDB (ObjectClass lifecycle).
  * Place inside the struct/union body.
  *
- * Prefer NC_COMPONENT / NC_COMPONENT_API for Flecs-facing types.
+ * Prefer NC_COMPONENT / NC_COMPONENT_API for ECS-facing types.
  * NSTRUCT_V remains for non-ECS value types (Quaternion, Color, …).
  * Use NPROPS_* macros to register fields, or NC_PROPERTY + cppreflector.
  */

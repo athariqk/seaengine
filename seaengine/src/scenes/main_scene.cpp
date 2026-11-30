@@ -72,8 +72,6 @@ void MainScene::on_ready()
             if (size.x <= 1 || size.y <= 1)
                 return;
 
-            // QuadMesh2d is centered on its origin (-0.5..0.5). Scale is the screen size;
-            // position is the screen center so the quad covers the canvas.
             const float w   = static_cast<float>( size.x );
             const float h   = static_cast<float>( size.y );
             xform->scale    = Vec2f( w, h );
@@ -84,7 +82,7 @@ void MainScene::on_ready()
                 return;
             }
 
-            // Smoothstep on elapsed time. Easing the coverage itself would not be this curve.
+            // smoothstep on elapsed time.
             fade->elapsed += static_cast<float>( it.delta_time() );
             const float u = std::clamp( fade->elapsed / fade->duration, 0.0f, 1.0f );
             const float s = u * u * ( 3.0f - 2.0f * u );
@@ -315,7 +313,7 @@ void MainScene::create_water( Node* camera )
         .translation      = Vec3f(),
         .rotation         = Quaternion::identity(),
         .scale            = Vec3f( 1, 1, 1 ),
-        .inherit_position = false, // Global must be exactly the local transform
+        .inherit_position = false, // global must be exactly the local transform
         .inherit_rotation = false,
         .inherit_scale    = false,
     } );

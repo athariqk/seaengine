@@ -1,7 +1,8 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
-// File: object.h - essential base classes for all object-oriented NCORE types.
+// File: object.h
+// Essential base classes for all object-oriented ncore-aware types.
 
 #pragma once
 
@@ -12,7 +13,7 @@
 namespace nc {
 
 /**
- * @brief Object is the base class for every object-oriented NCORE types.
+ * @brief Object is the base class for every object-oriented ncore types.
  * It provides first-class dynamic type features.
  *
  * NOTE: always declare NCLASS macro in derived classes to properly
