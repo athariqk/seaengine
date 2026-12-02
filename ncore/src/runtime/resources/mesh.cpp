@@ -155,7 +155,7 @@ size_t Mesh::index_count( const uint8_t p_layer_index ) const
     return desc.layers[p_layer_index].index_count;
 }
 
-constexpr Array<Vertex3D, 24> CUBE_VERTS = {
+static constexpr Array<Vertex3D, 24> CUBE_VERTS = {
     //  px,    py,    pz,    nx,    ny,    nz,    tx,   ty,   tz,   tw,   u,    v,    u2,   v2,   color
     Vertex3D{ -1.0f, -1.0f, -1.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0xFFFFFFFF },
     Vertex3D{ -1.0f, 1.0f, -1.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0xFFFFFFFF },
@@ -187,7 +187,7 @@ constexpr Array<Vertex3D, 24> CUBE_VERTS = {
     Vertex3D{ 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0xFFFFFFFF },
     Vertex3D{ -1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0xFFFFFFFF }
 };
-constexpr Array<uint32_t, 36> CUBE_INDICES = {
+static constexpr Array<uint32_t, 36> CUBE_INDICES = {
     // Front Face (Z = -1)
     2, 0, 1, 2, 3, 0,
     // Bottom Face (Y = -1)
@@ -268,14 +268,14 @@ MeshDesc PlaneMesh::build_mesh_desc( uint32_t x_segments, uint32_t z_segments )
 }
 
 // clang-format off
-constexpr Array<Vertex2D, 4> QUAD_2D_VERTS   = { {
+static constexpr Array<Vertex2D, 4> QUAD_2D_VERTS   = { {
     //  x      y      u     v     color
     { -0.5f, -0.5f, 0.0f, 0.0f, 0xFFFFFFFF },  // 0: bottom-left
     {  0.5f, -0.5f, 1.0f, 0.0f, 0xFFFFFFFF },  // 1: bottom-right
     {  0.5f,  0.5f, 1.0f, 1.0f, 0xFFFFFFFF },  // 2: top-right
     { -0.5f,  0.5f, 0.0f, 1.0f, 0xFFFFFFFF },  // 3: top-left
 } };
-constexpr Array<uint32_t, 6> QUAD_2D_INDICES = { {
+static constexpr Array<uint32_t, 6> QUAD_2D_INDICES = { {
     0, 1, 2,
     2, 3, 0,
 } };

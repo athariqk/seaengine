@@ -9,6 +9,8 @@ target_sources(assetc PRIVATE
     "src/backends/slang/slang_module_compiler.cpp"
     "src/backends/stb/stb_image_compiler.h"
     "src/backends/stb/stb_image_compiler.cpp"
+    "src/backends/stb/stb_image_load.h"
+    "src/backends/stb/stb_image_load.cpp"
     "src/backends/stb/stb_cubemap_compiler.h"
     "src/backends/stb/stb_cubemap_compiler.cpp"
     "src/backends/stb/stb_image_impl.cpp"

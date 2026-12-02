@@ -3,6 +3,7 @@
 // found in the top-level directory of this distribution.
 // File: typeinfo.cpp
 
+#include <ncore/core/memory.h>
 #include <ncore/types/typedb.h>
 
 namespace nc::types {
@@ -144,6 +145,16 @@ const TypeInfo* FieldInfo::get_type() const
     return TypeDB::find( type_name );
 }
 
+bool FieldInfo::has_accessors() const noexcept
+{
+    return ops != nullptr;
+}
+
+bool FieldInfo::has_setter() const noexcept
+{
+    return ops && ops->write != nullptr;
+}
+
 void* FieldInfo::get_void_ptr( void* instance ) const noexcept
 {
     return instance ? static_cast<uint8_t*>( instance ) + offset : nullptr;
@@ -157,6 +168,87 @@ const void* FieldInfo::get_void_ptr( const void* instance ) const noexcept
 bool FieldInfo::is( PropertyFlags f ) const noexcept
 {
     return has_flag( flags, f );
+}
+
+FieldValue::FieldValue( const FieldInfo& p_field, void* p_instance ) : field( &p_field ), owner( p_instance )
+{
+    if (!p_instance || !p_field.ops) {
+        ptr = p_field.get_void_ptr( p_instance );
+        return;
+    }
+
+    // Raw pointers are plain scalar slots: FieldInfo::get_type() describes the
+    // pointee, so construct/destruct must not run against the pointer slot.
+    const bool is_pointer = p_field.qualifier.is_pointer();
+
+    const TypeInfo* t = is_pointer ? nullptr : p_field.get_type();
+    const size_t size = is_pointer ? p_field.width : ( t ? t->size : 0 );
+    const size_t align =
+        is_pointer ? alignof( void* ) : ( t && t->alignment ? t->alignment : alignof( std::max_align_t ) );
+
+    if (size == 0) {
+        ptr = p_field.get_void_ptr( p_instance );
+        return;
+    }
+
+    if (size <= sizeof( inline_storage ) && align <= alignof( std::max_align_t )) {
+        ptr = inline_storage;
+    } else {
+        heap = memalloc_aligned( size, align );
+        ptr  = heap;
+    }
+
+    if (!ptr) {
+        ptr = p_field.get_void_ptr( p_instance );
+        return;
+    }
+
+    if (is_pointer)
+        std::memcpy( ptr, p_field.get_void_ptr( p_instance ), size );
+    else
+        t->construct( ptr, p_field.get_void_ptr( p_instance ) );
+    temporary = true;
+}
+
+FieldValue::~FieldValue()
+{
+    if (!temporary)
+        return;
+
+    const TypeInfo* t = field->get_type();
+    if (t && !field->qualifier.is_pointer())
+        t->destruct( ptr );
+
+    if (heap) {
+        const size_t align = field->qualifier.is_pointer()
+                                 ? alignof( void* )
+                                 : ( t && t->alignment ? t->alignment : alignof( std::max_align_t ) );
+        memfree_align( heap, align );
+    }
+}
+
+void* FieldValue::get() noexcept
+{
+    return ptr;
+}
+
+const void* FieldValue::get() const noexcept
+{
+    return ptr;
+}
+
+bool FieldValue::is_temporary() const noexcept
+{
+    return temporary;
+}
+
+bool FieldValue::commit()
+{
+    if (!temporary || !field->ops || !field->ops->write)
+        return false;
+
+    field->ops->write( owner, ptr );
+    return true;
 }
 
 #pragma clang diagnostic push
@@ -256,13 +348,22 @@ void RecordInfo::visit( void* instance, RecordVisitor* visitor, PropertyFlags fi
 
     visitor->class_begin( this, static_cast<int>( depth ) );
     for (auto& f : fields()) {
-        auto* ptr = f.get_void_ptr( instance );
         if (f.qualifier.is_array()) {
-            visit_array( ptr, &f, visitor, filter, depth + 1 );
-        } else {
-
-            visit_field( ptr, &f, visitor, filter, static_cast<int>( depth + 1 ) );
+            visit_array( f.get_void_ptr( instance ), &f, visitor, filter, depth + 1 );
+            continue;
         }
+
+        if (!f.has_accessors() || !visitor->writes_values()) {
+            // Reads use the backing storage: for accessor-backed fields the
+            // field is authoritative, so no temporary copy is needed.
+            visit_field( f.get_void_ptr( instance ), &f, visitor, filter, static_cast<int>( depth + 1 ) );
+            continue;
+        }
+
+        FieldValue value( f, instance );
+        visit_field( value.get(), &f, visitor, filter, static_cast<int>( depth + 1 ) );
+        if (!visitor->failed())
+            value.commit();
     }
     visitor->class_end( this, static_cast<int>( depth ) );
 }
@@ -600,6 +701,16 @@ void RecordVisitor::primitive_array( const TypeInfo* elem_type, void* data, size
     auto bytes = static_cast<uint8_t*>( data );
     for (size_t i = 0; i < count; ++i)
         primitive( elem_type, bytes + i * elem_type->size );
+}
+
+bool RecordVisitor::writes_values() const noexcept
+{
+    return false;
+}
+
+bool RecordVisitor::failed() const noexcept
+{
+    return false;
 }
 
 } // namespace nc::types

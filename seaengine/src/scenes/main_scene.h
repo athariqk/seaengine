@@ -8,7 +8,11 @@
 #include <ncore/runtime/resources/cubemap.h>
 #include <ncore/runtime/scene.h>
 
+#include <water/wave_generator.h>
+
 namespace sea {
+
+class WaveGenerator;
 
 class MainScene : public nc::Scene {
 public:
@@ -20,12 +24,14 @@ public:
 
 private:
     void create_environment();
-    void create_water( nc::Node* camera );
+    void create_water( nc::Node* p_camera );
 
+private:
     bool editor_mode  = false;
     nc::Node* root_3d = nullptr;
     nc::Node* root_2d = nullptr;
     nc::Ref<nc::CubeMap> skybox_cubemap;
+    WaveGenerator wave_gen;
 };
 
 } // namespace sea

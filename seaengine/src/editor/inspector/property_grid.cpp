@@ -91,47 +91,49 @@ void to_cstr( nc::StringView sv, char* out, size_t cap )
 
 struct InlineLayout {
     const nc::types::FieldInfo* f[4] = {};
-    int n                            = 0;
+    int num                          = 0;
     nc::types::TypeKind kind         = nc::types::TypeKind::INVALID;
 };
 
 /** 2-4 contiguous float or int32 fields, no parent class. */
-bool inline_layout( const nc::types::RecordInfo* rec, InlineLayout& L )
+bool inline_layout( const nc::types::RecordInfo* p_class, InlineLayout& p_layout )
 {
-    if (rec->kind != nc::types::TypeKind::RECORD || rec->parent_name.empty())
+    if (p_class->kind != nc::types::TypeKind::RECORD || p_class->parent_name.empty())
         return false;
 
     int n = 0;
-    for (const auto& f : rec->fields()) {
+    for (const auto& f : p_class->fields()) {
         if (n >= 4)
             return false;
-        if (f.is( nc::types::PropertyFlags::HIDDEN ) || f.qualifier.is_array() || f.qualifier.is_pointer())
+        if (f.is( nc::types::PropertyFlags::HIDDEN ) || f.qualifier.is_array() || f.qualifier.is_pointer() ||
+            f.has_accessors())
             return false;
         const nc::types::TypeInfo* t = f.get_type();
         if (!t || ( t->kind != nc::types::TypeKind::FLOAT && t->kind != nc::types::TypeKind::INT32 ))
             return false;
         if (n == 0)
-            L.kind = t->kind;
-        else if (t->kind != L.kind || f.offset != L.f[0]->offset + static_cast<size_t>( n ) * 4)
+            p_layout.kind = t->kind;
+        else if (t->kind != p_layout.kind || f.offset != p_layout.f[0]->offset + static_cast<size_t>( n ) * 4)
             return false;
-        L.f[n++] = &f;
+        p_layout.f[n++] = &f;
     }
-    L.n = n;
+    p_layout.num = n;
     return n >= 2;
 }
 
-bool draw_compact( const InlineLayout& L, void* inst )
+bool draw_compact( const InlineLayout& p_layout, void* p_val )
 {
     static const char* const FF[4] = { "X:%.3f", "Y:%.3f", "Z:%.3f", "W:%.3f" };
     static const char* const FI[4] = { "X:%d", "Y:%d", "Z:%d", "W:%d" };
 
-    void* base = L.f[0]->get_void_ptr( inst );
-    if (L.kind == nc::types::TypeKind::FLOAT)
+    void* base = p_layout.f[0]->get_void_ptr( p_val );
+    if (p_layout.kind == nc::types::TypeKind::FLOAT)
         return widgets::drag_float_components(
-            static_cast<float*>( base ), widgets::DragComponentsDesc{ .count = L.n, .speed = 0.01f, .formats = FF }
+            static_cast<float*>( base ),
+            widgets::DragComponentsDesc{ .count = p_layout.num, .speed = 0.001f, .formats = FF }
         );
     return widgets::drag_int_components(
-        static_cast<int*>( base ), widgets::DragComponentsDesc{ .count = L.n, .speed = 1.0f, .formats = FI }
+        static_cast<int*>( base ), widgets::DragComponentsDesc{ .count = p_layout.num, .speed = 1.0f, .formats = FI }
     );
 }
 
@@ -176,7 +178,10 @@ bool apply_element_op(
 
 PropertyGrid::PropertyGrid(
     nc::Scene& p_scene, PropertyDrawerDB* p_drawers, nc::Span<nc::Ref<InspectorPlugin>> active_plugins
-) : scene( p_scene ), drawers( p_drawers ), inspector_plugins( active_plugins )
+) :
+    scene( p_scene ),
+    drawers( p_drawers ),
+    inspector_plugins( active_plugins )
 {}
 
 bool PropertyGrid::draw( const nc::TypedPtr& p_value )
@@ -382,21 +387,33 @@ bool PropertyGrid::draw_field(
     }
 
     const nc::types::Qualifier& q = f.qualifier;
-    void* slot                    = f.get_void_ptr( owner.get_ptr() );
     bool changed                  = false;
 
     if (!plugin_handled) {
+        // Accessor-backed fields are edited in a temporary and committed through
+        // the setter, so the setter's side effects always run. Plain fields point
+        // straight at their storage.
+        nc::types::FieldValue field_value( f, owner.get_ptr() );
+        void* slot = field_value.get();
+
         if (q.is_cstring) {
             begin_prop_row( label, depth );
-            const char* s = f.get_as<const char*>( owner.get_ptr() );
+            const char* s = *static_cast<const char* const*>( slot );
             ImGui::TextDisabled( "%s", s ? s : "" );
         } else if (q.is_array()) {
             changed = draw_array( label, f.get_type(), slot, q.array_length, depth );
         } else if (q.is_pointer()) {
-            changed = draw_value( label, owner.field( f ), depth, &f, declaring ); // null pointer -> "None"
+            void* pointee                = *static_cast<void**>( slot );
+            const nc::types::TypeInfo* t = pointee ? f.get_type() : nullptr;
+            if (pointee && q.is_ref && t && t->is_record())
+                t = static_cast<const nc::types::RecordInfo*>( t )->dynamic_record( pointee );
+            changed = draw_value( label, nc::TypedPtr( t, pointee ), depth, &f, declaring );
         } else {
             changed = draw_value( label, nc::TypedPtr( f.get_type(), slot ), depth, &f, declaring );
         }
+
+        if (changed)
+            field_value.commit();
     }
 
     if (read_only)
@@ -449,7 +466,7 @@ bool PropertyGrid::draw_value(
             return ImGui::Checkbox( "##v", static_cast<bool*>( ptr ) );
         const ImGuiDataType dt = imgui_data_type( type->kind );
         const bool fl          = type->is_floating();
-        return ImGui::DragScalar( "##v", dt, ptr, fl ? 0.01f : 1.0f, nullptr, nullptr, fl ? "%.3f" : nullptr );
+        return ImGui::DragScalar( "##v", dt, ptr, fl ? 0.001f : 1.0f, nullptr, nullptr, fl ? "%.3f" : nullptr );
     }
 
     switch (type->kind) {
@@ -506,10 +523,10 @@ bool PropertyGrid::draw_record( const char* label, const nc::TypedPtr& v, int de
     auto* rec = static_cast<const nc::types::RecordInfo*>( v.get_type() );
     void* ptr = v.get_ptr();
 
-    InlineLayout L;
-    if (inline_layout( rec, L )) {
+    InlineLayout layout;
+    if (inline_layout( rec, layout )) {
         begin_prop_row( label, depth );
-        return draw_compact( L, ptr );
+        return draw_compact( layout, ptr );
     }
 
     if (depth >= MAX_DEPTH) {
@@ -612,7 +629,7 @@ bool PropertyGrid::draw_array( const char* label, const nc::types::TypeInfo* ele
         const int n                    = static_cast<int>( count );
         if (elem->kind == nc::types::TypeKind::FLOAT)
             return widgets::drag_float_components(
-                static_cast<float*>( base ), widgets::DragComponentsDesc{ .count = n, .speed = 0.01f, .formats = FF }
+                static_cast<float*>( base ), widgets::DragComponentsDesc{ .count = n, .speed = 0.001f, .formats = FF }
             );
         return widgets::drag_int_components(
             static_cast<int*>( base ), widgets::DragComponentsDesc{ .count = n, .speed = 1.0f, .formats = FI }

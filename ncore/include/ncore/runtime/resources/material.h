@@ -110,14 +110,42 @@ public:
 
 private:
     static constexpr size_t NOT_FOUND = static_cast<size_t>( -1 );
+    /**
+     * @brief Constant-buffer blocks must start on a 256-byte boundary.
+     */
+    static constexpr uint32_t PARAM_BUFFER_ALIGNMENT = 256;
 
     size_t index_of( StringView p_name ) const;
 
     void rebuild_layout();
     void release() override;
 
-    NC_PROPERTY() Ref<MaterialShader> shader;
-    NC_PROPERTY() gfx::FillMode draw_mode = gfx::FillMode::SOLID;
+    /**
+     * @brief Resolve a texture parameter's staged handle.
+     *
+     * Accepts either a boxed RID or a Ref<T> handle (TypedVar boxes the Ref<T>
+     * itself, keeping the pointee alive). A Ref<T> contributes the resource's
+     * prepared RID, so the caller must have prepared it first.
+     */
+    RID resolve_texture_rid( const TypedVar& p_value );
+    /**
+     * @brief Map a reflected shader uniform type onto a registered ncore type.
+     *
+     * Returns null for types we have no reflection counterpart for (packed formats,
+     * half floats, integer vectors beyond Vec2i, ...). Such a parameter is skipped.
+     */
+    const types::TypeInfo* type_of( gfx::ParameterType p_type );
+    /**
+     * @brief Whether a reflected binding-space-1 parameter is a texture slot.
+     */
+    bool is_texture_param( gfx::ResourceType p_type );
+
+private:
+    NC_PROPERTY( GET( get_shader ) | SET( set_shader ) )
+    Ref<MaterialShader> shader;
+
+    NC_PROPERTY( GET( get_draw_mode ) | SET( set_draw_mode ) )
+    gfx::FillMode draw_mode = gfx::FillMode::SOLID;
 
     DynamicArray<MaterialParam> param_layout;
     uint32_t param_buffer_size = 0;

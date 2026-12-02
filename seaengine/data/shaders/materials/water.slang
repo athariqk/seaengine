@@ -12,11 +12,11 @@ static const float PI = 3.14159265359;
 
 struct WaterBRDF : IBRDF {
     float3 albedo;
-    float3 foamColor;
+    float3 foam_color;
     float roughness; // alpha used in GGX / Smith
     float fresnel;
     float foam;
-    float waveHeight;
+    float wave_height;
 
     float smith_masking_shadowing(float cos_theta, float alpha) {
         float a = cos_theta / (alpha * sqrt(1.0 - cos_theta * cos_theta));
@@ -31,96 +31,100 @@ struct WaterBRDF : IBRDF {
     }
 
     float3 evaluate(float3 wo, float3 wi, float3 N) {
-        float3 V = wo; // surface -> camera
-        float3 L = wi; // surface -> light
-
-        float3 halfway = normalize(L + V);
-        float dot_nl = max(dot(N, L), 2e-5);
-        float dot_nv = max(dot(N, V), 2e-5);
-
-        // --- SPECULAR ---
-        // smith_masking_shadowing(cos_theta, alpha): pass the direction cosine and
-        // roughness. (The Godot original swaps these arguments; corrected here.)
-        float light_mask = smith_masking_shadowing(dot_nl, roughness);
-        float view_mask = smith_masking_shadowing(dot_nv, roughness);
-        float D = ggx_distribution(dot(N, halfway), roughness);
-        float G = 1.0 / (1.0 + light_mask + view_mask);
-
-        float3 specular = fresnel * D * G / (4.0 * dot_nv + 0.1);
-
-        // --- DIFFUSE ---
-        const float3 sss_modifier = float3(0.9, 1.15, 0.85); // greener subsurface tint
-        float sss_height = 1.0 * max(0.0, waveHeight + 2.5)
-            * pow(max(dot(L, -V), 0.0), 4.0)
-            * pow(0.5 - 0.5 * dot(L, N), 3.0);
-        float sss_near = 0.5 * pow(dot_nv, 2.0);
-        float lambertian = 0.5 * dot_nl;
-
-        float3 diffuse = lerp(
-            (sss_height + sss_near) * sss_modifier / (1.0 + light_mask) + lambertian,
-            foamColor,
-            foam
-        ) * (1.0 - fresnel);
-
-        // Fold the surface albedo into the shading result. The spatial pixel stage
-        // feeds this BRDF's output straight through, so it must own the albedo.
-        return diffuse * albedo + specular;
+		// TODO: review this implementation.
+        return albedo;
     }
 };
 
 [CullMode(0), DepthTest(1), DepthWrite(1), Blend(0)]
 public struct WaterMaterial : ISpatialMaterial {
-    Texture2DArray<float4> displacementMap;
-    Texture2DArray<float4> normalMap;
-    TextureCube skyMap;
+    Texture2DArray<float4> displacement_map;
+    Texture2DArray<float4> normal_map;
+    TextureCube sky_map;
     SamplerState sampler;
 
-    [Color] uniform float4 waterColor;
-    [Color] uniform float4 foamColor;
-    [Range(0.0, 1.0)] uniform float roughness;
-    [Range(0.0, 2.0)] uniform float normalStrength;
-    [Range(0.0, 2.0)] uniform float envStrength;
-    [Range(0.0, 0.5)] uniform float3 absorption; // per-channel Beer-Lambert extinction (1/m)
-    uniform float mapSize;                         // map resolution (uniform, avoids GetDimensions per pixel)
-    uniform float horizonDistance;                 // distance at which water fades into the sky
+    [Color]
+	uniform float4 water_color;
 
-    [Header("Waves")] uniform uint numCascades;
-    [Header("Waves")] uniform float4 mapScales[MAX_CASCADES];
-    [Header("Clipmap")] uniform float morphTransitionWidth; // seam morph band as a fraction of the level half-extent
+    [Color]
+	uniform float4 foam_color;
+
+    [Range(0.0, 1.0)]
+	uniform float roughness;
+
+    [Range(0.0, 2.0)]
+	uniform float normal_strength;
+
+    [Range(0.0, 2.0)]
+	uniform float env_strength;
+
+    [Range(0.0, 0.5)]
+	uniform float3 absorption; // per-channel Beer-Lambert extinction (1/m)
+
+    uniform float map_size;     // map resolution (uniform, avoids GetDimensions per pixel)
+
+    uniform float fog_density;
+    uniform float fog_falloff;
+
+    [Color]
+    uniform float4 fog_ambient;
+
+    [Header("Waves")]
+	uniform uint num_cascades;
+
+    [Header("Waves")]
+	uniform float4 map_scales[MAX_CASCADES];
+
+    [Header("Waves")]
+	uniform float cascade_fade_start; // tile lengths before a cascade starts fading
+
+    [Header("Waves")]
+	uniform float cascade_fade_end;   // tile lengths where it is fully faded out
+
+    [Header("Clipmap")]
+	uniform float morph_transition_width; // seam morph band as a fraction of the level half-extent
 
 	void vertex(inout SpatialGeometry g) {
         // Clipmap placement + seam morph (GPU Gems 2 ch. 2, CDLOD-style variant).
-        float2 localXZ = g.UV;
-        float2 levelInfo = g.UV2;
-        float sp = levelInfo.x;
-        float2 originL = round(get_camera_position().xz / sp) * sp;
-        float2 morphed = localXZ;
-        if (levelInfo.y > 0.0) {
-            float2 ci = round(localXZ / sp);           // fine-lattice index
+        float2 local_xz = g.UV;
+        float2 level_info = g.UV2;
+        float sp = level_info.x;
+        float2 origin_l = round(get_camera_position().xz / sp) * sp;
+        float2 morphed = local_xz;
+
+        if (level_info.y > 0.0) {
+            float2 ci = round(local_xz / sp);           // fine-lattice index
             float2 odd = ci - 2.0 * floor(ci * 0.5);   // 1 on odd cells (Euclidean mod, safe for negatives)
             float2 psp = 2.0 * sp;
-            float2 delta = originL - round(get_camera_position().xz / psp) * psp;
-            float cheb = max(abs(localXZ.x), abs(localXZ.y));
-            float band = levelInfo.y * clamp(morphTransitionWidth, 0.05, 0.5);
-            float alpha = saturate((cheb - (levelInfo.y - band)) / band * 1.001);
-            morphed = localXZ - alpha * (odd * sp + delta);
+            float2 delta = origin_l - round(get_camera_position().xz / psp) * psp;
+            float cheb = max(abs(local_xz.x), abs(local_xz.y));
+            float band = level_info.y * clamp(morph_transition_width, 0.05, 0.5);
+            float alpha = saturate((cheb - (level_info.y - band)) / band * 1.001);
+            morphed = local_xz - alpha * (odd * sp + delta);
         }
 
-        g.WorldPos.xz = originL + morphed;
+        g.WorldPos.xz = origin_l + morphed;
         float2 uv = g.WorldPos.xz;
         float3 displacement = 0;
-        uint cascade_count = min(numCascades, (uint)MAX_CASCADES);
+        float cam_dist = length(uv - get_camera_position().xz);
+        float fade_end = max(cascade_fade_end, cascade_fade_start + 1e-3);
+
+        uint cascade_count = min(num_cascades, (uint)MAX_CASCADES);
         for (uint i = 0; i < cascade_count; ++i) {
-            float4 scales = mapScales[i];
-            displacement += displacementMap.SampleLevel(sampler, float3(uv * scales.xy, float(i)), 0.0).xyz * scales.z;
+            float4 scales = map_scales[i];
+            // Fade each cascade out before its tile repeats too many times.
+            float tile = 1.0 / max(min(scales.x, scales.y), 1e-6);
+            float fade = 1.0 - smoothstep(cascade_fade_start, fade_end, cam_dist / tile);
+            displacement +=
+                displacement_map.SampleLevel(sampler, float3(uv * scales.xy, float(i)), 0.0).xyz * scales.z * fade;
         }
+
         g.WorldPos += displacement;
-        // Pass the wave crest height to the fragment stage via the Custom varying.
         g.Custom.x = displacement.y;
         g.UV = uv;
     }
 
-    float4 cubicWeights(float a) {
+    float4 cubic_weights(float a) {
         float a2 = a * a;
         float a3 = a2 * a;
         float w0 = -a3 + a2 * 3.0 - a * 3.0 + 1.0;
@@ -131,17 +135,17 @@ public struct WaterMaterial : ISpatialMaterial {
     }
 
     // Bicubic B-spline filtering (GPU Gems 2, ch. 20)
-    float4 textureBicubic(Texture2DArray<float4> tex, SamplerState s, float3 uvw) {
-        float2 dims = float2(mapSize, mapSize);
-        float2 dimsInv = 1.0 / dims;
+    float4 texture_bicubic(Texture2DArray<float4> tex, SamplerState s, float3 uvw) {
+        float2 dims = float2(map_size, map_size);
+        float2 dims_inv = 1.0 / dims;
 
         uvw.xy = uvw.xy * dims + 0.5;
         float2 fuv = frac(uvw.xy);
 
-        float4 wx = cubicWeights(fuv.x);
-        float4 wy = cubicWeights(fuv.y);
+        float4 wx = cubic_weights(fuv.x);
+        float4 wy = cubic_weights(fuv.y);
         float4 g = float4(wx.xz + wx.yw, wy.xz + wy.yw);
-        float4 h = (float4(wx.yw, wy.yw) / g + float2(-1.5, 0.5).xyxy + floor(uvw.xy).xxyy) * dimsInv.xxyy;
+        float4 h = (float4(wx.yw, wy.yw) / g + float2(-1.5, 0.5).xyxy + floor(uvw.xy).xxyy) * dims_inv.xxyy;
         float2 w = g.xz / (g.xz + g.yw);
 
         return lerp(
@@ -149,36 +153,62 @@ public struct WaterMaterial : ISpatialMaterial {
 			lerp(tex.Sample(s, float3(h.yz, uvw.z)), tex.Sample(s, float3(h.xz, uvw.z)), w.x), w.y);
     }
 
+    float3 fog_color(float3 dir) {
+        float2 h = dir.xz / max(length(dir.xz), 1e-4);
+        float3 sum = 0;
+        [unroll] for (int i = -2; i <= 2; ++i) {
+            float a = float(i) * 0.07;
+            float c = cos(a), s = sin(a);
+            float2 r = float2(h.x * c - h.y * s, h.x * s + h.y * c);
+            sum += sky_map.Sample(sampler, float3(r.x, 0.0, r.y)).rgb;
+        }
+        return sum / 5.0;
+    }
+
     SurfaceOutput fragment(SpatialGeometry g) {
-        // Distance from the camera (the water follows the camera, so this must not be
-        // measured from the world origin).
-        float dist = length((g.WorldPos - get_camera_position()).xz);
+        float3 to_cam = g.WorldPos - get_camera_position();
+        float cam_h = max(get_camera_position().y, 0.0);
+        float dist = length(to_cam.xz);
+        float dist_3d = length(to_cam);
         float3 V = normalize(get_camera_position() - g.WorldPos);
 
         // Gradient (xy) and foam (z) accumulated over cascades
         float3 gradient = 0;
-        uint cascade_count = min(numCascades, (uint)MAX_CASCADES);
+        uint cascade_count = min(num_cascades, (uint)MAX_CASCADES);
+        float fade_end = max(cascade_fade_end, cascade_fade_start + 1e-3);
         for (uint i = 0; i < cascade_count; ++i) {
-            float4 scales = mapScales[i];
+            float4 scales = map_scales[i];
             float3 coords = float3(g.UV * scales.xy, float(i));
-            float ppm = mapSize * min(scales.x, scales.y); // pixels per meter
+            float ppm = map_size * min(scales.x, scales.y); // pixels per meter
+            float tile = 1.0 / max(min(scales.x, scales.y), 1e-6);
+            float fade = 1.0 - smoothstep(cascade_fade_start, fade_end, dist / tile);
 
-            float3 grad = lerp(textureBicubic(normalMap, sampler, coords), normalMap.Sample(sampler, coords), min(1.0, ppm * 0.1)).xyw;
-            gradient += grad * float3(scales.ww, 1.0);
+            float footprint = max(length(ddx(coords.xy)), length(ddy(coords.xy))) * map_size; // texels per pixel
+            float alias_fade = 1.0 - smoothstep(1.0, 3.0, footprint);
+
+            float3 grad = lerp(texture_bicubic(normal_map, sampler, coords), normal_map.Sample(sampler, coords), min(1.0, ppm * 0.1)).xyw;
+            gradient += grad * float3(scales.ww, 1.0) * fade;
         }
 
-        gradient *= lerp(0.015, normalStrength, exp(-dist * 0.0005));
+        gradient *= normal_strength;
         float3 N = normalize(float3(-gradient.x, 1.0, -gradient.y));
 
         float foam_factor = smoothstep(0.0, 1.0, gradient.z * 0.75);
         float fresnel = lerp(pow(saturate(1.0 - dot(V, N)), 5.0 * exp(-2.69 * roughness)) / (1.0 + 22.7 * pow(roughness, 1.5)), 1.0, REFLECTANCE);
 
+		float fc     = fog_falloff * cam_h;
+		float alt    = fc < 1e-3 ? 1.0 : (1.0 - exp(-fc)) / fc;
+		float haze   = 1.0 - exp(-fog_density * dist_3d * alt);
+
+        float3 reflection = sky_map.Sample(sampler, reflect(-V, N)).rgb * fresnel * env_strength;
+        float3 fog_col = lerp(fog_ambient.rgb, fog_color(float3(-V.x, 0.0, -V.z)), haze * haze);
+
         SurfaceOutput o;
-        o.Albedo = lerp(waterColor, foamColor, foam_factor).rgb;
+        o.Albedo = lerp(water_color, foam_color, foam_factor).rgb * (1.0 - haze);
         o.Alpha = 1.0;
         o.Metallic = 0.0;
         o.Roughness = (1.0 - fresnel) * foam_factor + 0.4; // Roughness is proportional to foam/fog amount and fresnel.
-        o.Emission = skyMap.Sample(sampler, reflect(-V, N)).rgb * fresnel * envStrength;
+        o.Emission = lerp(reflection, fog_col, haze);
         o.Vertex = g;
         o.Vertex.Normal = N;
         o.Vertex.Custom.y = fresnel;
@@ -192,11 +222,11 @@ public struct WaterMaterial : ISpatialMaterial {
     WaterBRDF prepare(SurfaceOutput s) {
         WaterBRDF brdf;
         brdf.albedo = s.Albedo;
-        brdf.foamColor = foamColor.rgb;
+        brdf.foam_color = foam_color.rgb;
         brdf.roughness = s.Roughness;
         brdf.fresnel = s.Vertex.Custom.y;
         brdf.foam = s.Vertex.Custom.z;
-        brdf.waveHeight = s.Vertex.Custom.x; // interpolated displacement.y from the vertex stage
+        brdf.wave_height = s.Vertex.Custom.x; // interpolated displacement.y from the vertex stage
         return brdf;
 	}
 };

@@ -70,7 +70,8 @@ void ToolbarPanel::draw_contents( nc::Scene& )
     if (ImGui::Checkbox( "Wireframe", &settings.draw_wireframe )) {
         // Draw mode lives on the Material resource, which is shared; edit the
         // resolved instance so every entity referencing it picks the change up.
-        auto query = ecs_world.query( "MaterialComponentOwners" ).with<nc::MaterialOverrideComponent>().build();
+        auto query = ecs_world.query( "MaterialOverrideOwners" ).with<nc::MaterialOverrideComponent>().build();
+        auto query2 = ecs_world.query( "MaterialComponentOwners" ).with<nc::MeshInstanceComponent>().build();
         for (auto entity : query.entities()) {
             auto* override = entity.get_component_or_null<nc::MaterialOverrideComponent>();
             if (!override->material)
@@ -80,6 +81,18 @@ void ToolbarPanel::draw_contents( nc::Scene& )
                 settings.draw_wireframe ? nc::gfx::FillMode::WIREFRAME : nc::gfx::FillMode::SOLID
             );
             entity.notify_changed<nc::MaterialOverrideComponent>();
+        }
+        for (auto entity : query2.entities()) {
+            auto* instance = entity.get_component_or_null<nc::MeshInstanceComponent>();
+            if (!instance->mesh)
+                continue;
+
+            if (auto mat = instance->mesh->get_material()) {
+                mat->set_draw_mode(
+                    settings.draw_wireframe ? nc::gfx::FillMode::WIREFRAME : nc::gfx::FillMode::SOLID
+                );
+                entity.notify_changed<nc::MeshInstanceComponent>();
+            }
         }
     }
 }

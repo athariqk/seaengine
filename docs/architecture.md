@@ -141,6 +141,20 @@ ResourceLoader::load<T>(path)          resolve data:// → pack + entry, Resourc
 - `register_video_plugin()` is a pure consumer: it prepares component resources and hands RIDs to
   `RenderService` spatial items.
 
+### Texture colour space
+
+Every uploaded texture is **sRGB-encoded LDR RGBA8**: `Image::prepare()` and `CubeMap::prepare()`
+use `RGBA8_UNORM_SRGB`, so the GPU decodes samples to linear when a shader reads them and the
+`RGBA8_UNORM_SRGB` camera target encodes them again on write. That round trip is the identity, which
+means the *source* must already be sRGB-encoded.
+
+`assetc` enforces this at the resource boundary: `load_image_rgba8_srgb()`
+(`tools/asset_compiler/src/backends/stb/stb_image_load.*`) decodes 16-bit sources at full precision,
+reads the PNG `sRGB`/`gAMA`/`iCCP` chunks, and applies linear→sRGB for linear-light sources before
+storing `Image`/`CubeMap` data. Poly Haven's 16-bit PNGs need this — they carry a "Linear sRGB" ICC
+profile with a gamma-1.0 TRC. Uploading those samples as sRGB makes a correct sky render 2–3× too
+dark. Anything that builds an `Image` outside `assetc` must encode to sRGB itself.
+
 ## Ocean subsystem (`seaengine/src/water/`)
 
 ```

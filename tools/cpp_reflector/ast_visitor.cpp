@@ -91,10 +91,43 @@ bool has_reflect_attr( const Decl* d )
 struct ReflectFieldFlags {
     bool hidden    = false;
     bool read_only = false;
+    std::string getter;
+    std::string setter;
 };
 
-// NC_PROPERTY( HIDDEN | READ_ONLY ) is stringified into
-// the annotation by the macro; parse the flag tokens back out here.
+// "&Material::get_shader()" -> "get_shader"
+llvm::StringRef trim_accessor_name( llvm::StringRef p_token )
+{
+    llvm::StringRef name = p_token.trim();
+    if (name.starts_with( "&" ))
+        name = name.drop_front( 1 ).trim();
+    if (name.ends_with( "()" ))
+        name = name.drop_back( 2 ).trim();
+    if (const size_t scope = name.rfind( "::" ); scope != llvm::StringRef::npos)
+        name = name.drop_front( scope + 2 );
+    return name;
+}
+
+bool parse_accessor_token( llvm::StringRef p_token, llvm::StringRef p_prefix, std::string& p_out )
+{
+    if (!p_token.starts_with( p_prefix ))
+        return false;
+
+    const size_t open  = p_token.find( '(' );
+    const size_t close = p_token.rfind( ')' );
+    if (open == llvm::StringRef::npos || close == llvm::StringRef::npos || close <= open)
+        return false;
+
+    llvm::StringRef name = trim_accessor_name( p_token.slice( open + 1, close ) );
+    if (name.empty())
+        return false;
+
+    p_out.assign( name.begin(), name.end() );
+    return true;
+}
+
+// NC_PROPERTY( HIDDEN | READ_ONLY | GET( get_x ) | SET( set_x ) ) is
+// stringified into the annotation by the macro; parse the tokens back out here.
 ReflectFieldFlags parse_reflect_flags( const Decl* d )
 {
     ReflectFieldFlags out;
@@ -114,6 +147,16 @@ ReflectFieldFlags parse_reflect_flags( const Decl* d )
             const size_t sep      = spec.find( '|', begin );
             const size_t end      = sep == llvm::StringRef::npos ? spec.size() : sep;
             llvm::StringRef token = spec.slice( begin, end ).trim();
+
+            if (parse_accessor_token( token, "GET(", out.getter ) ||
+                parse_accessor_token( token, "GETTER(", out.getter ) ||
+                parse_accessor_token( token, "SET(", out.setter ) ||
+                parse_accessor_token( token, "SETTER(", out.setter )) {
+                if (sep == llvm::StringRef::npos)
+                    break;
+                begin = sep + 1;
+                continue;
+            }
 
             // Accept "HIDDEN", "PropertyFlags::HIDDEN", "types::PropertyFlags::HIDDEN", ...
             llvm::StringRef leaf = token;
@@ -324,6 +367,9 @@ private:
     // from, so for class-template specializations it must be the full printed
     // type ("nc::Ref<nc::Mesh>"), matching what field_type_id<T>() hashes.
     ReflectedRecord build_record( const RecordDecl* rd, const std::string& qualified_name, bool& has_refl_fields );
+    // Validates GET()/SET() names against the record's public methods.
+    // Falls back to raw storage (and warns) when the pair is unusable.
+    bool resolve_accessors( const CXXRecordDecl* p_record, const FieldDecl* p_field, ReflectedField& p_out );
     void collect_dep_types( const QualType& qt );
     // Reflects an instantiation of a NC_PROPERTY-annotated class template, reached as a
     // dependency of some reflected field/container. Returns true if the
@@ -341,6 +387,90 @@ private:
     PrintingPolicy pp;
     std::set<std::string> seen_dep_keys;
 };
+
+//------------------------------------------------------------------------------
+
+bool ReflectionVisitor::resolve_accessors(
+    const CXXRecordDecl* p_record, const FieldDecl* p_field, ReflectedField& p_out
+)
+{
+    if (p_out.getter.empty() && p_out.setter.empty())
+        return true;
+
+    auto& diags = ctx_.getDiagnostics();
+    auto reject = [&]( const llvm::Twine& reason ) {
+        unsigned id = diags.getCustomDiagID(
+            DiagnosticsEngine::Warning, "reflected field '%0': %1; falling back to raw storage"
+        );
+        diags.Report( p_field->getLocation(), id ) << p_field->getNameAsString() << reason.str();
+        p_out.getter.clear();
+        p_out.setter.clear();
+        return false;
+    };
+
+    if (p_out.getter.empty())
+        return reject( "SET() requires a matching GET()" );
+
+    if (p_field->getType()->isArrayType() || p_out.array_length > 0)
+        return reject( "GET()/SET() cannot be used on array fields" );
+
+    const CXXMethodDecl* getter = nullptr;
+    const CXXMethodDecl* setter = nullptr;
+    for (const auto* m : p_record->methods()) {
+        if (!getter && m->getNameAsString() == p_out.getter)
+            getter = m;
+        if (!setter && !p_out.setter.empty() && m->getNameAsString() == p_out.setter)
+            setter = m;
+    }
+
+    if (!getter)
+        return reject( "getter '" + p_out.getter + "' was not found" );
+    if (getter->getAccess() != AS_public)
+        return reject( "getter '" + p_out.getter + "' must be public" );
+    if (getter->isStatic())
+        return reject( "getter '" + p_out.getter + "' must not be static" );
+    if (getter->getNumParams() != 0)
+        return reject( "getter '" + p_out.getter + "' must take no parameters" );
+    if (!getter->isConst())
+        return reject( "getter '" + p_out.getter + "' must be const" );
+
+    QualType getter_return = getter->getReturnType();
+    if (getter_return->isVoidType())
+        return reject( "getter '" + p_out.getter + "' must return a value" );
+    if (getter_return->isArrayType())
+        return reject( "getter '" + p_out.getter + "' must not return an array" );
+
+    const QualType value_type = getter_return.getNonReferenceType().getCanonicalType().getUnqualifiedType();
+    const QualType field_type = p_field->getType().getCanonicalType().getUnqualifiedType();
+    if (!ctx_.hasSameType( value_type, field_type ))
+        return reject( "getter '" + p_out.getter + "' return type must match the field type" );
+
+    if (!p_out.setter.empty()) {
+        if (!setter)
+            return reject( "setter '" + p_out.setter + "' was not found" );
+        if (setter->getAccess() != AS_public)
+            return reject( "setter '" + p_out.setter + "' must be public" );
+        if (setter->isStatic())
+            return reject( "setter '" + p_out.setter + "' must not be static" );
+        if (setter->getNumParams() != 1)
+            return reject( "setter '" + p_out.setter + "' must take exactly one parameter" );
+        if (!setter->getReturnType()->isVoidType())
+            return reject( "setter '" + p_out.setter + "' must return void" );
+
+        const QualType param_type =
+            setter->getParamDecl( 0 )->getType().getNonReferenceType().getCanonicalType().getUnqualifiedType();
+        if (!ctx_.hasSameType( value_type, param_type ))
+            return reject( "setter '" + p_out.setter + "' parameter type must match getter '" + p_out.getter + "'" );
+    } else {
+        // No setter: the property is readable but never written.
+        p_out.read_only = true;
+    }
+
+    p_out.getter = getter->getNameAsString();
+    if (setter)
+        p_out.setter = setter->getNameAsString();
+    return true;
+}
 
 //------------------------------------------------------------------------------
 
@@ -424,6 +554,8 @@ ReflectionVisitor::build_record( const RecordDecl* rd, const std::string& qualif
             const ReflectFieldFlags flags = parse_reflect_flags( field );
             f.hidden                      = flags.hidden;
             f.read_only                   = flags.read_only;
+            f.getter                      = flags.getter;
+            f.setter                      = flags.setter;
         }
 
         // Compute field offset from ASTRecordLayout (safe for non-CXX types)
@@ -494,6 +626,15 @@ ReflectionVisitor::build_record( const RecordDecl* rd, const std::string& qualif
 
         f.type_id_hash = compute_type_id_hash( f.element_type_name );
         collect_dep_types( canonical );
+
+        if (!f.getter.empty() || !f.setter.empty()) {
+            if (const auto* crd = dyn_cast<CXXRecordDecl>( rd )) {
+                resolve_accessors( crd, field, f );
+            } else {
+                f.getter.clear();
+                f.setter.clear();
+            }
+        }
 
         rec.fields.push_back( f );
     }
@@ -780,7 +921,8 @@ private:
 class ReflectionFrontendAction : public ASTFrontendAction {
 public:
     explicit ReflectionFrontendAction( ReflectionResult& out, ReflectionStats& p_stats ) :
-        result( out ), stats( p_stats )
+        result( out ),
+        stats( p_stats )
     {}
 
     std::unique_ptr<ASTConsumer> CreateASTConsumer( CompilerInstance& CI, llvm::StringRef InFile ) override
@@ -796,7 +938,8 @@ private:
 class ReflectionActionFactory : public clang::tooling::FrontendActionFactory {
 public:
     explicit ReflectionActionFactory( ReflectionResult& out, ReflectionStats& p_stats ) :
-        result( out ), stats( p_stats )
+        result( out ),
+        stats( p_stats )
     {}
 
     std::unique_ptr<FrontendAction> create() override

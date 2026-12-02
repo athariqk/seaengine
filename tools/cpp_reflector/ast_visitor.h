@@ -25,6 +25,8 @@ struct ReflectedField {
     bool is_cstring;
     bool hidden    = false;
     bool read_only = false;
+    std::string getter; // accessor-backed property getter name (empty = plain storage)
+    std::string setter; // accessor-backed property setter name (empty = getter-only)
 };
 
 struct ReflectedRecord {

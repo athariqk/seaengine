@@ -143,6 +143,14 @@ public:
     }
 
     /**
+     * @brief Returns the dockspace submitted by the last draw_dockspace() call.
+     */
+    ImGuiID get_dockspace_id() const
+    {
+        return dockspace_id;
+    }
+
+    /**
      * @brief Move staged log lines into the store (render thread).
      */
     void drain_logs();
@@ -173,6 +181,7 @@ private:
 
     nc::DynamicArray<nc::Ref<EditorPanel>> panels;
     PropertyDrawerDB property_drawers;
+    ImGuiID dockspace_id = 0;
 
     bool is_layout_checked = false;
     bool is_layout_pending = false;

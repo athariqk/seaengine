@@ -112,42 +112,63 @@ Error CfgFile::read_into( const types::RecordInfo* type_info, void* result ) con
             NC_LOG_WARN_C( log::IO, "Field '{}' has no runtime type information, skipping read.", field.name );
             continue;
         }
+
+        if (field.has_accessors() && !field.has_setter()) {
+            NC_LOG_WARN_C( log::IO, "Field '{}' is read-only, skipping read.", field.name );
+            continue;
+        }
+
+        types::FieldValue value( field, result );
+        void* slot = value.get();
+        bool wrote = false;
         switch (type->kind) {
             case types::TypeKind::BOOL: {
                 ini::Convert<bool> c;
-                c.decode( it->second.c_str(), *field.get_ptr<bool>( result ) );
+                c.decode( it->second.c_str(), *static_cast<bool*>( slot ) );
+                wrote = true;
                 break;
             }
             case types::TypeKind::INT32: {
                 ini::Convert<int> c;
-                c.decode( it->second.c_str(), *field.get_ptr<int>( result ) );
+                c.decode( it->second.c_str(), *static_cast<int*>( slot ) );
+                wrote = true;
                 break;
             }
             case types::TypeKind::FLOAT: {
                 ini::Convert<float> c;
-                c.decode( it->second.c_str(), *field.get_ptr<float>( result ) );
+                c.decode( it->second.c_str(), *static_cast<float*>( slot ) );
+                wrote = true;
                 break;
             }
             case types::TypeKind::STRING: {
-                *field.get_ptr<String>( result ) = it->second;
+                *static_cast<String*>( slot ) = it->second;
+                wrote = true;
                 break;
             }
             case types::TypeKind::ENUM: {
                 auto enum_t = static_cast<const types::EnumInfo*>( type );
-                // cast raw enum value to big enough storage such as longs
-                // so we can avoid possible underflowing
+                int64_t raw = 0;
                 if (enum_t->is_unsigned) {
+                    unsigned long parsed = 0;
                     ini::Convert<unsigned long> c;
-                    c.decode( it->second.c_str(), *field.get_ptr<unsigned long>( result ) );
+                    c.decode( it->second.c_str(), parsed );
+                    raw = static_cast<int64_t>( parsed );
                 } else {
+                    long parsed = 0;
                     ini::Convert<long> c;
-                    c.decode( it->second.c_str(), *field.get_ptr<long>( result ) );
+                    c.decode( it->second.c_str(), parsed );
+                    raw = static_cast<int64_t>( parsed );
                 }
+                enum_t->set_value( slot, raw );
+                wrote = true;
                 break;
             }
             default:
                 break;
         }
+
+        if (wrote)
+            value.commit();
     }
 
     return Error::OK;

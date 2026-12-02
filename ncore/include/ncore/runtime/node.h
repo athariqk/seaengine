@@ -229,7 +229,7 @@ public:
     }
 
     /**
-     * @brief Signal that a component has been modified.
+     * @brief Signal that a component has been modified (fires ecs::ON_SET event).
      */
     void notify_changed( const types::TypeInfo* type ) const;
     template<class T>

@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <cstddef>
+
 #include <ncore/core/collection.h>
 #include <ncore/core/typedefs.h>
 
@@ -73,6 +75,17 @@ struct TTypeInfo : public TypeInfo {
 
 //------------------------------------------------------------------------------
 
+/**
+ * @brief Erased write operation for an accessor-backed field.
+ *
+ * A null FieldInfo::ops means the field is plain storage. A non-null ops with a
+ * null write is a getter-only (read-only) property: the value is still
+ * materialized for readers, but no setter is invoked.
+ */
+struct NCAPI FieldOps {
+    void ( *write )( void* owner, const void* in ) = nullptr;
+};
+
 struct NCAPI FieldInfo {
     StringView name;
     StringView type_name;
@@ -80,8 +93,19 @@ struct NCAPI FieldInfo {
     size_t offset;
     PropertyFlags flags;
     Qualifier qualifier;
+    const FieldOps* ops = nullptr;
 
     const TypeInfo* get_type() const;
+
+    /**
+     * @brief True when this field is backed by an accessor pair (GET/SET).
+     */
+    bool has_accessors() const noexcept;
+
+    /**
+     * @brief True when a write can be routed through the setter.
+     */
+    bool has_setter() const noexcept;
 
     void* get_void_ptr( void* instance ) const noexcept;
     const void* get_void_ptr( const void* instance ) const noexcept;
@@ -117,6 +141,44 @@ struct NCAPI FieldInfo {
     {
         return reinterpret_cast<const T*>( get_void_ptr( instance ) );
     }
+};
+
+//------------------------------------------------------------------------------
+
+/**
+ * @brief Materializes an accessor-backed field for a write.
+ *
+ * Plain fields point at their storage. Accessor fields copy into a temporary so
+ * a consumer can edit it and then call commit() to invoke the setter. Reads
+ * keep using FieldInfo::get_void_ptr; only writes go through accessors.
+ */
+class NCAPI FieldValue {
+public:
+    FieldValue( const FieldInfo& p_field, void* p_instance );
+    ~FieldValue();
+
+    FieldValue( const FieldValue& )            = delete;
+    FieldValue& operator=( const FieldValue& ) = delete;
+
+    void* get() noexcept;
+
+    const void* get() const noexcept;
+
+    bool is_temporary() const noexcept;
+
+    /**
+     * @brief Invoke the field's setter with the (possibly edited) value.
+     * @return true when a setter was called.
+     */
+    bool commit();
+
+private:
+    const FieldInfo* field = nullptr;
+    void* owner            = nullptr;
+    void* ptr              = nullptr;
+    void* heap             = nullptr;
+    bool temporary         = false;
+    alignas( std::max_align_t ) std::byte inline_storage[128];
 };
 
 //------------------------------------------------------------------------------
@@ -277,6 +339,20 @@ struct NCAPI RecordVisitor {
      * @brief Bulk-visit `count` contiguous elements of `elem_type` at `data`.
      */
     virtual void primitive_array( const TypeInfo* elem_type, void* data, size_t count );
+
+    /**
+     * @brief True when the visitor writes into the slots it is given.
+     *
+     * RecordInfo::visit uses this to decide whether accessor-backed fields
+     * should commit their temporary value through the setter. Readers return
+     * true; writers keep the default.
+     */
+    virtual bool writes_values() const noexcept;
+
+    /**
+     * @brief True when a writing visitor failed and its slot must be discarded.
+     */
+    virtual bool failed() const noexcept;
 };
 
 /**

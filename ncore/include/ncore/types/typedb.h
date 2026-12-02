@@ -261,6 +261,16 @@ private:
  * Both bare tokens and qualified forms are accepted:
  *   NC_PROPERTY( types::PropertyFlags::HIDDEN )
  *
+ * Accessor-backed properties name the methods that mediate writes:
+ *   NC_PROPERTY( GET( get_x ) | SET( set_x ) )
+ *
+ * The backing field stays real storage (offsets, clone, replace, and
+ * TypedPtr::field still see it), but writes routed through reflection
+ * (inspector, archives, config) call the setter. A GET without SET makes the
+ * property READ_ONLY. Accessors must be public; the getter must be const with
+ * no parameters, and the setter must take one parameter matching the getter's
+ * return type.
+ *
  * The argument (if any) is stringified into the annotation and parsed by
  * cppreflector; it is not evaluated, so an unknown token produces a
  * generator warning instead of a C++ error.

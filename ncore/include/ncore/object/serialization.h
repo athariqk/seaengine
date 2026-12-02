@@ -199,6 +199,16 @@ public:
         return ok;
     }
 
+    bool writes_values() const noexcept override
+    {
+        return true;
+    }
+
+    bool failed() const noexcept override
+    {
+        return !ok;
+    }
+
 private:
     std::istream& in;
     IReferenceHandler* ref_handler = nullptr;

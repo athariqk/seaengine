@@ -76,9 +76,9 @@ void register_video_plugin( Scene& scene )
             if (win->source == INVALID_WIN_ID) {
                 auto flags = WindowService::DEFAULT_WINDOW_FLAGS;
                 if (win->mode == WindowMode::MAXIMIZED) {
-                    flags = static_cast<WindowFlag>( flags | WindowService::WINDOW_FLAG_MAXIMIZED );
+                    flags |= WindowService::WINDOW_FLAG_MAXIMIZED;
                 } else if (win->mode == WindowMode::FULLSCREEN) {
-                    flags = static_cast<WindowFlag>( flags | WindowService::WINDOW_FLAG_FULLSCREEN );
+                    flags |= WindowService::WINDOW_FLAG_FULLSCREEN;
                 }
                 win->source = vid->window->window_create( flags );
                 vid->window->window_set_resolution( win->source, win->resolution );
@@ -152,9 +152,10 @@ void register_video_plugin( Scene& scene )
             if (!instance->internal_handle)
                 instance->internal_handle = renderer->spatial_item_create();
 
-            if (instance->mesh) {
-                if (RID rid = instance->mesh->prepare( scene ))
+            if (auto& mesh = instance->mesh) {
+                if (RID rid = mesh->prepare( scene )) {
                     renderer->spatial_item_set_mesh( instance->internal_handle, rid );
+                }
             }
         } );
 

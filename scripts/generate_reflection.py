@@ -398,7 +398,7 @@ def generate(
         return rc
 
     buildlog.info(
-        f"{generated} files generated, {skipped} up-to-date, " f"{len(headers)} total"
+        f"{generated} files (re)generated, {skipped} up-to-date, " f"{len(headers)} total"
     )
     return 0
 

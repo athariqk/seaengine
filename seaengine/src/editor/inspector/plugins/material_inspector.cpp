@@ -13,10 +13,7 @@ MaterialInspectorPlugin::MaterialInspectorPlugin() {}
 
 bool MaterialInspectorPlugin::can_handle( nc::TypedPtr p_value ) const
 {
-    if (!p_value || !p_value.get_type()->is_record())
-        return false;
-
-    return p_value.is<nc::Material>();
+    return p_value.try_as<nc::Material>();
 }
 
 namespace {
@@ -33,6 +30,7 @@ int uniform_component_count( nc::gfx::ParameterType p_type )
     return 1;
 }
 
+// TODO: reuse the default drawers????
 bool draw_uniform_element( const nc::MaterialParam& p_param, uint8_t* ptr )
 {
     const uint32_t type = static_cast<uint32_t>( p_param.type );
@@ -80,13 +78,13 @@ bool draw_uniform_element( const nc::MaterialParam& p_param, uint8_t* ptr )
         auto* f = reinterpret_cast<float*>( ptr );
         switch (comps) {
             case 4:
-                return ImGui::DragFloat4( "##v", f, 0.01f );
+                return ImGui::DragFloat4( "##v", f, 0.00001f, 0.0f, 0.0f, "%.5f" );
             case 3:
-                return ImGui::DragFloat3( "##v", f, 0.01f );
+                return ImGui::DragFloat3( "##v", f, 0.00001f, 0.0f, 0.0f, "%.5f" );
             case 2:
-                return ImGui::DragFloat2( "##v", f, 0.01f );
+                return ImGui::DragFloat2( "##v", f, 0.00001f, 0.0f, 0.0f, "%.5f" );
             default:
-                return ImGui::DragFloat( "##v", f, 0.01f );
+                return ImGui::DragFloat( "##v", f, 0.00001f, 0.0f, 0.0f, "%.5f" );
         }
     }
     if (is_unsig)
@@ -169,8 +167,6 @@ void MaterialInspectorPlugin::parse_begin( nc::Scene& p_scene, PropertyGrid& gri
 void MaterialInspectorPlugin::parse_end( nc::Scene& p_scene, PropertyGrid& grid, nc::TypedPtr p_value, int p_depth )
 {
     ( void ) p_scene;
-    ( void ) grid;
-    ( void ) p_depth;
 
     auto mat = p_value.try_as<nc::Material>();
     if (!mat)

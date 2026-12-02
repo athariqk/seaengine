@@ -1,0 +1,286 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: stb_image_load.cpp
+
+#include "stb_image_load.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <vector>
+
+#include <stb_image.h>
+
+#include <ncore/utils/log.h>
+
+namespace nc {
+
+namespace {
+
+enum class Transfer {
+    SRGB,
+    LINEAR,
+};
+
+// ---------------------------------------------------------------------------
+// PNG metadata
+// ---------------------------------------------------------------------------
+
+uint16_t read_be16( const unsigned char* p_data )
+{
+    return static_cast<uint16_t>( ( static_cast<uint16_t>( p_data[0] ) << 8 ) | static_cast<uint16_t>( p_data[1] ) );
+}
+
+uint32_t read_be32( const unsigned char* p_data )
+{
+    return ( static_cast<uint32_t>( p_data[0] ) << 24 ) | ( static_cast<uint32_t>( p_data[1] ) << 16 ) |
+           ( static_cast<uint32_t>( p_data[2] ) << 8 ) | static_cast<uint32_t>( p_data[3] );
+}
+
+float read_s15_fixed16( const unsigned char* p_data )
+{
+    return static_cast<float>( static_cast<int32_t>( read_be32( p_data ) ) ) / 65536.0f;
+}
+
+// A ICC profile TRC tag (`curv` or `para`) describes the encoding of the stored
+// samples. Gamma 1.0 means the samples are linear light; sRGB's curve is ~2.4.
+bool icc_curve_is_linear( const unsigned char* p_trc, size_t p_size )
+{
+    if (p_size < 12)
+        return false;
+
+    if (std::memcmp( p_trc, "curv", 4 ) == 0) {
+        const uint32_t count = read_be32( p_trc + 8 );
+        if (count == 0)
+            return true; // identity curve
+        if (count == 1 && p_size >= 14)
+            return read_be16( p_trc + 12 ) <= static_cast<uint16_t>( 1.05 * 256.0 );
+        return false; // sampled curve: assume sRGB
+    }
+
+    if (std::memcmp( p_trc, "para", 4 ) == 0) {
+        // Parametric curve types 0..4 all start with the gamma `g` at +12.
+        if (p_size < 16)
+            return false;
+        return read_s15_fixed16( p_trc + 12 ) <= 1.05f;
+    }
+
+    return false;
+}
+
+bool icc_profile_is_linear( const unsigned char* p_icc, size_t p_size )
+{
+    if (p_size < 132)
+        return false;
+
+    const uint32_t tag_count = read_be32( p_icc + 128 );
+    if (tag_count > 128)
+        return false;
+
+    for (uint32_t i = 0; i < tag_count; ++i) {
+        const size_t entry = 132 + static_cast<size_t>( i ) * 12;
+        if (entry + 12 > p_size)
+            return false;
+        if (std::memcmp( p_icc + entry, "rTRC", 4 ) != 0)
+            continue;
+
+        const uint32_t offset = read_be32( p_icc + entry + 4 );
+        const uint32_t length = read_be32( p_icc + entry + 8 );
+        if (offset > p_size || length > p_size - offset)
+            return false;
+        return icc_curve_is_linear( p_icc + offset, length );
+    }
+
+    return false;
+}
+
+// Only the first `IDAT` matters: every colour-space chunk must precede the
+// image data. Non-PNG files (JPEG, TGA, ...) are treated as sRGB, matching the
+// previous behaviour and the usual convention for those formats.
+Transfer detect_transfer( const FileSystemPath& p_path )
+{
+    static constexpr unsigned char PNG_SIGNATURE[8] = { 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a };
+    constexpr uint32_t MAX_CHUNK_BYTES = 16u * 1024u * 1024u;
+
+    std::ifstream file( p_path.string(), std::ios::binary );
+    if (!file)
+        return Transfer::SRGB;
+
+    unsigned char signature[8];
+    file.read( reinterpret_cast<char*>( signature ), sizeof( signature ) );
+    if (file.gcount() != sizeof( signature ) || std::memcmp( signature, PNG_SIGNATURE, sizeof( signature ) ) != 0)
+        return Transfer::SRGB;
+
+    bool has_gama      = false;
+    bool gama_is_linear = false;
+    bool has_srgb_chunk = false;
+
+    while (file) {
+        unsigned char header[8];
+        file.read( reinterpret_cast<char*>( header ), sizeof( header ) );
+        if (file.gcount() != sizeof( header ))
+            break;
+
+        const uint32_t length = read_be32( header );
+        if (std::memcmp( header + 4, "IDAT", 4 ) == 0 || std::memcmp( header + 4, "IEND", 4 ) == 0)
+            break;
+
+        if (length > MAX_CHUNK_BYTES) {
+            file.seekg( length + 4, std::ios::cur ); // skip payload + CRC
+            continue;
+        }
+
+        std::vector<unsigned char> payload( length );
+        if (length > 0) {
+            file.read( reinterpret_cast<char*>( payload.data() ), length );
+            if (static_cast<uint32_t>( file.gcount() ) != length)
+                break;
+        }
+        file.seekg( 4, std::ios::cur ); // CRC
+
+        if (std::memcmp( header + 4, "sRGB", 4 ) == 0) {
+            has_srgb_chunk = true;
+        } else if (std::memcmp( header + 4, "gAMA", 4 ) == 0 && length >= 4) {
+            const double gamma = static_cast<double>( read_be32( payload.data() ) ) / 100000.0;
+            has_gama           = true;
+            gama_is_linear     = gamma > 0.8; // ~1.0 = linear, ~0.45455 = sRGB
+        } else if (std::memcmp( header + 4, "iCCP", 4 ) == 0 && length > 3) {
+            // iCCP payload: profile name (1-79 bytes, NUL terminated), compression
+            // method, then the zlib-compressed ICC profile.
+            size_t name_end = 0;
+            while (name_end < length && payload[name_end] != 0)
+                ++name_end;
+            if (name_end + 2 > length || payload[name_end + 1] != 0)
+                continue; // 0 is the only defined compression method
+
+            const auto* compressed     = reinterpret_cast<const char*>( payload.data() + name_end + 2 );
+            const int compressed_len   = static_cast<int>( length - name_end - 2 );
+            int profile_len            = 0;
+            char* profile = stbi_zlib_decode_malloc_guesssize( compressed, compressed_len, 4096, &profile_len );
+            if (!profile)
+                continue;
+
+            const bool linear = icc_profile_is_linear(
+                reinterpret_cast<const unsigned char*>( profile ), static_cast<size_t>( profile_len )
+            );
+            stbi_image_free( profile );
+
+            // A present ICC profile is authoritative.
+            return linear ? Transfer::LINEAR : Transfer::SRGB;
+        }
+    }
+
+    if (has_srgb_chunk)
+        return Transfer::SRGB;
+    if (has_gama)
+        return gama_is_linear ? Transfer::LINEAR : Transfer::SRGB;
+    return Transfer::SRGB;
+}
+
+// ---------------------------------------------------------------------------
+// Conversion
+// ---------------------------------------------------------------------------
+
+uint8_t encode_linear_to_srgb( float p_value )
+{
+    const float clamped = std::clamp( p_value, 0.0f, 1.0f );
+    const float encoded = clamped <= 0.0031308f ? 12.92f * clamped
+                                                : 1.055f * std::pow( clamped, 1.0f / 2.4f ) - 0.055f;
+    return static_cast<uint8_t>( std::lround( std::clamp( encoded, 0.0f, 1.0f ) * 255.0f ) );
+}
+
+uint8_t unorm16_to_unorm8( uint16_t p_value )
+{
+    return static_cast<uint8_t>( ( static_cast<uint32_t>( p_value ) + 128u ) / 257u );
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+
+Error load_image_rgba8_srgb( const FileSystemPath& p_path, DecodedImage& p_out )
+{
+    p_out = {};
+
+    if (stbi_is_hdr( p_path.string().c_str() ) != 0) {
+        NC_LOG_ERROR_C(
+            log::IO,
+            "Failed importing image '{}': Radiance HDR stores 32-bit float samples and cannot go through the SDR "
+            "sRGB image path",
+            p_path.string()
+        );
+        return Error::FAIL;
+    }
+
+    const Transfer transfer = detect_transfer( p_path );
+    const bool is_16_bit    = stbi_is_16_bit( p_path.string().c_str() ) != 0;
+
+    int width    = 0;
+    int height   = 0;
+    int channels = 0;
+
+    stbi_us* src16 = nullptr;
+    stbi_uc* src8  = nullptr;
+    if (is_16_bit) {
+        src16 = stbi_load_16( p_path.string().c_str(), &width, &height, &channels, 4 );
+    } else {
+        src8 = stbi_load( p_path.string().c_str(), &width, &height, &channels, 4 );
+    }
+
+    if (( !src16 && !src8 ) || width <= 0 || height <= 0) {
+        NC_LOG_ERROR_C( log::IO, "Failed importing image '{}', reason: {}", p_path.string(), stbi_failure_reason() );
+        if (src16)
+            stbi_image_free( src16 );
+        if (src8)
+            stbi_image_free( src8 );
+        return Error::FAIL;
+    }
+
+    const size_t texel_count = static_cast<size_t>( width ) * static_cast<size_t>( height );
+    p_out.width              = width;
+    p_out.height             = height;
+    p_out.rgba.resize( texel_count * 4 );
+
+    auto* dst = reinterpret_cast<uint8_t*>( p_out.rgba.data() );
+
+    if (transfer == Transfer::LINEAR) {
+        if (src16) {
+            for (size_t i = 0; i < texel_count; ++i) {
+                const size_t s = i * 4;
+                dst[s + 0]     = encode_linear_to_srgb( static_cast<float>( src16[s + 0] ) / 65535.0f );
+                dst[s + 1]     = encode_linear_to_srgb( static_cast<float>( src16[s + 1] ) / 65535.0f );
+                dst[s + 2]     = encode_linear_to_srgb( static_cast<float>( src16[s + 2] ) / 65535.0f );
+                dst[s + 3]     = unorm16_to_unorm8( src16[s + 3] ); // alpha is never colour-managed
+            }
+        } else {
+            for (size_t i = 0; i < texel_count; ++i) {
+                const size_t s = i * 4;
+                dst[s + 0]     = encode_linear_to_srgb( static_cast<float>( src8[s + 0] ) / 255.0f );
+                dst[s + 1]     = encode_linear_to_srgb( static_cast<float>( src8[s + 1] ) / 255.0f );
+                dst[s + 2]     = encode_linear_to_srgb( static_cast<float>( src8[s + 2] ) / 255.0f );
+                dst[s + 3]     = src8[s + 3];
+            }
+        }
+    } else if (src16) {
+        for (size_t i = 0; i < texel_count * 4; ++i)
+            dst[i] = unorm16_to_unorm8( src16[i] );
+    } else {
+        std::memcpy( dst, src8, texel_count * 4 );
+    }
+
+    if (src16)
+        stbi_image_free( src16 );
+    if (src8)
+        stbi_image_free( src8 );
+
+    NC_LOG_INFO_C(
+        log::IO, "Image '{}': {} {} source -> sRGB RGBA8 ({}x{})", p_path.string(), is_16_bit ? "16-bit" : "8-bit",
+        transfer == Transfer::LINEAR ? "linear" : "sRGB", width, height
+    );
+
+    return Error::OK;
+}
+
+} // namespace nc

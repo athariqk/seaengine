@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: wave_generator.h
+
 #pragma once
 
 #include <ncore/runtime/scene.h>
@@ -25,7 +30,7 @@ class WaveGenerator : nc::Object {
 
 public:
     static constexpr float GRAVITY             = 9.81f;
-    static constexpr float DEPTH               = 20.0f;
+    static constexpr float DEPTH               = 4000.0f; // in meters (m)
     static constexpr uint32_t NUM_SPECTRA      = 4;
     static constexpr uint32_t DEFAULT_MAP_SIZE = 512;
 

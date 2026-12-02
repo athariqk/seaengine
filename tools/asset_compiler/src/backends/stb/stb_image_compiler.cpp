@@ -1,6 +1,11 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: stb_image_compiler.cpp
+
 #include "stb_image_compiler.h"
 
-#include <stb_image.h>
+#include "stb_image_load.h"
 
 #include <ncore/runtime/resources/image.h>
 #include <ncore/utils/log.h>
@@ -16,29 +21,23 @@ StringView StbImageCompiler::get_format_name() const
 
 bool StbImageCompiler::is_handling_extension( StringView ext ) const
 {
+    // `.hdr` is deliberately absent: Radiance HDR is 32-bit float and needs a real
+    // HDR import path, not the SDR sRGB image resource.
     return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".tga" || ext == ".gif" ||
-           ext == ".hdr" || ext == ".psd" || ext == ".pic" || ext == ".pgm" || ext == ".ppm";
+           ext == ".psd" || ext == ".pic" || ext == ".pgm" || ext == ".ppm";
 }
 
 Error StbImageCompiler::compile( const FileSystemPath& p_input, Ref<IResource>& p_out, AssetImportContext ctx )
 {
     ( void ) ctx;
 
-    int width       = 0;
-    int height      = 0;
-    int channels    = 0;
-    stbi_uc* pixels = stbi_load( p_input.string().c_str(), &width, &height, &channels, 4 );
-
-    if (!pixels) {
-        NC_LOG_ERROR_C( log::IO, "Failed importing image, reason: {}", stbi_failure_reason() );
+    DecodedImage decoded;
+    if (NC_FAILED( load_image_rgba8_srgb( p_input, decoded ) ))
         return Error::FAIL;
-    }
 
     auto result = Ref<Image>::create();
-    result->set_dimension( width, height );
-    result->set_data( pixels );
-    stbi_image_free( pixels );
-
+    result->set_dimension( decoded.width, decoded.height );
+    result->set_data( decoded.rgba.data() );
     p_out = result;
     return Error::OK;
 }

@@ -5,6 +5,7 @@
 
 implementing spatial;
 
+// BRDF implementation that just returns black, used for unlit materials that don't need lighting.
 public struct UnlitBRDF : IBRDF {
     float3 evaluate(float3 V, float3 L, float3 N)
     {

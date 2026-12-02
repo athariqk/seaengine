@@ -9,100 +9,13 @@
 #include <ncore/runtime/scene.h>
 #include <ncore/services/servicedb.h>
 #include <ncore/services/video/render_service.h>
-#include <services/video/renderer/render_storage.h>
 #include <ncore/utils/log.h>
 
 #include "service_helpers.h"
 
+#include <services/video/renderer/render_storage.h>
+
 namespace nc {
-
-namespace {
-
-/**
- * @brief Resolve a texture parameter's staged handle.
- *
- * Accepts either a boxed RID or a Ref<T> handle (TypedVar boxes the Ref<T>
- * itself, keeping the pointee alive). A Ref<T> contributes the resource's
- * prepared RID, so the caller must have prepared it first.
- */
-RID resolve_texture_rid( const TypedVar& p_value )
-{
-    if (p_value.is<RID>())
-        return p_value.get<RID>();
-
-    if (p_value.is_ref()) {
-        ConstTypedPtr pointee = p_value.deref();
-        if (auto* res = pointee.try_as<IResource>())
-            return res->get_rid();
-    }
-
-    return RID();
-}
-
-/**
- * @brief Constant-buffer blocks must start on a 256-byte boundary.
- */
-constexpr uint32_t PARAM_BUFFER_ALIGNMENT = 256;
-
-/**
- * @brief Map a reflected shader uniform type onto a registered ncore type.
- *
- * Returns null for types we have no reflection counterpart for (packed formats,
- * half floats, integer vectors beyond Vec2i, ...). Such a parameter is skipped:
- * the shader still reads zeroes from the parameter block, the editor just cannot
- * inspect it.
- */
-const types::TypeInfo* type_of( gfx::ParameterType p_type )
-{
-    switch (p_type) {
-        case gfx::ParameterType::BOOL:
-            return TypeDB::find<bool>();
-        case gfx::ParameterType::INT_8:
-            return TypeDB::find<char>();
-        case gfx::ParameterType::INT_16:
-            return TypeDB::find<short>();
-        case gfx::ParameterType::INT_32:
-            return TypeDB::find<int>();
-        case gfx::ParameterType::INT_64:
-            return TypeDB::find<long long>();
-        case gfx::ParameterType::UINT:
-            return TypeDB::find<unsigned int>();
-        case gfx::ParameterType::USHORT:
-            return TypeDB::find<unsigned short>();
-        case gfx::ParameterType::UBYTE:
-            return TypeDB::find<unsigned char>();
-        case gfx::ParameterType::ULONG:
-            return TypeDB::find<unsigned long long>();
-        case gfx::ParameterType::FLOAT_32:
-            return TypeDB::find<float>();
-        case gfx::ParameterType::FLOAT_64:
-            return TypeDB::find<double>();
-        case gfx::ParameterType::FLOAT2:
-            return TypeDB::find<Vec2f>();
-        case gfx::ParameterType::FLOAT3:
-            return TypeDB::find<Vec3f>();
-        case gfx::ParameterType::FLOAT4:
-            return TypeDB::find<Vec4f>();
-        case gfx::ParameterType::INT2:
-            return TypeDB::find<Vec2i>();
-        case gfx::ParameterType::MAT3:
-            return TypeDB::find<Mat3f>();
-        case gfx::ParameterType::MAT4:
-            return TypeDB::find<Mat4f>();
-        default:
-            return nullptr;
-    }
-}
-
-/**
- * @brief Whether a reflected binding-space-1 parameter is a texture slot.
- */
-bool is_texture_param( gfx::ResourceType p_type )
-{
-    return p_type == gfx::ResourceType::TEXTURE_SRV || p_type == gfx::ResourceType::TEXTURE_UAV;
-}
-
-} // namespace
 
 Material::~Material()
 {
@@ -202,7 +115,9 @@ void Material::on_loaded()
 
 void Material::set_shader( const Ref<MaterialShader>& p_shader )
 {
-    NC_VERIFY( p_shader );
+    if (shader == p_shader)
+        return;
+
     release();
     shader = p_shader;
     rebuild_layout();
@@ -253,14 +168,20 @@ void Material::set_param( StringView p_name, const TypedVar& p_value )
         return;
     }
 
-    const size_t count = std::min<size_t>( p_value.count(), param.array_size );
+    TypedVar coerced = p_value;
+
+    if (auto color = p_value.try_get<Color>()) {
+        coerced = color->normalize();
+    }
+
+    const size_t count = std::min<size_t>( coerced.count(), param.array_size );
     if (param.value.count() != count)
         param.value = TypedVar::array_of( param.element_type, count );
 
-    if (!coerce_value( param.value.view(), count, p_value.view(), count )) {
+    if (!coerce_value( param.value.view(), count, coerced.view(), count )) {
         NC_LOG_WARN_C(
             log::GRAPHICS, "Shader parameter '{}' expects '{}', got '{}'", p_name, param.element_type->name,
-            p_value.get_type()->name
+            coerced.get_type()->name
         );
         return;
     }
@@ -409,6 +330,67 @@ void Material::release()
 
     for (auto& param : param_layout)
         param.bound_texture_rid = RID::INVALID;
+}
+
+RID Material::resolve_texture_rid( const TypedVar& p_value )
+{
+    if (auto rid = p_value.try_get<RID>())
+        return *rid;
+
+    if (p_value.is_ref()) {
+        ConstTypedPtr pointee = p_value.deref();
+        if (auto* res = pointee.try_as<IResource>())
+            return res->get_rid();
+    }
+
+    return RID();
+}
+
+const types::TypeInfo* Material::type_of( gfx::ParameterType p_type )
+{
+    switch (p_type) {
+        case gfx::ParameterType::BOOL:
+            return TypeDB::find<bool>();
+        case gfx::ParameterType::INT_8:
+            return TypeDB::find<char>();
+        case gfx::ParameterType::INT_16:
+            return TypeDB::find<short>();
+        case gfx::ParameterType::INT_32:
+            return TypeDB::find<int>();
+        case gfx::ParameterType::INT_64:
+            return TypeDB::find<long long>();
+        case gfx::ParameterType::UINT:
+            return TypeDB::find<unsigned int>();
+        case gfx::ParameterType::USHORT:
+            return TypeDB::find<unsigned short>();
+        case gfx::ParameterType::UBYTE:
+            return TypeDB::find<unsigned char>();
+        case gfx::ParameterType::ULONG:
+            return TypeDB::find<unsigned long long>();
+        case gfx::ParameterType::FLOAT_32:
+            return TypeDB::find<float>();
+        case gfx::ParameterType::FLOAT_64:
+            return TypeDB::find<double>();
+        case gfx::ParameterType::FLOAT2:
+            return TypeDB::find<Vec2f>();
+        case gfx::ParameterType::FLOAT3:
+            return TypeDB::find<Vec3f>();
+        case gfx::ParameterType::FLOAT4:
+            return TypeDB::find<Vec4f>();
+        case gfx::ParameterType::INT2:
+            return TypeDB::find<Vec2i>();
+        case gfx::ParameterType::MAT3:
+            return TypeDB::find<Mat3f>();
+        case gfx::ParameterType::MAT4:
+            return TypeDB::find<Mat4f>();
+        default:
+            return nullptr;
+    }
+}
+
+bool Material::is_texture_param( gfx::ResourceType p_type )
+{
+    return p_type == gfx::ResourceType::TEXTURE_SRV || p_type == gfx::ResourceType::TEXTURE_UAV;
 }
 
 } // namespace nc

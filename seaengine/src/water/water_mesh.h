@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: water_mesh.h
+
 #pragma once
 
 #include <cstdint>
@@ -15,6 +20,7 @@ struct WaterMeshDesc {
     uint32_t levels      = 0;         // 0 = auto: enough levels to reach `horizon`
     float base_spacing   = 3.5f;      // quad size of level 0
     float horizon        = 450000.0f; // half extent to reach when levels == 0
+    float far_extent     = 1.0e6f;
     uint32_t chunk_cells = 0;         // create_water_clipmap: quads per chunk side per level (0 = one chunk per level)
 };
 

@@ -47,6 +47,8 @@ static void DILIGENT_CALL_TYPE OutputMessageCallbackDiligent(
 
 static NcoreDiligentAllocator allocator;
 
+static constexpr Diligent::Uint32 QUERY_PENDING_LIMIT = 8;
+
 static const char* adapter_type_name( Diligent::ADAPTER_TYPE type )
 {
     switch (type) {
@@ -205,18 +207,18 @@ DiligentGfxImpl::DiligentGfxImpl()
         Diligent::QueryDesc queryDesc;
         queryDesc.Name = "Pipeline statistics query";
         queryDesc.Type = Diligent::QUERY_TYPE_PIPELINE_STATISTICS;
-        pipeline_stats_query.reset( new Diligent::ScopedQueryHelper{ device, queryDesc, 2 } );
+        pipeline_stats_query.reset( new Diligent::ScopedQueryHelper{ device, queryDesc, 2, QUERY_PENDING_LIMIT } );
     }
 
     if (features.OcclusionQueries) {
         Diligent::QueryDesc queryDesc;
         queryDesc.Name = "Occlusion query";
         queryDesc.Type = Diligent::QUERY_TYPE_OCCLUSION;
-        occlusion_query.reset( new Diligent::ScopedQueryHelper{ device, queryDesc, 2 } );
+        occlusion_query.reset( new Diligent::ScopedQueryHelper{ device, queryDesc, 2, QUERY_PENDING_LIMIT } );
     }
 
     if (features.TimestampQueries) {
-        duration_from_timestamps_query.reset( new Diligent::DurationQueryHelper{ device, 2 } );
+        duration_from_timestamps_query.reset( new Diligent::DurationQueryHelper{ device, 2, QUERY_PENDING_LIMIT } );
     }
 }
 
@@ -1380,7 +1382,7 @@ void DiligentGfxImpl::timestamp_begin( uint32_t slot )
     if (slot >= GfxInterface::MAX_TIMESTAMP_SLOTS)
         return;
     if (!pass_timers[slot])
-        pass_timers[slot].reset( new Diligent::DurationQueryHelper{ device, 2 } );
+        pass_timers[slot].reset( new Diligent::DurationQueryHelper{ device, 2, QUERY_PENDING_LIMIT } );
     pass_timers[slot]->Begin( get_active_ctx_() );
 }
 

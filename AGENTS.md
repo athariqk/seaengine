@@ -203,6 +203,15 @@ Resource → renderer:
 - Components hold `Ref<T>` resources; `Ref<T>` fields persist as path/RID tags, never pointer bytes.
 - `get_revision()` bumps on rebuild; `prepare()` is idempotent and main-thread only.
 
+Texture colour space:
+
+- Uploaded textures are **sRGB-encoded LDR RGBA8** (`RGBA8_UNORM_SRGB`). The camera target is also
+  `RGBA8_UNORM_SRGB`, so decode-on-sample + encode-on-write is an identity round trip: the source
+  bytes must already be sRGB.
+- `assetc` normalizes at import (`load_image_rgba8_srgb`, `stb_image_load.*`): 16-bit sources are
+  decoded at full precision and linear-light PNGs (ICC/gAMA, e.g. Poly Haven's "Linear sRGB"
+  profiles) are encoded to sRGB. Anything constructing an `Image` outside `assetc` must encode.
+
 ## Editor module
 
 - Location: `seaengine/src/editor/` (always compiled into the `seaengine` target; no separate

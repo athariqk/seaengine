@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: water_mesh.cpp
+
 #include "water_mesh.h"
 
 #include <algorithm>
@@ -12,8 +17,6 @@
 namespace sea {
 
 using namespace nc;
-
-namespace {
 
 constexpr uint64_t INVALID      = UINT64_MAX;
 constexpr uint32_t MAX_VERTICES = UINT32_MAX;
@@ -70,6 +73,77 @@ LevelGeom level_geom( ClipmapDesc const& d, uint32_t L )
     // detects this by a negated half-extent and skips the seam morph.
     g.half_ext_uv = ( L + 1 == d.levels ) ? -g.half_ext : g.half_ext;
     return g;
+}
+
+// Flat skirt around the outermost level: 4*cells trapezoids from the level's
+// outer edge out to `far_extent`. Inner vertices coincide with the level's edge.
+void build_far_skirt(
+    ClipmapDesc const& d, LevelGeom const& g, float far_extent, DynamicArray<Vertex3D>& vertices,
+    DynamicArray<uint32_t>& indices
+)
+{
+    const int32_t n   = static_cast<int32_t>( d.cells );
+    const float scale = far_extent / g.half_ext;
+
+    auto make = [&]( float x, float z ) -> uint32_t {
+        const uint32_t idx = static_cast<uint32_t>( vertices.size() );
+        vertices.push_back(
+            Vertex3D{
+                x, 0.0f, z, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, -1.0f, x, z, g.sp,
+                g.half_ext_uv, // negative on the outermost level -> no morph
+                0xFFFFFFFF
+            }
+        );
+        return idx;
+    };
+
+    // Walk the outer boundary of the level grid: 4 sides, n cells each, same
+    // direction everywhere so the winding is consistent.
+    auto boundary = [&]( int32_t k, int32_t& ix, int32_t& iz ) {
+        const int32_t side = k / n, t = k % n;
+        switch (side) {
+            case 0:
+                ix = -d.half + t;
+                iz = -d.half;
+                break; // bottom, +x
+            case 1:
+                ix = d.half;
+                iz = -d.half + t;
+                break; // right,  +z
+            case 2:
+                ix = d.half - t;
+                iz = d.half;
+                break; // top,    -x
+            default:
+                ix = -d.half;
+                iz = d.half - t;
+                break; // left,   -z
+        }
+    };
+
+    const int32_t count = 4 * n;
+    DynamicArray<uint32_t> inner( count ), outer( count );
+    for (int32_t k = 0; k < count; ++k) {
+        int32_t ix, iz;
+        boundary( k, ix, iz );
+        const float x = static_cast<float>( ix ) * g.sp;
+        const float z = static_cast<float>( iz ) * g.sp;
+        inner[k]      = make( x, z );
+        outer[k]      = make( x * scale, z * scale );
+    }
+
+    for (int32_t k = 0; k < count; ++k) {
+        const int32_t k1 = ( k + 1 ) % count;
+
+        // Both triangles face +Y
+        indices.push_back( inner[k] );
+        indices.push_back( inner[k1] );
+        indices.push_back( outer[k1] );
+
+        indices.push_back( inner[k] );
+        indices.push_back( outer[k1] );
+        indices.push_back( outer[k] );
+    }
 }
 
 // Fills vertices/indices for the cell rect [ix0,ix1) x [iz0,iz1) of one level.
@@ -130,8 +204,6 @@ void build_level_rect(
     }
 }
 
-} // namespace
-
 nc::Ref<nc::Mesh> create_water_clipmap( WaterMeshDesc const& desc_in )
 {
     const ClipmapDesc d = sanitize( desc_in );
@@ -168,6 +240,10 @@ nc::Ref<nc::Mesh> create_water_clipmap( WaterMeshDesc const& desc_in )
                 build_level_rect( d, g, ix0, ix1, iz0, iz1, vertices, mesh.indices );
             }
         }
+    }
+
+    if (desc_in.far_extent > d.half * level_geom( d, d.levels - 1 ).sp) {
+        build_far_skirt( d, level_geom( d, d.levels - 1 ), desc_in.far_extent, vertices, mesh.indices );
     }
 
     mesh.vertices = Blob(

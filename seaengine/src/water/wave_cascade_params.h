@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: wave_cascade_params.h
+
 #pragma once
 
 #include <ncore/runtime/ecs/ecs_component.h>
@@ -41,9 +46,12 @@ NC_COMPONENT( WaterSimComponent )
     NC_PROPERTY() int cascade_count = 0;
     NC_PROPERTY() WaveCascadeParams cascades[MAX_CASCADES];
 
-    // Runtime-only (not reflected/serialized): the material whose cascade uniforms
-    // mirror this component. The scene assigns it once the sim exists; from then on
-    // the ON_SET observer re-applies the cascade parameters whenever they change.
+    // Distance (in tile lengths) over which each cascade fades out. Fine
+    // cascades fade before their tile becomes visibly repetitive.
+    NC_PROPERTY() float cascade_fade_start = 2.0f;
+    NC_PROPERTY() float cascade_fade_end   = 10.0f;
+
+    // for the ON_SET observer to re-apply the cascade parameters whenever they change.
     Ref<Material> material;
 };
 

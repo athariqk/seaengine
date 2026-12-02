@@ -17,6 +17,8 @@
 #include <ncore/services/io/input_service.h>
 #include <ncore/utils/log.h>
 
+#include "panels/performance_panel.h"
+
 namespace sea::editor {
 
 namespace {
@@ -144,7 +146,7 @@ void Editor::draw_dockspace()
     if (!any_visible)
         flags |= ImGuiDockNodeFlags_KeepAliveOnly;
 
-    const ImGuiID dockspace_id = ImGui::DockSpaceOverViewport( 0, nullptr, flags );
+    dockspace_id = ImGui::DockSpaceOverViewport( 0, nullptr, flags );
 
     // The first-run signal is that ImGui has no saved layout to load. Latch it
     // once: the .ini is written a few seconds after the first modification.
@@ -222,6 +224,15 @@ void Editor::draw_menu_bar()
         return;
     }
     ImGui::PopStyleVar();
+
+    if (ImGui::IsKeyPressed( ImGuiKey_F3, false )) {
+        for (auto& panel : panels) {
+            if (panel->get_title() == PerformancePanel::TITLE) {
+                panel->get_visible() = !panel->get_visible();
+                break;
+            }
+        }
+    }
 
     if (ImGui::BeginMenu( "File" )) {
         if (ImGui::MenuItem( "Quit", "Alt+F4" ))

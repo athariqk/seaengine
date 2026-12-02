@@ -40,7 +40,7 @@ NC_COMPONENT( PlayerFlyCamComponent )
     float min_speed = 5.0f;
 
     NC_PROPERTY()
-    float max_speed = 1000.0f;
+    float max_speed = 10000.0f;
 
     NC_PROPERTY()
     float roll_rate = 65.0f; // deg/s.
@@ -49,7 +49,7 @@ NC_COMPONENT( PlayerFlyCamComponent )
     float mouse_sensitivity = 0.15f; // deg/px.
 
     NC_PROPERTY()
-    float speed_shift_rate = 10.0f;
+    float speed_shift_rate = 50.0f;
 
     NC_PROPERTY()
     float delta_speed = 0.0f;
