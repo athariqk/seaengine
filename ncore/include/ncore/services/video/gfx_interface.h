@@ -213,12 +213,12 @@ public:
     virtual void resource_binding_commit( RID resource_binding ) = 0;
 
     virtual void set_inline_constants(
-        RID resource_binding, const char* variable_name, const void* data, uint32_t first_constant,
-        uint32_t num_constants
+        RID resource_binding, const char* variable_name, const void* data, gfx::ShaderStage p_shader_stage,
+        uint32_t first_constant, uint32_t num_constants
     ) = 0;
 
-    virtual bool is_rid_owned( RID rid ) = 0;
-    virtual bool destroy_rid( RID rid )  = 0;
+    virtual bool owns( RID rid ) = 0;
+    virtual bool free( RID rid ) = 0;
 
     // Drawing
 
@@ -253,7 +253,9 @@ public:
         uint64_t occlusion_samples_passed = 0;
 
         double timestamps_ms[MAX_TIMESTAMP_SLOTS] = {};
-        double gpu_duration_ms                    = 0.0;
+        double gpu_duration_ms                    = 0.0; // graphics queue only
+        double compute_gpu_ms                     = 0.0; // compute queue only
+        double frame_gpu_ms                       = 0.0; // compute start -> graphics end
     };
 
     virtual void designate_timestamp_slot( uint32_t slot, const char* name ) = 0;

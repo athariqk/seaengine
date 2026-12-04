@@ -51,11 +51,11 @@ class ShaderCompiler;
 //     void resource_binding_commit( RID ) override {}
 //     void resource_binding_update( RID, std::span<const ResourceBindingSlot> ) override {}
 //
-//     bool is_rid_owned( RID ) override
+//     bool owns( RID ) override
 //     {
 //         return false;
 //     }
-//     void destroy_rid( RID ) override {}
+//     void free( RID ) override {}
 //
 //     void* get_native_texture_view( RID ) override
 //     {

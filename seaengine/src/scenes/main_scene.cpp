@@ -5,7 +5,10 @@
 
 #include "main_scene.h"
 
+#include <algorithm>
+
 #include <ncore/app_context.h>
+#include <ncore/core/random.h>
 #include <ncore/runtime/components.h>
 #include <ncore/runtime/ecs/ecs_events.h>
 #include <ncore/runtime/ecs/ecs_system.h>
@@ -98,10 +101,10 @@ void MainScene::on_ready()
     auto main_camera = root_3d->create_child( "MainCamera" );
     main_camera->add_component<ActiveCameraTag>();
     main_camera->add_component<Transform3DComponent>( Transform3DComponent{
-        .translation = Vec3f( 0, 350, 0 ),
+        .translation = Vec3f( 0, 60, 0 ),
         .rotation    = Quaternion( -60.0f, Vec3f::up() ) * Quaternion( -25.0f, Vec3f::right() )
     } );
-    main_camera->add_component<CameraComponent>( CameraComponent{ .z_near = 1.0f, .z_far = 850000.0f } );
+    main_camera->add_component<CameraComponent>( CameraComponent{ .z_near = 0.1f, .z_far = 2500000.0f } );
     main_camera->add_component<InputComponent>();
     main_camera->add_component<PlayerFlyCamComponent>();
 
@@ -169,6 +172,7 @@ void MainScene::on_ready()
 
     create_environment();
     create_water( main_camera );
+    create_reference_object();
 
     editor_mode = get_app_ctx()->app_desc.cmdline_args->get_bool( "editor" );
     if (editor_mode) {
@@ -180,6 +184,11 @@ void MainScene::on_exit()
 {
     if (editor_mode) {
         sea::editor::shutdown_editor( *this );
+    }
+    if (wave_gen.get_initialized()) {
+        auto rd = get_app_ctx()->services.resolve<RenderService>();
+        if (rd)
+            wave_gen.shutdown( *rd );
     }
     Scene::on_exit();
 }
@@ -265,13 +274,18 @@ struct CascadeDefaults {
     float norm;
 };
 
-static constexpr CascadeDefaults CASCADE_DEFAULTS[3] = {
+static constexpr int CASCADE_PRESET_COUNT = 4;
+
+static constexpr CascadeDefaults CASCADE_DEFAULTS[CASCADE_PRESET_COUNT] = {
     { 4000.0f, 4600.0f, 35.0f, 25.0f, 675.0f, 0.8f, 0.286f, 1.0f, 0.5f, 4.312f, 1.0f, 1.0f },
     { 1100.0f, 1300.0f, 5.0f, 15.0f, 175.0f, 0.8f, 0.4f, 1.0f, 0.5f, 0.0f, 0.3f, 1.0f },
     { 293.0f, 347.0f, 4.0f, 20.0f, 50.0f, 0.8f, 0.4f, 1.0f, 0.25f, 3.0f, 0.15f, 0.25f },
+    { 115.0f, 100.0f, 8.0f, 32.0f, 25.0f, 0.8f, 0.4f, 1.0f, 0.25f, 3.0f, 0.5f, 0.25f },
 };
 
-static const nc::Vec2i CASCADE_SEEDS[3] = { { 1234, 5678 }, { 9991, 4242 }, { 31337, 4242 } };
+static const nc::Vec2i CASCADE_SEEDS[CASCADE_PRESET_COUNT] = {
+    { 1234, 5678 }, { 9991, 4242 }, { 31337, 4242 }, { 27182, 31415 }
+};
 
 /**
  * @brief Mirror the cascade parameters onto the water material's uniforms.
@@ -281,10 +295,10 @@ static void apply_cascade_params( const WaterSimComponent& p_sim, nc::Ref<nc::Ma
     // GPU-side layout is float4 per cascade: tile_length.xy, displacement, normal.
     nc::Vec4f scales[WaterSimComponent::MAX_CASCADES] = {};
     for (int i = 0; i < p_sim.cascade_count; ++i) {
-        const auto& c = p_sim.cascades[i];
-        scales[i]     = nc::Vec4f(
-            1.0f / c.scale.tile_length.x, 1.0f / c.scale.tile_length.y, c.scale.displacement_scale, c.scale.normal_scale
-        );
+        const auto& c      = p_sim.cascades[i];
+        const float tile_x = std::max( c.scale.tile_length.x, 1e-3f );
+        const float tile_y = std::max( c.scale.tile_length.y, 1e-3f );
+        scales[i] = nc::Vec4f( 1.0f / tile_x, 1.0f / tile_y, c.scale.displacement_scale, c.scale.normal_scale );
     }
     p_material->set_param( "num_cascades", static_cast<unsigned int>( p_sim.cascade_count ) );
     p_material->set_param( "map_scales", nc::TypedVar::from_array( scales ) );
@@ -305,17 +319,43 @@ void MainScene::create_water( nc::Node* p_camera )
 
     auto node = get_root_3d()->create_child( "WaterSim" );
 
-    get_ecs().observer( "WaterSim_OnSet" ).on<WaterSimComponent>( nc::ecs::ON_SET ).each( []( nc::EcsIterState& it ) {
-        auto sim = it.get_component_or_null<WaterSimComponent>();
-        for (int i = 0; i < sim->cascade_count; i++) {
-            sim->cascades[i].should_generate_spectrum = true;
-        }
+    get_ecs()
+        .observer( "WaterSim_OnSet" )
+        .on<WaterSimComponent>( nc::ecs::ON_SET )
+        .each( [this, rd]( nc::EcsIterState& it ) {
+            auto sim = it.get_component_or_null<WaterSimComponent>();
+            if (!sim)
+                return;
 
-        if (sim->material)
-            apply_cascade_params( *sim, sim->material );
-    } );
+            sim->cascade_count = std::clamp( sim->cascade_count, 1, CASCADE_PRESET_COUNT );
+            for (int i = 0; i < sim->cascade_count; i++) {
+                sim->cascades[i].should_generate_spectrum = true;
+            }
 
-    node->add_component<WaterSimComponent>( WaterSimComponent{ .cascade_count = 3 } );
+            // GPU resources are sized for the cascade count at init time. If the
+            // inspector changes the count, rebuild them and rebind the material.
+            const bool cascade_count_changed =
+                wave_gen.get_initialized() &&
+                static_cast<uint32_t>( sim->cascade_count ) != wave_gen.get_num_cascades();
+            if (cascade_count_changed) {
+                wave_gen.init_gpu(
+                    *rd, *this, WaveGenerator::DEFAULT_MAP_SIZE, static_cast<uint32_t>( sim->cascade_count )
+                );
+            }
+
+            if (sim->material) {
+                if (cascade_count_changed) {
+                    sim->material->set_param( "displacement_map", wave_gen.get_displacement_map() );
+                    sim->material->set_param( "normal_map", wave_gen.get_normal_map() );
+                    sim->material->set_param( "map_size", static_cast<float>( wave_gen.get_map_size() ) );
+                }
+                apply_cascade_params( *sim, sim->material );
+            }
+        } );
+
+    const int requested_cascades = app_cfg->get_int( "Water.cascade_count", CASCADE_PRESET_COUNT );
+    const int cascade_count      = std::clamp( requested_cascades, 1, CASCADE_PRESET_COUNT );
+    node->add_component<WaterSimComponent>( WaterSimComponent{ .cascade_count = cascade_count } );
     auto water_sim = node->get_component_or_null<WaterSimComponent>();
 
     water_sim->cascade_fade_start = app_cfg->get_float( "Water.cascade_fade_start", 2.0f );
@@ -325,25 +365,27 @@ void MainScene::create_water( nc::Node* p_camera )
         const auto& d         = CASCADE_DEFAULTS[i];
         const nc::String base = nc::String( std::format( "Water.Cascade{}", i ) );
 
-        auto& c = water_sim->cascades[i];
-        c       = {};
-        const float tile_x =
-            app_cfg->get_float( base + ".tile_length_x", app_cfg->get_float( base + ".tile_length", d.tile_x ) );
-        const float tile_y =
-            app_cfg->get_float( base + ".tile_length_y", app_cfg->get_float( base + ".tile_length", d.tile_y ) );
+        auto& c            = water_sim->cascades[i];
+        c                  = {};
+        const float tile_x = std::max(
+            app_cfg->get_float( base + ".tile_length_x", app_cfg->get_float( base + ".tile_length", d.tile_x ) ), 1.0f
+        );
+        const float tile_y = std::max(
+            app_cfg->get_float( base + ".tile_length_y", app_cfg->get_float( base + ".tile_length", d.tile_y ) ), 1.0f
+        );
         c.scale.tile_length        = { tile_x, tile_y };
         c.scale.displacement_scale = app_cfg->get_float( base + ".displacement_scale", d.disp );
         c.scale.normal_scale       = app_cfg->get_float( base + ".normal_scale", d.norm );
-        c.wind_speed               = app_cfg->get_float( base + ".wind_speed", d.wind );
+        c.wind_speed               = std::max( app_cfg->get_float( base + ".wind_speed", d.wind ), 0.1f );
         c.wind_direction_deg       = app_cfg->get_float( base + ".wind_direction", d.wind_dir );
-        c.fetch_length_km          = app_cfg->get_float( base + ".fetch_length", d.fetch );
-        c.swell                    = app_cfg->get_float( base + ".swell", d.swell );
-        c.spread                   = app_cfg->get_float( base + ".spread", d.spread );
-        c.detail                   = app_cfg->get_float( base + ".detail", d.detail );
-        c.whitecap                 = app_cfg->get_float( base + ".whitecap", d.whitecap );
-        c.foam_amount              = app_cfg->get_float( base + ".foam_amount", d.foam );
-        c.spectrum_seed            = CASCADE_SEEDS[i];
-        c.time                     = 120.0f + 3.14159265f * static_cast<float>( i );
+        c.fetch_length_km          = std::max( app_cfg->get_float( base + ".fetch_length", d.fetch ), 0.1f );
+        c.swell                    = std::max( app_cfg->get_float( base + ".swell", d.swell ), 0.0f );
+        c.spread                   = std::clamp( app_cfg->get_float( base + ".spread", d.spread ), 0.0f, 1.0f );
+        c.detail                   = std::clamp( app_cfg->get_float( base + ".detail", d.detail ), 0.0f, 1.0f );
+        c.whitecap                 = std::clamp( app_cfg->get_float( base + ".whitecap", d.whitecap ), 0.0f, 1.0f );
+        c.foam_amount              = std::max( app_cfg->get_float( base + ".foam_amount", d.foam ), 0.0f );
+        c.spectrum_seed = Vec2i( nc::Random::rand_int( -10000, 10000 ), nc::Random::rand_int( -10000, 10000 ) );
+        c.time          = 120.0f + 3.14159265f * static_cast<float>( i );
     }
 
     // map_size must match MAX_MAP_SIZE in fft_compute/transpose/fft_unpack.slang.
@@ -354,6 +396,11 @@ void MainScene::create_water( nc::Node* p_camera )
         wave_gen.get_num_cascades()
     );
 
+#ifdef DEBUG
+    // SAVE PERFORMANCE DURING DEBUGGING
+    water_sim->cascade_count = 1;
+#endif
+
     node->notify_changed<WaterSimComponent>();
 
     get_ecs()
@@ -363,10 +410,13 @@ void MainScene::create_water( nc::Node* p_camera )
         .each( [&]( nc::EcsIterState& it ) {
             auto vid = it.world().get_singleton_const_or_null<nc::VideoServices>();
             auto sim = it.get_component_or_null<WaterSimComponent>();
-            wave_gen.update(
-                *vid->renderer, static_cast<float>( it.delta_time() ),
-                { sim->cascades, static_cast<size_t>( sim->cascade_count ) }
-            );
+
+            if (wave_gen.get_initialized()) {
+                wave_gen.update(
+                    *vid->renderer, static_cast<float>( it.delta_time() ) * sim->time_scale,
+                    { sim->cascades, static_cast<size_t>( sim->cascade_count ) }
+                );
+            }
         } );
 
     NC_ASSERT( wave_gen.get_initialized() );
@@ -384,8 +434,8 @@ void MainScene::create_water( nc::Node* p_camera )
     material->set_param( "env_strength", app_cfg->get_float( "Water.env_strength", 0.5f ) );
     material->set_param( "map_size", static_cast<float>( wave_gen.get_map_size() ) );
     material->set_param( "absorption", app_cfg->get_vec3( "Water.absorption" ) );
-    material->set_param( "fog_density", app_cfg->get_float( "Water.fog_density", 4.0e-5f ) );
-    material->set_param( "fog_falloff", app_cfg->get_float( "Water.fog_falloff", 4.0e-4f ) );
+    material->set_param( "fog_density", app_cfg->get_float( "Water.fog_density", 5.0e-4f ) );
+    material->set_param( "fog_falloff", app_cfg->get_float( "Water.fog_falloff", 5.0e-4f ) );
     material->set_param( "morph_transition_width", app_cfg->get_float( "Water.morph_transition_width", 0.1f ) );
     water_sim->material = material;
 
@@ -393,7 +443,7 @@ void MainScene::create_water( nc::Node* p_camera )
         WaterMeshDesc{
             .cells        = static_cast<uint32_t>( app_cfg->get_int( "Water.cells", 64 ) ),
             .levels       = static_cast<uint32_t>( app_cfg->get_int( "Water.levels", 0 ) ),
-            .base_spacing = app_cfg->get_float( "Water.base_spacing", 3.5f ),
+            .base_spacing = app_cfg->get_float( "Water.base_spacing", 8 ),
             .horizon      = app_cfg->get_float( "Water.horizon", 450000.0f ),
             .far_extent   = app_cfg->get_float( "Water.far_extent", 1.0e6f ),
             .chunk_cells  = static_cast<uint32_t>( app_cfg->get_int( "Water.chunk_cells", 16 ) )
@@ -417,6 +467,76 @@ void MainScene::create_water( nc::Node* p_camera )
         .lock_position_z = false,
     } );
     plane->add_component<MeshInstanceComponent>( MeshInstanceComponent{ .mesh = water_mesh } );
+}
+
+void MainScene::create_reference_object()
+{
+    auto& app_cfg = get_app_ctx()->config;
+    auto& res     = get_resource_loader();
+
+    auto shader = res.load<MaterialShader>( "shaders/materials/blinn_phong.nmts" );
+    if (!shader) {
+        return;
+    }
+
+    auto make_material = [&shader]( const Color& p_color ) {
+        auto material = Ref<Material>::create();
+        material->set_shader( shader );
+        material->set_param( "albedoColor", p_color );
+        material->set_param( "roughness", 0.85f );
+        material->set_param( "metallic", 0.0f );
+        material->set_param( "specularColor", Vec3f( 0.08f, 0.08f, 0.08f ) );
+        material->set_param( "specularity", 16.0f );
+        return material;
+    };
+
+    const Ref<Material> white  = make_material( Color( 235, 235, 235, 255 ) );
+    const Ref<Material> orange = make_material( Color( 230, 110, 30, 255 ) );
+    const Ref<Material> red    = make_material( Color( 210, 40, 40, 255 ) );
+
+    auto cube = Ref<CubeMesh>::create();
+    cube->set_material( white );
+
+    const Vec3f position    = app_cfg->get_vec3( "Reference.position", Vec3f( 230.0f, 0.0f, -150.0f ) );
+    const float height      = std::max( app_cfg->get_float( "Reference.height", 100.0f ), 1.0f );
+    const float band_height = std::clamp( app_cfg->get_float( "Reference.band_height", 5.0f ), 0.25f, height );
+    const float width       = std::max( app_cfg->get_float( "Reference.width", 3.0f ), 0.1f );
+    const int band_count    = std::max( static_cast<int>( height / band_height + 0.5f ), 1 );
+
+    auto gauge = root_3d->create_child( "WaveReference" );
+    gauge->add_component<Transform3DComponent>( Transform3DComponent{ .translation = position } );
+
+    for (int i = 0; i < band_count; ++i) {
+        const float y = -height * 0.5f + band_height * ( static_cast<float>( i ) + 0.5f );
+        auto band     = gauge->create_child( std::format( "Band{}", i ).c_str() );
+        band->add_component<Transform3DComponent>( Transform3DComponent{
+            .translation = Vec3f( 0.0f, y, 0.0f ),
+            .scale       = Vec3f( width * 0.5f, band_height * 0.5f, width * 0.5f ),
+        } );
+        band->add_component<MeshInstanceComponent>( MeshInstanceComponent{ .mesh = cube } );
+        if (i % 2 != 0) {
+            band->add_component<MaterialOverrideComponent>( MaterialOverrideComponent{
+                .material               = orange,
+                .override_mesh_material = true,
+            } );
+        }
+    }
+
+    auto sea_level = gauge->create_child( "MeanSeaLevel" );
+    sea_level->add_component<Transform3DComponent>( Transform3DComponent{
+        .translation = Vec3f( 0.0f, 0.0f, 0.0f ),
+        .scale       = Vec3f( width, 0.2f, width ),
+    } );
+    sea_level->add_component<MeshInstanceComponent>( MeshInstanceComponent{ .mesh = cube } );
+    sea_level->add_component<MaterialOverrideComponent>( MaterialOverrideComponent{
+        .material               = red,
+        .override_mesh_material = true,
+    } );
+
+    NC_LOG_INFO(
+        "Wave reference gauge: {} bands, {:.1f} m tall, {:.1f} m bands at ({:.1f}, {:.1f}, {:.1f})", band_count, height,
+        band_height, position.x, position.y, position.z
+    );
 }
 
 } // namespace sea

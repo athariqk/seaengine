@@ -159,15 +159,15 @@ dark. Anything that builds an `Image` outside `assetc` must encode to sRGB itsel
 
 ```
 [Water] + [Water.Cascade*] in settings.cfg
-  → register_water_sim(scene)          creates WaterSimComponent node + cameras/update system
+  → MainScene::create_water()          creates WaterSimComponent node + update system
   → WaveGenerator::init_gpu()          allocates spectrum/FFT textures + compute PSOs
   → WaveGenerator::update(dt)          per frame: JONSWAP spectrum → modulate → Stockham FFT
                                        → unpack → displacement + normal maps
   → water.slang material               binds displacementMap, normalMap, envMap (skybox),
-                                       waterColor/foam/absorption/roughness, horizonDistance
+                                       waterColor/foam/roughness/fog
   → create_water_clipmap(desc)         camera-centred LOD grid (base_spacing, cells, levels,
                                        chunk_cells, horizon); XZ-follow, Y-locked
-  → Morph transition + horizon fade    hide LOD seams and the far clip
+  → Morph transition + fog             hide LOD seams and the far clip
 ```
 
 Constants live in `WaveGenerator` (`NUM_SPECTRA = 4`, `DEFAULT_MAP_SIZE = 512`,

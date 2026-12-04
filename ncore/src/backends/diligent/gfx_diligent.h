@@ -107,12 +107,12 @@ public:
     void resource_binding_commit( RID resource_binding ) override;
 
     void set_inline_constants(
-        RID resource_binding, const char* variable_name, const void* data, uint32_t first_constant,
-        uint32_t num_constants
+        RID resource_binding, const char* variable_name, const void* data, gfx::ShaderStage p_shader_stage,
+        uint32_t first_constant, uint32_t num_constants
     ) override;
 
-    bool is_rid_owned( RID rid ) override;
-    bool destroy_rid( RID rid ) override;
+    bool owns( RID rid ) override;
+    bool free( RID rid ) override;
 
     void draw( uint32_t vertex_count, uint32_t start_vertex = 0, uint32_t instance_count = 1 ) override;
     void draw_indexed(
@@ -133,27 +133,6 @@ public:
     Stats get_stats() override;
 
 private:
-    Diligent::IDeviceContext* get_active_ctx_();
-    Diligent::IDeviceContext* get_imm_ctx_();
-    Diligent::IDeviceObject* map_resource_bind_( RID p_resource, gfx::ResourceType p_kind );
-
-    Diligent::RefCntAutoPtr<Diligent::IEngineFactoryVk> engine_factory;
-    Diligent::RefCntAutoPtr<Diligent::IRenderDevice> device;
-
-    Diligent::RefCntAutoPtr<Diligent::IDeviceContext> ctx_gfx;  // immediate graphics context
-    Diligent::RefCntAutoPtr<Diligent::IDeviceContext> ctx_comp; // immediate compute context
-    Diligent::RefCntAutoPtr<Diligent::IDeviceContext> ctx_tx;   // immediate transfer context
-
-    Diligent::RefCntAutoPtr<Diligent::ICommandList> cmd_list;
-
-    Diligent::RefCntAutoPtr<Diligent::IFence> queue_fence; // cross-queue sync fence
-    uint64_t queue_fence_value = 0;
-
-    RIDPool<Diligent::RefCntAutoPtr<Diligent::IDeviceContext>> ctx_gfx_defer;
-    RIDPool<Diligent::RefCntAutoPtr<Diligent::IDeviceContext>> ctx_comp_defer;
-    RIDPool<Diligent::RefCntAutoPtr<Diligent::IDeviceContext>> ctx_tx_defer;
-    RIDPool<Diligent::RefCntAutoPtr<Diligent::ISwapChain>> swapchains;
-    RIDPool<Diligent::RefCntAutoPtr<Diligent::IShader>> shaders;
     // shader_create is called once per material from get_pso_key with the same
     // precompiled bytecode — dedup so materials (and their texture variants) share
     // IShader objects, which in turn lets pso_cache share whole PSOs.
@@ -180,6 +159,47 @@ private:
             );
         }
     };
+
+    // Cross-queue frame span. Timestamps are recorded as standalone EndQuery
+    // calls (Vulkan timestamps have no BeginQuery) on the compute and graphics
+    // queues, then resolved asynchronously once both queues have completed.
+    struct CrossQueueSpan {
+        Diligent::RefCntAutoPtr<Diligent::IQuery> begin;
+        Diligent::RefCntAutoPtr<Diligent::IQuery> compute_end;
+        Diligent::RefCntAutoPtr<Diligent::IQuery> graphics_end;
+        bool compute_end_recorded = false;
+    };
+
+    Diligent::IDeviceContext* get_active_ctx_();
+    Diligent::IDeviceContext* get_imm_ctx_();
+    Diligent::IDeviceObject* map_resource_bind_( RID p_resource, gfx::ResourceType p_kind );
+
+    CrossQueueSpan create_cross_queue_span_();
+    void arm_cross_queue_span_();
+    void record_cross_queue_begin_();
+    void record_cross_queue_compute_end_( Diligent::IDeviceContext* p_ctx );
+    void record_cross_queue_end_();
+    void resolve_cross_queue_spans_();
+
+private:
+    Diligent::RefCntAutoPtr<Diligent::IEngineFactoryVk> engine_factory;
+    Diligent::RefCntAutoPtr<Diligent::IRenderDevice> device;
+
+    Diligent::RefCntAutoPtr<Diligent::IDeviceContext> ctx_gfx;  // immediate graphics context
+    Diligent::RefCntAutoPtr<Diligent::IDeviceContext> ctx_comp; // immediate compute context
+    Diligent::RefCntAutoPtr<Diligent::IDeviceContext> ctx_tx;   // immediate transfer context
+
+    Diligent::RefCntAutoPtr<Diligent::ICommandList> cmd_list;
+
+    Diligent::RefCntAutoPtr<Diligent::IFence> queue_fence; // cross-queue sync fence
+    uint64_t queue_fence_value = 0;
+
+    RIDPool<Diligent::RefCntAutoPtr<Diligent::IDeviceContext>> ctx_gfx_defer;
+    RIDPool<Diligent::RefCntAutoPtr<Diligent::IDeviceContext>> ctx_comp_defer;
+    RIDPool<Diligent::RefCntAutoPtr<Diligent::IDeviceContext>> ctx_tx_defer;
+    RIDPool<Diligent::RefCntAutoPtr<Diligent::ISwapChain>> swapchains;
+    RIDPool<Diligent::RefCntAutoPtr<Diligent::IShader>> shaders;
+
     HashMap<ShaderBcKey, RID, ShaderBcKeyHasher> shader_bytecode_cache;
     RIDPool<Diligent::RefCntAutoPtr<Diligent::IPipelineState>> pipelines;
     RIDPool<Diligent::RefCntAutoPtr<Diligent::ITexture>> textures;
@@ -206,6 +226,16 @@ private:
     Diligent::QueryDataOcclusion occlusion_data;
     Diligent::QueryDataDuration duration_data;
     double duration_from_timestamps = 0;
+
+    DynamicArray<CrossQueueSpan> cross_span_free;
+    DynamicArray<CrossQueueSpan> cross_span_pending;
+    CrossQueueSpan cross_span_current;
+    bool cross_span_armed           = false;
+    bool cross_span_has_begin       = false;
+    bool cross_span_has_compute_end = false;
+    bool timestamps_supported       = false;
+    double compute_gpu_ms           = 0.0;
+    double frame_gpu_ms             = 0.0;
 
     const char* timestamp_names[MAX_TIMESTAMP_SLOTS] = {};
 

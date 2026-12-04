@@ -63,10 +63,6 @@ void RenderService::shutdown()
     if (pImpl) {
         pImpl->spatial_rd.shutdown();
         pImpl->canvas_rd.shutdown();
-
-        // Drain anything a resource still asked to destroy, then drop every pool.
-        // Whatever survives has outlived the device; shutdown() reports it.
-        pImpl->storage.flush_pending_destroys();
         pImpl->storage.shutdown();
     }
 
@@ -238,21 +234,29 @@ void RenderService::buffer_blit( RID p_src_buffer, RID p_dst_buffer )
     gfx_api->buffer_blit( p_src_buffer, p_dst_buffer );
 }
 
-RID RenderService::resource_set_create(
+RID RenderService::uniform_set_create(
     RID p_shader, gfx::BindingSet p_set, Span<const gfx::ResourceMappingEntry> p_resources
 )
 {
-    return pImpl->storage.resource_set_create( p_shader, p_set, p_resources );
+    return pImpl->storage.uniform_set_create( p_shader, p_set, p_resources );
 }
 
-void RenderService::rseource_set_update( RID p_resource_set, Span<const gfx::ResourceMappingEntry> p_resources )
+void RenderService::uniform_set_update( RID p_uniform_set, Span<const gfx::ResourceMappingEntry> p_resources )
 {
-    pImpl->storage.resource_set_update( p_resource_set, p_resources );
+    pImpl->storage.uniform_set_update( p_uniform_set, p_resources );
 }
 
-void RenderService::resource_set_bind( RID p_resource_set )
+void RenderService::uniform_set_bind( RID p_uniform_set )
 {
-    pImpl->storage.resource_set_bind( p_resource_set );
+    pImpl->storage.uniform_set_bind( p_uniform_set );
+}
+
+void RenderService::set_inline_constants(
+    RID p_uniform_set, const char* name, const void* data, gfx::ShaderStage p_stages, uint32_t p_offset_uints,
+    uint32_t p_count_uints
+)
+{
+    pImpl->storage.set_inline_constants( p_uniform_set, name, data, p_stages, p_offset_uints, p_count_uints );
 }
 
 //------------------------------------------------------------------------------
@@ -296,9 +300,9 @@ void RenderService::mesh_set_layer( RID p_mesh, uint16_t p_layer )
 
 //------------------------------------------------------------------------------
 
-RID RenderService::compute_pipeline_create( RID p_shader, Span<const RID> p_resource_sets )
+RID RenderService::compute_pipeline_create( RID p_shader, Span<const RID> p_uniform_sets )
 {
-    return pImpl->storage.compute_pipeline_create( p_shader, p_resource_sets );
+    return pImpl->storage.compute_pipeline_create( p_shader, p_uniform_sets );
 }
 
 void RenderService::compute_pipeline_bind( RID pipeline )
@@ -470,9 +474,9 @@ void RenderService::render_view( const RenderViewDesc& p_desc )
         rtv         = gfx_api->swapchain_get_view( primary, gfx::TextureViewType::RENDER_TARGET );
         dsv         = gfx_api->swapchain_get_view( primary, gfx::TextureViewType::DEPTH_STENCIL );
         target_size = gfx_api->swapchain_get_size( primary );
-    } else if (gfx_api->is_rid_owned( p_desc.color_texture )) {
+    } else if (gfx_api->owns( p_desc.color_texture )) {
         rtv = gfx_api->texture_view_get( p_desc.color_texture, gfx::TextureViewType::RENDER_TARGET );
-        if (p_desc.depth_texture && gfx_api->is_rid_owned( p_desc.depth_texture ))
+        if (p_desc.depth_texture && gfx_api->owns( p_desc.depth_texture ))
             dsv = gfx_api->texture_view_get( p_desc.depth_texture, gfx::TextureViewType::DEPTH_STENCIL );
     }
 
@@ -508,7 +512,7 @@ void RenderService::present()
     gfx_api->set_queue( GpuQueue::GRAPHICS );
     gfx_api->end_general_queries();
     gfx_api->swapchain_present( swapchain_get_primary(), settings.vsync );
-    pImpl->storage.flush_pending_destroys();
+    pImpl->storage.flush_pending_frees();
 
     pImpl->spatial_rd.end_frame();
     pImpl->canvas_rd.end_frame();
@@ -516,20 +520,20 @@ void RenderService::present()
 
 //------------------------------------------------------------------------------
 
-bool RenderService::is_rid_owned( RID rid )
+bool RenderService::owns( RID p_rid )
 {
-    return pImpl->spatial_rd.owns( rid ) || pImpl->canvas_rd.owns( rid ) || pImpl->storage.is_rid_owned( rid );
+    return pImpl->spatial_rd.owns( p_rid ) || pImpl->canvas_rd.owns( p_rid ) || pImpl->storage.owns( p_rid );
 }
 
-bool RenderService::destroy_rid( RID rid )
+bool RenderService::free( RID p_rid )
 {
-    if (pImpl->spatial_rd.free( rid ))
+    if (pImpl->spatial_rd.free( p_rid ))
         return true;
-    if (pImpl->canvas_rd.free( rid ))
+    if (pImpl->canvas_rd.free( p_rid ))
         return true;
-    if (pImpl->storage.destroy_rid( rid ))
+    if (pImpl->storage.free( p_rid ))
         return true;
-    return gfx_api->destroy_rid( rid );
+    return gfx_api->free( p_rid );
 }
 
 uint32_t RenderService::get_device_revision() const

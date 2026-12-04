@@ -47,7 +47,7 @@ static void DILIGENT_CALL_TYPE OutputMessageCallbackDiligent(
 
 static NcoreDiligentAllocator allocator;
 
-static constexpr Diligent::Uint32 QUERY_PENDING_LIMIT = 8;
+static constexpr Diligent::Uint32 QUERY_PENDING_LIMIT = 12;
 
 static const char* adapter_type_name( Diligent::ADAPTER_TYPE type )
 {
@@ -217,8 +217,13 @@ DiligentGfxImpl::DiligentGfxImpl()
         occlusion_query.reset( new Diligent::ScopedQueryHelper{ device, queryDesc, 2, QUERY_PENDING_LIMIT } );
     }
 
-    if (features.TimestampQueries) {
+    timestamps_supported = features.TimestampQueries != Diligent::DEVICE_FEATURE_STATE_DISABLED;
+    if (timestamps_supported) {
         duration_from_timestamps_query.reset( new Diligent::DurationQueryHelper{ device, 2, QUERY_PENDING_LIMIT } );
+        cross_span_free.reserve( 4 );
+        for (int i = 0; i < 2; ++i)
+            cross_span_free.push_back( create_cross_queue_span_() );
+        arm_cross_queue_span_();
     }
 }
 
@@ -293,6 +298,9 @@ void DiligentGfxImpl::queue_submit_ordered( GpuQueue src, GpuQueue dst )
 
     if (!src_ctx || !dst_ctx || !queue_fence)
         return;
+
+    if (src == GpuQueue::COMPUTE)
+        record_cross_queue_compute_end_( src_ctx );
 
     if (src_ctx == dst_ctx) {
         // Same physical queue (e.g. single-family iGPU adapters): still submit what has
@@ -650,10 +658,10 @@ RID DiligentGfxImpl::compute_pipeline_create( const gfx::ComputePSODesc& desc )
     Diligent::RefCntAutoPtr<Diligent::IPipelineState> pso;
     {
         Diligent::ComputePipelineStateCreateInfo ci;
-        ci.PSODesc.Name                 = desc.debug_name.c_str();
-        ci.PSODesc.PipelineType         = Diligent::PIPELINE_TYPE_COMPUTE;
-        ci.PSODesc.ImmediateContextMask = ctx_comp->GetDesc().ContextId + 1; // TODO: deferred queue
-        ci.pCS                          = *cs;
+        ci.PSODesc.Name         = desc.debug_name.c_str();
+        ci.PSODesc.PipelineType = Diligent::PIPELINE_TYPE_COMPUTE;
+        // ci.PSODesc.ImmediateContextMask = ctx_comp->GetDesc().ContextId + 1; // TODO: deferred queue
+        ci.pCS = *cs;
 
         DynamicArray<Diligent::IPipelineResourceSignature*> sigs;
         for (const auto& sig : desc.resource_signatures) {
@@ -688,8 +696,7 @@ RID DiligentGfxImpl::compute_pipeline_create( const gfx::ComputePSODesc& desc )
 
 void DiligentGfxImpl::compute_pipeline_bind( RID pipeline )
 {
-    auto entry = pipelines.get( pipeline );
-    NC_VERIFY( entry );
+    auto entry = pipelines.get_or_fail( pipeline );
     NC_LOG_TRACE_C( log::GRAPHICS, "compute_pipeline_bind: rid={}", pipeline.value );
     get_active_ctx_()->SetPipelineState( *entry );
 }
@@ -697,6 +704,7 @@ void DiligentGfxImpl::compute_pipeline_bind( RID pipeline )
 void DiligentGfxImpl::compute_dispatch( uint32_t x, uint32_t y, uint32_t z )
 {
     NC_LOG_TRACE_C( log::GRAPHICS, "compute dispatch: {}x{}x{}", x, y, z );
+    record_cross_queue_begin_();
     Diligent::DispatchComputeAttribs attrs;
     attrs.ThreadGroupCountX = x;
     attrs.ThreadGroupCountY = y;
@@ -711,19 +719,18 @@ void DiligentGfxImpl::compute_dispatch( uint32_t x, uint32_t y, uint32_t z )
 RID DiligentGfxImpl::texture_create( const gfx::TextureDesc& desc )
 {
     Diligent::TextureDesc ddesc;
-    ddesc.Name                 = desc.debug_name.c_str();
-    ddesc.Type                 = DiligentTypeHelpers::translate_resource_dim( desc.dimension, desc.array_size );
-    ddesc.Width                = desc.width;
-    ddesc.Height               = desc.height;
-    ddesc.Format               = DiligentTypeHelpers::translate_tex_format( desc.format );
-    ddesc.ArraySize            = desc.array_size;
-    ddesc.MipLevels            = desc.mip_levels;
-    ddesc.SampleCount          = desc.sample_count;
-    ddesc.Usage                = static_cast<Diligent::USAGE>( desc.usage );
-    ddesc.BindFlags            = static_cast<Diligent::BIND_FLAGS>( desc.bind_mask );
-    ddesc.CPUAccessFlags       = static_cast<Diligent::CPU_ACCESS_FLAGS>( desc.cpu_access_mask );
-    ddesc.MiscFlags            = Diligent::MISC_TEXTURE_FLAG_NONE;
-    ddesc.ImmediateContextMask = 1;
+    ddesc.Name           = desc.debug_name.c_str();
+    ddesc.Type           = DiligentTypeHelpers::translate_resource_dim( desc.dimension, desc.array_size );
+    ddesc.Width          = desc.width;
+    ddesc.Height         = desc.height;
+    ddesc.Format         = DiligentTypeHelpers::translate_tex_format( desc.format );
+    ddesc.ArraySize      = desc.array_size;
+    ddesc.MipLevels      = desc.mip_levels;
+    ddesc.SampleCount    = desc.sample_count;
+    ddesc.Usage          = static_cast<Diligent::USAGE>( desc.usage );
+    ddesc.BindFlags      = static_cast<Diligent::BIND_FLAGS>( desc.bind_mask );
+    ddesc.CPUAccessFlags = static_cast<Diligent::CPU_ACCESS_FLAGS>( desc.cpu_access_mask );
+    ddesc.MiscFlags      = Diligent::MISC_TEXTURE_FLAG_NONE;
 
     Diligent::RefCntAutoPtr<Diligent::ITexture> texture;
 
@@ -1224,7 +1231,8 @@ void DiligentGfxImpl::resource_binding_commit( RID resource_binding )
 }
 
 void DiligentGfxImpl::set_inline_constants(
-    RID resource_binding, const char* variable_name, const void* data, uint32_t first_constant, uint32_t num_constants
+    RID resource_binding, const char* variable_name, const void* data, gfx::ShaderStage p_shader_stage,
+    uint32_t first_constant, uint32_t num_constants
 )
 {
     NC_ZONE_COLOR( "gfx::set_inline_constants", NC_COLOR_RENDER )
@@ -1237,10 +1245,8 @@ void DiligentGfxImpl::set_inline_constants(
     if (auto it = inline_const_vars.find( resource_binding ); it != inline_const_vars.end()) {
         var = it->second.second;
     } else {
-        var = ( *srb )->GetVariableByName( Diligent::SHADER_TYPE_VERTEX, variable_name );
-        if (!var) {
-            var = ( *srb )->GetVariableByName( Diligent::SHADER_TYPE_PIXEL, variable_name );
-        }
+        var =
+            ( *srb )->GetVariableByName( DiligentTypeHelpers::translate_shader_stage( p_shader_stage ), variable_name );
         NC_VERIFY_MSG( var, "Inline constant variable not found in shader resource binding" );
         inline_const_vars.emplace( resource_binding, std::make_pair( variable_name, var ) );
     }
@@ -1249,7 +1255,7 @@ void DiligentGfxImpl::set_inline_constants(
 
 // ---------------------------------------------------------------------------
 
-bool DiligentGfxImpl::is_rid_owned( RID rid )
+bool DiligentGfxImpl::owns( RID rid )
 {
     return ctx_gfx_defer.contains( rid ) || ctx_comp_defer.contains( rid ) || ctx_tx_defer.contains( rid ) ||
            swapchains.contains( rid ) || shaders.contains( rid ) || textures.contains( rid ) ||
@@ -1257,7 +1263,7 @@ bool DiligentGfxImpl::is_rid_owned( RID rid )
            res_signatures.contains( rid ) || res_mappings.contains( rid ) || res_bindings.contains( rid );
 }
 
-bool DiligentGfxImpl::destroy_rid( RID rid )
+bool DiligentGfxImpl::free( RID rid )
 {
     NC_LOG_DEBUG_C( log::GRAPHICS, "Destroying RID={}", rid.value );
     if (ctx_gfx_defer.release( rid ))
@@ -1362,6 +1368,141 @@ void DiligentGfxImpl::end_general_queries()
         occlusion_query->End( get_active_ctx_(), &occlusion_data, sizeof( occlusion_data ) );
     if (pipeline_stats_query)
         pipeline_stats_query->End( get_active_ctx_(), &pipeline_stats_data, sizeof( pipeline_stats_data ) );
+
+    record_cross_queue_end_();
+}
+
+DiligentGfxImpl::CrossQueueSpan DiligentGfxImpl::create_cross_queue_span_()
+{
+    auto make_query = [this]( const char* p_name ) {
+        Diligent::QueryDesc desc;
+        desc.Name = p_name;
+        desc.Type = Diligent::QUERY_TYPE_TIMESTAMP;
+        Diligent::RefCntAutoPtr<Diligent::IQuery> query;
+        device->CreateQuery( desc, &query );
+        return query;
+    };
+
+    CrossQueueSpan span;
+    span.begin        = make_query( "Cross-queue begin" );
+    span.compute_end  = make_query( "Cross-queue compute end" );
+    span.graphics_end = make_query( "Cross-queue graphics end" );
+    return span;
+}
+
+void DiligentGfxImpl::arm_cross_queue_span_()
+{
+    if (!timestamps_supported)
+        return;
+
+    if (cross_span_free.empty())
+        cross_span_free.push_back( create_cross_queue_span_() );
+
+    cross_span_current = std::move( cross_span_free.back() );
+    cross_span_free.pop_back();
+    cross_span_current.compute_end_recorded = false;
+    cross_span_has_begin                    = false;
+    cross_span_has_compute_end              = false;
+    cross_span_armed                        = true;
+}
+
+void DiligentGfxImpl::record_cross_queue_begin_()
+{
+    if (!cross_span_armed || cross_span_has_begin || is_deferred)
+        return;
+
+    auto* ctx = get_active_ctx_();
+    if (!ctx || !cross_span_current.begin)
+        return;
+
+    ctx->EndQuery( cross_span_current.begin );
+    cross_span_has_begin = true;
+}
+
+void DiligentGfxImpl::record_cross_queue_compute_end_( Diligent::IDeviceContext* p_ctx )
+{
+    if (!cross_span_has_begin || cross_span_has_compute_end || !p_ctx || !cross_span_current.compute_end)
+        return;
+
+    p_ctx->EndQuery( cross_span_current.compute_end );
+    cross_span_current.compute_end_recorded = true;
+    cross_span_has_compute_end              = true;
+}
+
+void DiligentGfxImpl::record_cross_queue_end_()
+{
+    if (!timestamps_supported)
+        return;
+
+    if (cross_span_armed && cross_span_has_begin) {
+        auto* ctx = get_active_ctx_();
+        if (ctx && cross_span_current.graphics_end)
+            ctx->EndQuery( cross_span_current.graphics_end );
+        cross_span_pending.push_back( std::move( cross_span_current ) );
+    } else if (cross_span_armed) {
+        // fall back to the graphics-only metric.
+        cross_span_free.push_back( std::move( cross_span_current ) );
+        compute_gpu_ms = 0.0;
+        frame_gpu_ms   = 0.0;
+    }
+
+    resolve_cross_queue_spans_();
+    arm_cross_queue_span_();
+}
+
+void DiligentGfxImpl::resolve_cross_queue_spans_()
+{
+    // don't let the pending list grow forever.
+    while (cross_span_pending.size() > QUERY_PENDING_LIMIT) {
+        CrossQueueSpan& stale = cross_span_pending.front();
+        if (stale.begin)
+            stale.begin->Invalidate();
+        if (stale.graphics_end)
+            stale.graphics_end->Invalidate();
+        if (stale.compute_end_recorded && stale.compute_end)
+            stale.compute_end->Invalidate();
+        cross_span_free.push_back( std::move( stale ) );
+        cross_span_pending.erase( cross_span_pending.begin() );
+    }
+
+    while (!cross_span_pending.empty()) {
+        CrossQueueSpan& span = cross_span_pending.front();
+
+        Diligent::QueryDataTimestamp begin_data{};
+        Diligent::QueryDataTimestamp end_data{};
+        Diligent::QueryDataTimestamp compute_data{};
+
+        if (!span.begin || !span.begin->GetData( &begin_data, sizeof( begin_data ), false ))
+            break;
+        if (!span.graphics_end || !span.graphics_end->GetData( &end_data, sizeof( end_data ), false ))
+            break;
+
+        const bool have_compute =
+            !span.compute_end_recorded ||
+            ( span.compute_end && span.compute_end->GetData( &compute_data, sizeof( compute_data ), false ) );
+        if (!have_compute)
+            break;
+
+        span.begin->Invalidate();
+        span.graphics_end->Invalidate();
+        if (span.compute_end_recorded && span.compute_end)
+            span.compute_end->Invalidate();
+
+        if (begin_data.Frequency != 0 && end_data.Frequency != 0) {
+            const double t0 = static_cast<double>( begin_data.Counter ) / static_cast<double>( begin_data.Frequency );
+            const double t2 = static_cast<double>( end_data.Counter ) / static_cast<double>( end_data.Frequency );
+            frame_gpu_ms    = ( t2 - t0 ) * 1000.0;
+
+            if (span.compute_end_recorded && compute_data.Frequency != 0) {
+                const double t1 =
+                    static_cast<double>( compute_data.Counter ) / static_cast<double>( compute_data.Frequency );
+                compute_gpu_ms = ( t1 - t0 ) * 1000.0;
+            }
+        }
+
+        cross_span_free.push_back( std::move( span ) );
+        cross_span_pending.erase( cross_span_pending.begin() );
+    }
 }
 
 void DiligentGfxImpl::designate_timestamp_slot( uint32_t slot, const char* name )
@@ -1421,6 +1562,9 @@ GfxInterface::Stats DiligentGfxImpl::get_stats()
 
     if (duration_from_timestamps_query)
         stats.gpu_duration_ms = duration_from_timestamps * 1000.0;
+
+    stats.compute_gpu_ms = compute_gpu_ms;
+    stats.frame_gpu_ms   = frame_gpu_ms > 0.0 ? frame_gpu_ms : stats.gpu_duration_ms;
 
     std::copy( std::begin( slot_duration_ms ), std::end( slot_duration_ms ), stats.timestamps_ms );
 

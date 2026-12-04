@@ -84,9 +84,14 @@ Error AssetCompiler::compile_pack( const FileSystemPath& p_root, const FileSyste
 
         Ref<IResource> resource;
         Error cerr = handler->compile( input_path, resource, ctx );
-        if (NC_FAILED( cerr ) || !resource) {
+        if (NC_FAILED( cerr )) {
             NC_LOG_ERROR_C( log::IO, "Failed to compile '{}'", entry.path().string() );
             return NC_FAILED( cerr ) ? cerr : Error::FAIL;
+        }
+
+        if (!resource) {
+            NC_LOG_INFO_C( log::IO, "Skipping '{}', no resource produced", entry.path().string() );
+            continue;
         }
 
         FileSystemPath rel = std::filesystem::relative( entry.path(), root );

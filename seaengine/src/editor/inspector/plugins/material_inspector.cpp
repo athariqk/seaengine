@@ -195,6 +195,8 @@ void MaterialInspectorPlugin::parse_end( nc::Scene& p_scene, PropertyGrid& grid,
         const std::string full( param.name.data(), param.name.size() );
         const auto dot         = full.rfind( '.' );
         const std::string leaf = ( dot == std::string::npos ) ? full : full.substr( dot + 1 );
+        char pretty_name[1024]{};
+        nc::types::prettify_var_name( leaf, pretty_name, sizeof( pretty_name ) );
 
         const std::string header( param.header.data(), param.header.size() );
         if (!header.empty() && header != current_header) {
@@ -219,7 +221,7 @@ void MaterialInspectorPlugin::parse_end( nc::Scene& p_scene, PropertyGrid& grid,
         const bool is_array = !param.is_texture() && array_size > 1;
 
         if (is_array) {
-            bool open = grid.begin_tree_row( leaf.c_str(), p_depth, ImGuiTreeNodeFlags_DefaultOpen );
+            bool open = grid.begin_tree_row( pretty_name, p_depth, ImGuiTreeNodeFlags_DefaultOpen );
             ImGui::TextDisabled( "[%u items]", array_size );
             if (open) {
                 for (uint32_t i = 0; i < array_size; ++i) {
@@ -232,7 +234,7 @@ void MaterialInspectorPlugin::parse_end( nc::Scene& p_scene, PropertyGrid& grid,
                 }
             }
         } else if (param.is_texture()) {
-            grid.begin_prop_row( leaf.c_str(), p_depth );
+            grid.begin_prop_row( pretty_name, p_depth );
             nc::RID current = param.texture_rid;
 
             if (current.is_valid()) {
@@ -260,7 +262,7 @@ void MaterialInspectorPlugin::parse_end( nc::Scene& p_scene, PropertyGrid& grid,
             }
         } else {
             // scalar uniform
-            grid.begin_prop_row( leaf.c_str(), p_depth );
+            grid.begin_prop_row( pretty_name, p_depth );
             field_changed |= draw_uniform_element( param, static_cast<uint8_t*>( edited.element_ptr( 0 ) ) );
         }
 

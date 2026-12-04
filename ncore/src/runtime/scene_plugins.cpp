@@ -197,7 +197,7 @@ void register_video_plugin( Scene& scene )
             auto instance = it.get_component_or_null<MeshInstanceComponent>();
 
             if (instance->internal_handle)
-                renderer->destroy_rid( instance->internal_handle );
+                renderer->free( instance->internal_handle );
         } );
 
     scene.get_ecs()
@@ -271,7 +271,7 @@ void register_video_plugin( Scene& scene )
             auto instance = it.get_component_or_null<MeshInstance2DComponent>();
 
             if (instance->internal_handle)
-                renderer->destroy_rid( instance->internal_handle );
+                renderer->free( instance->internal_handle );
         } );
 
     scene.get_ecs()
@@ -332,11 +332,11 @@ void register_video_plugin( Scene& scene )
                 const Rect2i screen_rect( 0, 0, screen_size.x, screen_size.y );
                 if (screen_rect.size() != cam->display_rect.size()) {
                     if (cam->render_texture) {
-                        renderer->destroy_rid( cam->render_texture );
+                        renderer->free( cam->render_texture );
                         cam->render_texture = 0;
                     }
                     if (cam->depth_texture) {
-                        renderer->destroy_rid( cam->depth_texture );
+                        renderer->free( cam->depth_texture );
                         cam->depth_texture = 0;
                     }
                     cam->display_rect = screen_rect;
@@ -368,9 +368,9 @@ void register_video_plugin( Scene& scene )
             auto renderer = it.world().get_singleton_const_or_null<VideoServices>()->renderer;
             auto cam      = it.get_component_or_null<CameraComponent>();
             if (cam->render_texture)
-                renderer->destroy_rid( cam->render_texture );
+                renderer->free( cam->render_texture );
             if (cam->depth_texture)
-                renderer->destroy_rid( cam->depth_texture );
+                renderer->free( cam->depth_texture );
         } );
 
     scene.get_ecs()

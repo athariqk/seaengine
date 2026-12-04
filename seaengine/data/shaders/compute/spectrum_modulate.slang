@@ -1,23 +1,15 @@
 // Time-modulate spectrum and pack four complex fields for FFT.
 // Port of GodotOceanWaves spectrum_modulate.glsl
 
+#include "water_common.slang"
+
 static const float PI = 3.141592653589793;
 static const float G  = 9.81;
-static const uint NUM_SPECTRA = 4;
 
 RWTexture2DArray<float4> spectrum;
 RWStructuredBuffer<float2> fft_buffer;
 
-cbuffer SpectrumModulateCB {
-    float tile_length_x;
-    float tile_length_y;
-    float depth;
-    float time;
-    uint cascade_index;
-    uint _pad0;
-    uint _pad1;
-    uint _pad2;
-};
+[[vk::push_constant]] ConstantBuffer<SpectrumModulate> g_Input;
 
 float2 exp_complex(float x)
 {
@@ -36,7 +28,7 @@ float2 conj_complex(float2 x)
 
 float dispersion_relation(float k)
 {
-    return sqrt(G * k * tanh(k * depth));
+    return sqrt(G * k * tanh(k * g_Input.depth));
 }
 
 uint fft_index(uint cascade, uint layer, uint y, uint x, uint map_size)
@@ -60,15 +52,15 @@ void CSMain(uint3 global_id : SV_DispatchThreadID)
     if (global_id.x >= map_size || global_id.y >= map_size)
         return;
 
-    int3 id = int3(global_id.xy, cascade_index);
+    int3 id = int3(global_id.xy, g_Input.cascade_index);
 
-    float2 tile_length = float2(tile_length_x, tile_length_y);
+    float2 tile_length = float2(g_Input.tile_length_x, g_Input.tile_length_y);
     float2 k_vec = (float2(id.xy) - float2(map_size, map_size) * 0.5) * (2.0 * PI) / tile_length;
     float k = length(k_vec) + 1e-6;
     float2 k_unit = k_vec / k;
 
     float4 h0 = spectrum[id]; // xy = h0(k), zw = conj(h0(-k))
-    float dispersion = dispersion_relation(k) * time;
+    float dispersion = dispersion_relation(k) * g_Input.time;
     float2 modulation = exp_complex(dispersion);
     float2 h = mul_complex(h0.xy, modulation) + mul_complex(h0.zw, conj_complex(modulation));
     float2 h_inv = float2(-h.y, h.x);
@@ -78,7 +70,7 @@ void CSMain(uint3 global_id : SV_DispatchThreadID)
     // Same results as the long form (checked numerically), about half the multiplies.
     uint x = global_id.x;
     uint y = global_id.y;
-    uint c = cascade_index;
+    uint c = g_Input.cascade_index;
 
     fft_buffer[fft_index(c, 0, y, x, map_size)] = h_inv * (1.0 + k_unit.y);
     fft_buffer[fft_index(c, 1, y, x, map_size)] = h_inv * k_unit.x - h * k_vec.y;

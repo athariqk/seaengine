@@ -49,7 +49,7 @@ NC_COMPONENT( PlayerFlyCamComponent )
     float mouse_sensitivity = 0.15f; // deg/px.
 
     NC_PROPERTY()
-    float speed_shift_rate = 50.0f;
+    float speed_shift_rate = 15.0f;
 
     NC_PROPERTY()
     float delta_speed = 0.0f;

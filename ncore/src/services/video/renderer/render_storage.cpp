@@ -156,13 +156,14 @@ RID RenderStorage::get_compute_pipeline_or_create( const PSOKey& key )
 
     auto rid = gfx_api->compute_pipeline_create( desc );
     pso_cache.emplace( key, rid );
+    compute_psos.insert( rid );
 
     NC_LOG_DEBUG_C( log::GRAPHICS, "NEW compute PSO RID={} -> cache MISS ('{}_{}')", rid.value, key.debug_name, hash );
 
     return rid;
 }
 
-RID RenderStorage::compute_pipeline_create( RID p_shader, Span<const RID> p_resource_sets )
+RID RenderStorage::compute_pipeline_create( RID p_shader, Span<const RID> p_uniform_sets )
 {
     auto program = shader_programs.get( p_shader );
     NC_FAIL_MSG_RETVAL(
@@ -172,8 +173,9 @@ RID RenderStorage::compute_pipeline_create( RID p_shader, Span<const RID> p_reso
     PSOKey key;
     key.debug_name = "ComputePSO_" + program->debug_name;
     key.cs         = program->cs;
-    for (auto& set : p_resource_sets)
-        key.res_signatures.push_back( resource_set_get_signature( set ) );
+    for (auto& s : p_uniform_sets) {
+        key.res_signatures.push_back( uniform_sets.get_or_fail( s )->signature );
+    }
 
     return get_compute_pipeline_or_create( key );
 }
@@ -277,7 +279,7 @@ RID RenderStorage::shader_program_create( const ShaderProgramDesc& p_desc )
     return handle;
 }
 
-RID RenderStorage::resource_set_create(
+RID RenderStorage::uniform_set_create(
     RID p_shader, gfx::BindingSet p_set, Span<const gfx::ResourceMappingEntry> p_resources
 )
 {
@@ -286,11 +288,11 @@ RID RenderStorage::resource_set_create(
     auto program = shader_programs.get( p_shader );
     NC_FAIL_MSG_RETVAL( program, RID(), std::format( "RID {} is not a shader program", p_shader.value ).c_str() );
 
-    auto sig_key = ResSignatureKey{ p_shader, p_set };
-    auto hash    = ResSignatureKeyHasher()( sig_key ); // TODO: find a way to cache this somehow
+    auto sig_key = RSKey{ p_shader, p_set };
+    auto hash    = RSKeyHasher()( sig_key ); // TODO: find a way to cache this somehow
 
     RID sig_rid;
-    if (auto it = res_signature_cache.find( sig_key ); it != res_signature_cache.end()) {
+    if (auto it = rs_cache.find( sig_key ); it != rs_cache.end()) {
         sig_rid = it->second;
         NC_LOG_TRACE_C(
             log::GRAPHICS, "CACHE HIT ResourceSignature_{} (rid={}) -> Shader='{}' BindingSet={}", hash, sig_rid.value,
@@ -307,12 +309,15 @@ RID RenderStorage::resource_set_create(
             if (!is_bindable_resource( param.resource_type ))
                 continue;
 
+            bool is_inline_constants = any( param.flags & gfx::ResourceFlags::INLINE_CONSTANTS );
+
             gfx::PipelineResourceDesc res;
             res.name          = param.qualified_name;
             res.resource_type = param.resource_type;
             res.stage         = param.stage_mask;
             res.flags         = param.flags;
-            res.array_size    = 1;
+            res.array_size =
+                is_inline_constants ? static_cast<uint32_t>( param.total_size_bytes ) / 4 : 1; // should we round up?
             signature.resources.push_back( std::move( res ) );
         }
 
@@ -323,70 +328,74 @@ RID RenderStorage::resource_set_create(
             sig_rid.value, signature.name, program->debug_name, p_set
         );
 
-        res_signature_cache.emplace( sig_key, sig_rid );
+        rs_cache.emplace( sig_key, sig_rid );
     }
 
     RID binding_rid     = gfx_api->resource_binding_create( sig_rid );
     RID res_mapping_rid = gfx_api->resource_mapping_create( p_resources );
     gfx_api->resource_binding_update( binding_rid, res_mapping_rid, program->stage_mask );
 
-    auto rid       = resource_sets.acquire( gfx_api );
-    auto set       = resource_sets.get_or_fail( rid );
+    auto rid       = uniform_sets.acquire( gfx_api );
+    auto set       = uniform_sets.get_or_fail( rid );
     set->shader    = p_shader;
     set->signature = sig_rid;
     set->mapping   = res_mapping_rid;
     set->binding   = binding_rid;
     set->set       = p_set;
-    for (auto& r : p_resources)
-        set->slot_kinds.push_back( r.kind );
+    set->mapped_entries.assign( p_resources.begin(), p_resources.end() );
 
     NC_LOG_DEBUG_C(
-        log::GRAPHICS, "NEW resource_set -> RID={} SigRID={} BindingRID={} MappingRID={} MappedEntries={}", rid.value,
+        log::GRAPHICS, "NEW uniform_set -> RID={} SigRID={} BindingRID={} MappingRID={} MappedEntries={}", rid.value,
         sig_rid.value, binding_rid.value, res_mapping_rid.value, p_resources.size()
     );
 
     return rid;
 }
 
-void RenderStorage::resource_set_update( RID p_resource_set, Span<const gfx::ResourceMappingEntry> p_resources )
+void RenderStorage::uniform_set_update( RID p_uniform_set, Span<const gfx::ResourceMappingEntry> p_resources )
 {
     NC_VERIFY( gfx_api );
 
-    auto set = resource_sets.get( p_resource_set );
-    NC_FAIL_MSG_RET( set, std::format( "RID {} is not a resource set", p_resource_set.value ).c_str() );
+    auto set = uniform_sets.get( p_uniform_set );
+    NC_FAIL_MSG_RET( set, std::format( "RID {} is not a uniform set", p_uniform_set.value ).c_str() );
 
     auto program = shader_programs.get( set->shader );
-    NC_FAIL_MSG_RET( program, "Shader of resource set no longer exists" );
+    NC_FAIL_MSG_RET( program, "Shader of uniform set no longer exists" );
 
     NC_FAIL_MSG_RET(
-        p_resources.size() == set->slot_kinds.size(),
-        std::format( "Update count mismatch: got {}, set has {}", p_resources.size(), set->slot_kinds.size() ).c_str()
+        p_resources.size() == set->mapped_entries.size(),
+        std::format( "Update count mismatch: got {}, set has {}", p_resources.size(), set->mapped_entries.size() )
+            .c_str()
     );
     for (size_t i = 0; i < p_resources.size(); ++i) {
         NC_FAIL_MSG_RET(
-            p_resources[i].kind == set->slot_kinds[i],
-            std::format( "Slot {} kind changed, create a new resource set instead", i ).c_str()
+            p_resources[i].kind == set->mapped_entries[i].kind,
+            std::format( "Slot {} kind changed, create a new uniform set instead", i ).c_str()
         );
     }
 
-    NC_FAIL_MSG_RET( set->binding && set->mapping, "Binding and/or mapping of resource set no longer exists" );
+    NC_FAIL_MSG_RET( set->binding && set->mapping, "Binding and/or mapping of uniform set no longer exists" );
     for (auto& r : p_resources) {
         gfx_api->resource_mapping_set_entry( set->mapping, r, false );
     }
     gfx_api->resource_binding_update( set->binding, set->mapping, program->stage_mask );
 }
 
-RID RenderStorage::resource_set_get_signature( RID p_resource_set )
+void RenderStorage::uniform_set_bind( RID p_uniform_set )
 {
-    return resource_sets.get_or_fail( p_resource_set )->signature;
+    NC_ZONE_COLOR( "RenderStorage::uniform_set_bind", NC_COLOR_RENDER )
+    NC_VERIFY( gfx_api );
+    auto set = uniform_sets.get_or_fail( p_uniform_set );
+    gfx_api->resource_binding_commit( set->binding );
 }
 
-void RenderStorage::resource_set_bind( RID p_resource_set )
+void RenderStorage::set_inline_constants(
+    RID p_uniform_set, const char* name, const void* data, gfx::ShaderStage p_stages, uint32_t p_offset_uints,
+    uint32_t p_count_uints
+)
 {
-    NC_ZONE_COLOR( "RenderStorage::resource_set_bind", NC_COLOR_RENDER )
-    NC_VERIFY( gfx_api );
-    auto* set = resource_sets.get_or_fail( p_resource_set );
-    gfx_api->resource_binding_commit( set->binding );
+    auto set = uniform_sets.get_or_fail( p_uniform_set );
+    gfx_api->set_inline_constants( set->binding, name, data, p_stages, p_offset_uints, p_count_uints );
 }
 
 size_t RenderStorage::PSOKeyHasher::operator()( const PSOKey& p ) const
@@ -516,7 +525,7 @@ RID RenderStorage::material_create( const MaterialCreateDesc& p_desc )
     }
 
     if (has_material_set)
-        mat->material_res_set = resource_set_create( p_desc.shader, BINDING_SET_MATERIAL, mappings );
+        mat->material_uset = uniform_set_create( p_desc.shader, BINDING_SET_MATERIAL, mappings );
 
     bool has_push_constants = false;
     for (const auto& param : program->params) {
@@ -541,10 +550,14 @@ RID RenderStorage::material_create( const MaterialCreateDesc& p_desc )
 
     auto key = get_pso_key( p_desc.shader, p_desc.state );
 
-    if (mat->has_globals)
-        key.res_signatures.push_back( resource_set_get_signature( global_uniforms_res_set ) );
-    if (has_material_set)
-        key.res_signatures.push_back( resource_set_get_signature( mat->material_res_set ) );
+    if (mat->has_globals) {
+        auto s = uniform_sets.get_or_fail( globals_uset );
+        key.res_signatures.push_back( s->signature );
+    }
+    if (has_material_set) {
+        auto s = uniform_sets.get_or_fail( mat->material_uset );
+        key.res_signatures.push_back( s->signature );
+    }
     if (has_push_constants) {
         key.res_signatures.push_back( p_desc.render_type == RenderType::SPATIAL ? spatial_push_sig : canvas_push_sig );
     }
@@ -599,7 +612,7 @@ void RenderStorage::material_set_texture( RID p_material, StringView p_param_nam
     NC_VERIFY( gfx_api );
 
     auto* mat = materials.get_or_fail( p_material );
-    if (!mat->material_res_set)
+    if (!mat->material_uset)
         return;
 
     auto* program = shader_programs.get( mat->shader );
@@ -622,7 +635,7 @@ void RenderStorage::material_set_texture( RID p_material, StringView p_param_nam
     //     it != mat->texture_bindings.end() && it->second == p_texture)
     //     return;
 
-    if (!p_texture || !gfx_api->is_rid_owned( p_texture )) {
+    if (!p_texture || !gfx_api->owns( p_texture )) {
         p_texture = get_fallback_texture( param->param_type );
         NC_LOG_WARN_C(
             log::GRAPHICS, "material_set_texture: material={} param='{}' texture RID {} is invalid, using fallback {}",
@@ -632,10 +645,10 @@ void RenderStorage::material_set_texture( RID p_material, StringView p_param_nam
 
     // mat->texture_bindings[String( p_param_name )] = p_texture;
 
-    // update the resource mapping for this texture in the material's resource set
-    auto* set = resource_sets.get_or_fail( mat->material_res_set );
+    // update the resource mapping for this texture in the material's uniform set
+    auto uset = uniform_sets.get_or_fail( mat->material_uset );
     gfx_api->resource_mapping_set_entry(
-        set->mapping,
+        uset->mapping,
         gfx::ResourceMappingEntry{
             .variable_name = param->qualified_name.c_str(),
             .kind          = param->resource_type,
@@ -645,7 +658,7 @@ void RenderStorage::material_set_texture( RID p_material, StringView p_param_nam
     );
 
     gfx_api->resource_binding_update(
-        set->binding, set->mapping, program ? program->stage_mask : gfx::ShaderStage::VS_PS
+        uset->binding, uset->mapping, program ? program->stage_mask : gfx::ShaderStage::VS_PS
     );
 
     // invalidate the bound material cache
@@ -714,9 +727,9 @@ bool RenderStorage::material_bind( RID p_handle, bool p_pass_has_depth )
 
     // every signature of the PSO needs its SRB committed after the PSO is bound
     if (mat->has_globals)
-        resource_set_bind( global_uniforms_res_set );
-    if (mat->material_res_set)
-        resource_set_bind( mat->material_res_set );
+        uniform_set_bind( globals_uset );
+    if (mat->material_uset)
+        uniform_set_bind( mat->material_uset );
 
     last_bound_material = p_handle;
     last_bound_pso      = pso;
@@ -827,89 +840,95 @@ uint16_t RenderStorage::mesh_get_active_layer( RID p_gpu_mesh )
 
 // ---------------------------------------------------------------------------
 
-RID RenderStorage::get_spatial_PC_binding()
+RID RenderStorage::get_spatial_ic_binding()
 {
     return spatial_push_binding;
 }
 
-RID RenderStorage::get_canvas_PC_binding()
+RID RenderStorage::get_canvas_ic_binding()
 {
     return canvas_push_binding;
 }
 
 // ---------------------------------------------------------------------------
 
-bool RenderStorage::is_rid_owned( RID rid )
+bool RenderStorage::owns( RID rid )
 {
-    return resource_sets.contains( rid ) || materials.contains( rid ) || meshes.contains( rid ) ||
-           shader_programs.contains( rid );
+    return uniform_sets.contains( rid ) || materials.contains( rid ) || meshes.contains( rid ) ||
+           shader_programs.contains( rid ) || compute_psos.contains( rid );
 }
 
-bool RenderStorage::destroy_rid( RID rid )
+bool RenderStorage::free( RID rid )
 {
-    if (is_rid_owned( rid )) {
-        pending_destroys.insert( rid );
+    if (owns( rid )) {
+        pending_frees.insert( rid );
         return true;
     }
     return false;
 }
 
-void RenderStorage::flush_pending_destroys()
+void RenderStorage::flush_pending_frees()
 {
-    NC_ZONE_COLOR( "RenderStorage::flush_pending_destroys", NC_COLOR_RENDER )
+    NC_ZONE_COLOR( "RenderStorage::flush_pending_frees", NC_COLOR_RENDER )
 
-    for (auto& rid : pending_destroys) {
-        NC_LOG_DEBUG_C( log::GRAPHICS, "Flushing pending destroys: RID={}", rid.value );
+    for (auto& rid : pending_frees) {
+        NC_LOG_DEBUG_C( log::GRAPHICS, "Flushing pending frees: RID={}", rid.value );
         materials.release( rid );
         shader_programs.release( rid );
-        resource_sets.release( rid );
+        uniform_sets.release( rid );
         meshes.release( rid );
 
         if (last_bound_material == rid)
             is_bound_valid = false;
+
+        if (compute_psos.contains( rid )) {
+            // remove from compute PSO cache
+            if (std::erase_if( pso_cache, [rid]( const auto& pair ) { return pair.second == rid; } ))
+                compute_psos.erase( rid );
+        }
     }
-    pending_destroys.clear();
+    pending_frees.clear();
 }
 
 void RenderStorage::shutdown()
 {
-    flush_pending_destroys();
+    flush_pending_frees();
 
-    const bool clean = resource_sets.get_size() == 0 && shader_programs.get_size() == 0 && materials.get_size() == 0 &&
+    const bool clean = uniform_sets.get_size() == 0 && shader_programs.get_size() == 0 && materials.get_size() == 0 &&
                        meshes.get_size() == 0;
     if (!clean) {
         NC_LOG_WARN_C(
             log::GRAPHICS,
-            "RenderStorage::shutdown: pools not empty (resource_sets={} shader_programs={} materials={} meshes={}) — "
+            "RenderStorage::shutdown: pools not empty (uniform_sets={} shader_programs={} materials={} meshes={}) — "
             "resources outlived the device",
-            resource_sets.get_size(), shader_programs.get_size(), materials.get_size(), meshes.get_size()
+            uniform_sets.get_size(), shader_programs.get_size(), materials.get_size(), meshes.get_size()
         );
     }
 
     // Every remaining handle died with the device; drop the bookkeeping.
-    resource_sets.release_all();
+    uniform_sets.release_all();
     shader_programs.release_all();
     materials.release_all();
     meshes.release_all();
     pso_cache.clear();
-    res_signature_cache.clear();
-    pending_destroys.clear();
+    rs_cache.clear();
+    pending_frees.clear();
 
-    is_bound_valid          = false;
-    last_bound_material     = RID::INVALID;
-    last_bound_pso          = RID::INVALID;
-    is_scene_data_valid     = false;
-    global_uniforms_res_set = RID::INVALID;
-    scene_data_ubo          = RID::INVALID;
-    light_env_ubo           = RID::INVALID;
-    spatial_push_sig        = RID::INVALID;
-    spatial_push_binding    = RID::INVALID;
-    canvas_push_sig         = RID::INVALID;
-    canvas_push_binding     = RID::INVALID;
-    white_texture_2d        = RID::INVALID;
-    white_texture_2d_array  = RID::INVALID;
-    white_texture_cube      = RID::INVALID;
-    default_sampler         = RID::INVALID;
+    is_bound_valid         = false;
+    last_bound_material    = RID::INVALID;
+    last_bound_pso         = RID::INVALID;
+    is_scene_data_valid    = false;
+    globals_uset           = RID::INVALID;
+    scene_data_ubo         = RID::INVALID;
+    light_env_ubo          = RID::INVALID;
+    spatial_push_sig       = RID::INVALID;
+    spatial_push_binding   = RID::INVALID;
+    canvas_push_sig        = RID::INVALID;
+    canvas_push_binding    = RID::INVALID;
+    white_texture_2d       = RID::INVALID;
+    white_texture_2d_array = RID::INVALID;
+    white_texture_cube     = RID::INVALID;
+    default_sampler        = RID::INVALID;
 
     // The device this storage talked to is gone.
     ++device_revision;
@@ -956,7 +975,7 @@ RenderStorage::PSOKey RenderStorage::get_pso_key( RID p_shader, const MaterialSt
 
 // ---------------------------------------------------------------------------
 
-bool RenderStorage::ResSignatureKey::operator==( const ResSignatureKey& o ) const
+bool RenderStorage::RSKey::operator==( const RSKey& o ) const
 {
     if (shader_rid != o.shader_rid)
         return false;
@@ -965,7 +984,7 @@ bool RenderStorage::ResSignatureKey::operator==( const ResSignatureKey& o ) cons
     return true;
 }
 
-std::size_t RenderStorage::ResSignatureKeyHasher::operator()( const ResSignatureKey& p ) const
+std::size_t RenderStorage::RSKeyHasher::operator()( const RSKey& p ) const
 {
     auto combine = []( size_t a, size_t b ) -> size_t { return a ^ ( b + 0x9e3779b9 + ( a << 6 ) + ( a >> 2 ) ); };
     size_t h     = std::hash<uint16_t>{}( p.set );
@@ -979,7 +998,7 @@ void RenderStorage::ensure_global_uniforms()
 {
     NC_VERIFY( gfx_api );
 
-    if (global_uniforms_res_set)
+    if (globals_uset)
         return;
 
     // --- SceneData UBO (g_Scene) ---
@@ -1072,16 +1091,15 @@ void RenderStorage::ensure_global_uniforms()
     RID binding = gfx_api->resource_binding_create( sig );
     gfx_api->resource_binding_update( binding, res_mapping, gfx::ShaderStage::VS_PS );
 
-    auto set_rid   = resource_sets.acquire( gfx_api );
-    auto* set      = resource_sets.get_or_fail( set_rid );
+    auto set_rid   = uniform_sets.acquire( gfx_api );
+    auto* set      = uniform_sets.get_or_fail( set_rid );
     set->signature = sig;
     set->mapping   = res_mapping;
     set->binding   = binding;
     set->set       = BINDING_SET_SHADER_GLOBAL;
-    set->slot_kinds.push_back( gfx::ResourceType::CONSTANT_BUFFER );
-    set->slot_kinds.push_back( gfx::ResourceType::CONSTANT_BUFFER );
+    set->mapped_entries.assign( mappings, mappings + 2 );
 
-    global_uniforms_res_set = set_rid;
+    globals_uset = set_rid;
 
     NC_LOG_DEBUG_C(
         log::GRAPHICS, "ensure_global_uniforms: created SceneData size={} RID={} LightEnv size=512 RID={} ResSet={}",
@@ -1149,11 +1167,11 @@ void RenderStorage::ensure_fallback_textures()
         return gfx_api->texture_create( desc );
     };
 
-    if (!gfx_api->is_rid_owned( white_texture_2d ))
+    if (!gfx_api->owns( white_texture_2d ))
         white_texture_2d = make( "WhiteTexture2D", gfx::ResourceDimension::DIM_2D, 1 );
-    if (!gfx_api->is_rid_owned( white_texture_2d_array ))
+    if (!gfx_api->owns( white_texture_2d_array ))
         white_texture_2d_array = make( "WhiteTexture2DArray", gfx::ResourceDimension::DIM_2D_ARRAY, 1 );
-    if (!gfx_api->is_rid_owned( white_texture_cube ))
+    if (!gfx_api->owns( white_texture_cube ))
         white_texture_cube = make( "WhiteTextureCube", gfx::ResourceDimension::DIM_CUBE, 6 );
 }
 
@@ -1193,36 +1211,37 @@ uint32_t RenderStorage::align_up( uint32_t p_value, uint32_t p_alignment )
 RenderStorage::ShaderProgramData::~ShaderProgramData()
 {
     if (vs)
-        gfx_api->destroy_rid( vs );
+        gfx_api->free( vs );
     if (ps)
-        gfx_api->destroy_rid( ps );
+        gfx_api->free( ps );
     if (cs)
-        gfx_api->destroy_rid( cs );
+        gfx_api->free( cs );
 }
 
-RenderStorage::ResourceSet::~ResourceSet()
+RenderStorage::UniformSet::~UniformSet()
 {
     if (mapping)
-        gfx_api->destroy_rid( mapping );
+        gfx_api->free( mapping );
     if (binding)
-        gfx_api->destroy_rid( binding );
+        gfx_api->free( binding );
 }
 
 RenderStorage::MaterialData::~MaterialData()
 {
     if (param_buffer)
-        owner->gfx_api->destroy_rid( param_buffer );
-    if (material_res_set)
-        owner->resource_sets.release( material_res_set );
+        owner->gfx_api->free( param_buffer );
+    if (material_uset)
+        owner->uniform_sets.release( material_uset );
+    // CRITICAL: implement proper PSO freeing
     // texture_bindings.clear();
 }
 
 RenderStorage::GPUMesh::~GPUMesh()
 {
     if (vertices)
-        gfx_api->destroy_rid( vertices );
+        gfx_api->free( vertices );
     if (indices)
-        gfx_api->destroy_rid( indices );
+        gfx_api->free( indices );
 }
 
 } // namespace nc

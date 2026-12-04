@@ -114,28 +114,34 @@ public:
     void buffer_blit( RID p_src_buffer, RID p_dst_buffer );
 
     /**
-     * @brief Create the binding and mapping of a resource set.
+     * @brief Create the binding and mapping of a uniform set.
      *
-     * A resource set is associated with
-     * a particular shader program on a specific binding set.
+     * A uniform set is associated with a particular shader program on a specific binding set.
+	 *
+     * NOTE: currently includes all of the shader's reflected bindable parameters at `p_set`.
      */
-    RID resource_set_create( RID p_shader, gfx::BindingSet p_set, Span<const gfx::ResourceMappingEntry> p_resources );
+    RID uniform_set_create( RID p_shader, gfx::BindingSet p_set, Span<const gfx::ResourceMappingEntry> p_uniforms );
     /**
-     * @brief Rebind an existing resource set to new resources.
+     * @brief Rebind an existing uniform set to new uniforms.
      *
-     * The resource entry count and kinds
+     * The uniform entry count and kinds
      * must match the original set.
      */
-    void rseource_set_update( RID p_resource_set, Span<const gfx::ResourceMappingEntry> p_resources );
+    void uniform_set_update( RID p_uniform_set, Span<const gfx::ResourceMappingEntry> p_uniforms );
     /**
-     * @brief Commit resources in the given set to the device context.
+     * @brief Commit uniforms in the given set to the device context.
      */
-    void resource_set_bind( RID p_resource_set );
+    void uniform_set_bind( RID p_uniform_set );
+
+    void set_inline_constants(
+        RID p_uniform_set, const char* name, const void* data, gfx::ShaderStage p_stages, uint32_t p_offset_uints,
+        uint32_t p_count_uints
+    );
 
     /**
      * @brief Create a GPU material instance from a description object.
      *
-     * A material owns its parameter buffer and its material resource set.
+     * A material owns its parameter buffer and its uniform set.
      */
     RID material_create( const MaterialCreateDesc& p_desc );
     /**
@@ -159,7 +165,7 @@ public:
     RID mesh_create( const MeshUploadDesc& p_desc );
     void mesh_set_layer( RID p_mesh, uint16_t p_layer );
 
-    RID compute_pipeline_create( RID p_shader, Span<const RID> p_resource_sets );
+    RID compute_pipeline_create( RID p_shader, Span<const RID> p_uniform_sets );
     void compute_pipeline_bind( RID pipeline );
     /**
      * @brief Executes a dispatch compute command.
@@ -253,13 +259,13 @@ public:
      */
     void present();
 
-    bool is_rid_owned( RID rid );
+    bool owns( RID p_rid );
     /**
-     * @brief Destroy any previously allocated RIDs from methods
+     * @brief Free any previously allocated RIDs from methods
      * in this class that return RID.
-     * @return True if succesfully destroyed.
+     * @return True if is owned and succesfully freed.
      */
-    bool destroy_rid( RID rid );
+    bool free( RID p_rid );
 
     /**
      * @brief Return the internal render hardware interface for advanced use.

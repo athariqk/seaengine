@@ -9,21 +9,16 @@
 // x_k = in[t + (N/4)*k]; see comments in the pass loop. Checked against numpy ifft*N.
 // Algorithm family: http://wwwa.pikara.ne.jp/okojisan/otfft-en/stockham3.html (MIT)
 
-static const uint MAX_MAP_SIZE   = 512;                  // must match WaveGenerator map_size
+#include "water_common.slang"
+
 static const uint LOG2N          = 9;                    // log2(MAX_MAP_SIZE); must be ODD
-static const uint NUM_SPECTRA    = 4;
 static const uint NUM_THREADS    = MAX_MAP_SIZE / 4;     // one radix-4 butterfly per thread
 static const uint NUM_R4_PASSES  = (LOG2N - 1) / 2;
 static const float TWO_PI        = 6.283185307179586;
 
 RWStructuredBuffer<float2> fft_buffer;
 
-cbuffer CascadeIndexCB {
-    uint cascade_index;
-    uint _pad0;
-    uint _pad1;
-    uint _pad2;
-};
+[[vk::push_constant]] ConstantBuffer<CascadeIndex> g_Input;
 
 groupshared float2 row_shared[2 * MAX_MAP_SIZE];
 groupshared float2 twiddle_lut[NUM_THREADS];   // exp(2*pi*i*m/N), m < N/4
@@ -57,8 +52,8 @@ void CSMain(uint3 group_id : SV_GroupID, uint3 group_thread_id : SV_GroupThreadI
     if (row >= MAX_MAP_SIZE || spectrum >= NUM_SPECTRA)
         return;
 
-    uint in_base  = data_index(cascade_index, 0, spectrum, row, 0, MAX_MAP_SIZE);
-    uint out_base = data_index(cascade_index, 1, spectrum, row, 0, MAX_MAP_SIZE);
+    uint in_base  = data_index(g_Input.cascade_index, 0, spectrum, row, 0, MAX_MAP_SIZE);
+    uint out_base = data_index(g_Input.cascade_index, 1, spectrum, row, 0, MAX_MAP_SIZE);
 
     // Twiddle LUT: one entry per thread.
     float angle = TWO_PI * float(t) / float(MAX_MAP_SIZE);

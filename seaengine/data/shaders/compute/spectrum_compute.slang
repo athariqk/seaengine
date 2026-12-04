@@ -2,29 +2,14 @@
 // Port of GodotOceanWaves assets/shaders/compute/spectrum_compute.glsl
 // Sources: Tessendorf; Horvath — Empirical Directional Wave Spectra
 
+#include "water_common.slang"
+
 static const float PI = 3.141592653589793;
 static const float G  = 9.81;
 
 RWTexture2DArray<float4> spectrum;
 
-cbuffer SpectrumComputeCB {
-    int seed_x;
-    int seed_y;
-    float tile_length_x;
-    float tile_length_y;
-    float alpha;
-    float peak_frequency;
-    float wind_speed;
-    float angle_rad;
-    float depth;
-    float swell;
-    float detail;
-    float spread;
-    uint cascade_index;
-    uint _pad0;
-    uint _pad1;
-    uint _pad2;
-};
+[[vk::push_constant]] ConstantBuffer<SpectrumCompute> g_Input;
 
 float2 hash(uint2 x)
 {
@@ -50,7 +35,7 @@ float2 conj_complex(float2 x)
 
 float2 dispersion_relation(float k)
 {
-    float a = k * depth;
+    float a = k * g_Input.depth;
     float b = tanh(a);
     float dispersion = sqrt(G * k * b);
     float d_dispersion = 0.5 * G * (b + a * (1.0 - b * b)) / max(dispersion, 1e-6);
@@ -75,8 +60,8 @@ float hasselmann_directional_spread(float w, float w_p, float wind_spd, float th
     float p = w / w_p;
     float s = (w <= w_p) ? 6.97 * pow(abs(p), 4.06)
                          : 9.77 * pow(abs(p), -2.33 - 1.45 * (wind_spd * w_p / G - 1.17));
-    float s_xi = 16.0 * tanh(w_p / w) * swell * swell;
-    return longuet_higgins_function(s + s_xi, theta - angle_rad);
+    float s_xi = 16.0 * tanh(w_p / w) * g_Input.swell * g_Input.swell;
+    return longuet_higgins_function(s + s_xi, theta - g_Input.angle_rad);
 }
 
 float TMA_spectrum(float w, float w_p, float alpha_in)
@@ -88,14 +73,14 @@ float TMA_spectrum(float w, float w_p, float alpha_in)
     float r = exp(-(w - w_p) * (w - w_p) / (2.0 * sigma * sigma * w_p * w_p));
     float jonswap = (alpha_in * G * G) / pow(w, 5.0) * exp(-beta * pow(w_p / w, 4.0)) * pow(gamma, r);
 
-    float w_h = min(w * sqrt(depth / G), 2.0);
+    float w_h = min(w * sqrt(g_Input.depth / G), 2.0);
     float depth_att = (w_h <= 1.0) ? 0.5 * w_h * w_h : 1.0 - 0.5 * (2.0 - w_h) * (2.0 - w_h);
     return jonswap * depth_att;
 }
 
 float2 get_spectrum_amplitude(int2 id, int2 map_size)
 {
-    float2 tile_length = float2(tile_length_x, tile_length_y);
+    float2 tile_length = float2(g_Input.tile_length_x, g_Input.tile_length_y);
     float2 dk = 2.0 * PI / tile_length;
     float2 k_vec = (float2(id) - float2(map_size) * 0.5) * dk;
     float k = length(k_vec) + 1e-6;
@@ -104,13 +89,13 @@ float2 get_spectrum_amplitude(int2 id, int2 map_size)
     float2 dispersion = dispersion_relation(k);
     float w = dispersion[0];
     float w_norm = dispersion[1] / k * dk.x * dk.y;
-    float s = TMA_spectrum(w, peak_frequency, alpha);
+    float s = TMA_spectrum(w, g_Input.peak_frequency, g_Input.alpha);
     float d = lerp(0.5 / PI,
-                   hasselmann_directional_spread(w, peak_frequency, wind_speed, theta),
-                   1.0 - spread) *
-              exp(-(1.0 - detail) * (1.0 - detail) * k * k);
+                   hasselmann_directional_spread(w, g_Input.peak_frequency, g_Input.wind_speed, theta),
+                   1.0 - g_Input.spread) *
+              exp(-(1.0 - g_Input.detail) * (1.0 - g_Input.detail) * k * k);
 
-    int2 seed = int2(seed_x, seed_y);
+    int2 seed = int2(g_Input.seed_x, g_Input.seed_y);
     return gaussian(hash(uint2(id + seed))) * sqrt(max(2.0 * s * d * w_norm, 0.0));
 }
 
@@ -125,7 +110,7 @@ void CSMain(uint3 global_id : SV_DispatchThreadID)
         return;
 
     int2 dims = int2(int(width), int(height));
-    int3 id = int3(int(global_id.x), int(global_id.y), int(cascade_index));
+    int3 id = int3(int(global_id.x), int(global_id.y), int(g_Input.cascade_index));
     int2 id0 = id.xy;
     int2 id1;
     id1.x = ((-id0.x) % dims.x + dims.x) % dims.x;

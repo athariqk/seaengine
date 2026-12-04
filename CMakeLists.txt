@@ -264,7 +264,7 @@ foreach(dir IN LISTS _pack_dirs)
   add_custom_command(
     OUTPUT "${pak}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${ASSET_DATA_DIR}"
-    COMMAND assetc --pack ${name}.pak --root "${dir}" --outdir "${ASSET_DATA_DIR}" --quiet
+    COMMAND assetc --pack ${name}.pak --root "${dir}" --outdir "${ASSET_DATA_DIR}"
     WORKING_DIRECTORY "${OUTPUT_DIR}/$<CONFIG>"
     DEPENDS assetc ncore ${_srcs}
     COMMENT "Packing ${name}/ -> ${name}.pak"

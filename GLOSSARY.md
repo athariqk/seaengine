@@ -61,10 +61,10 @@ implemented yet.
 | **MainScene** | `sea::MainScene` — the app's `Scene`: fly camera, skybox, water, editor bootstrap. |
 | **PlayerFlyCam** | Free-cam component + `Flycam_Mover` system (6DOF, wheel-speed). |
 | **water clipmap** | Camera-centred, multi-level LOD grid for the ocean surface (`create_water_clipmap`). Level 0 quad = `base_spacing` (3.5 m); horizon ≈ 450 km. The mesh follows the camera on the XZ plane and is Y-locked. |
-| **level** | One clipmap LOD ring. Each level doubles spacing; `chunk_cells` splits a level into chunks for frustum culling. |
-| **chunk** | Draw/cull granularity inside a clipmap level. |
+| **level** | One clipmap LOD ring. Each level doubles spacing; `chunk_cells` splits a level into vertex-generation blocks. |
+| **chunk** | Vertex-generation block inside a clipmap level. It does not currently create a separate draw/cull layer. |
 | **morph transition** | Vertex-blend zone where one clipmap level fades into the next (`morph_transition_width`), hiding LOD seams. |
-| **horizon fade** | Distance fade of the water surface, scaled by camera `z_far` (`horizon_fade_scale`). |
+| **horizon fade** | Distance fade of the water surface into fog/haze. |
 | **wave cascade** | One JONSWAP spectrum + FFT resolution band (`[Water.Cascade*]` in `settings.cfg`). 4 cascades by default. |
 | **WaveGenerator** | GPU wave sim: JONSWAP spectrum → Stockham FFT → displacement + normal maps (port of 2Retr0/GodotOceanWaves). |
 | **displacement / normal map** | The two textures `WaveGenerator` produces each tick; consumed by `water.slang`. |

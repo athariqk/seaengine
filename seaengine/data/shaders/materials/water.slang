@@ -91,6 +91,7 @@ public struct WaterMaterial : ISpatialMaterial {
         float sp = level_info.x;
         float2 origin_l = round(get_camera_position().xz / sp) * sp;
         float2 morphed = local_xz;
+        float morph_alpha = 0.0;
 
         if (level_info.y > 0.0) {
             float2 ci = round(local_xz / sp);           // fine-lattice index
@@ -99,8 +100,8 @@ public struct WaterMaterial : ISpatialMaterial {
             float2 delta = origin_l - round(get_camera_position().xz / psp) * psp;
             float cheb = max(abs(local_xz.x), abs(local_xz.y));
             float band = level_info.y * clamp(morph_transition_width, 0.05, 0.5);
-            float alpha = saturate((cheb - (level_info.y - band)) / band * 1.001);
-            morphed = local_xz - alpha * (odd * sp + delta);
+            morph_alpha = saturate((cheb - (level_info.y - band)) / band * 1.001);
+            morphed = local_xz - morph_alpha * (odd * sp + delta);
         }
 
         g.WorldPos.xz = origin_l + morphed;
@@ -115,8 +116,10 @@ public struct WaterMaterial : ISpatialMaterial {
             // Fade each cascade out before its tile repeats too many times.
             float tile = 1.0 / max(min(scales.x, scales.y), 1e-6);
             float fade = 1.0 - smoothstep(cascade_fade_start, fade_end, cam_dist / tile);
-            displacement +=
-                displacement_map.SampleLevel(sampler, float3(uv * scales.xy, float(i)), 0.0).xyz * scales.z * fade;
+            float eff_sp = sp * (1.0 + morph_alpha); // continuous across levels
+            float sp_fade = 1.0 - smoothstep(tile / 128.0, tile / 32.0, eff_sp);
+            float3 sample = displacement_map.SampleLevel(sampler, float3(uv * scales.xy, float(i)), 0.0).xyz;
+            displacement += sample * scales.z * fade;
         }
 
         g.WorldPos += displacement;
@@ -179,17 +182,23 @@ public struct WaterMaterial : ISpatialMaterial {
         for (uint i = 0; i < cascade_count; ++i) {
             float4 scales = map_scales[i];
             float3 coords = float3(g.UV * scales.xy, float(i));
-            float ppm = map_size * min(scales.x, scales.y); // pixels per meter
             float tile = 1.0 / max(min(scales.x, scales.y), 1e-6);
             float fade = 1.0 - smoothstep(cascade_fade_start, fade_end, dist / tile);
 
-            float footprint = max(length(ddx(coords.xy)), length(ddy(coords.xy))) * map_size; // texels per pixel
+            // footprint is in texels per pixel. alias_fade is 1 when the map is
+            // magnified (near) and 0 when it is heavily minified (far), so use
+            // bicubic near the camera and bilinear far away.
+            float footprint = max(length(ddx(coords.xy)), length(ddy(coords.xy))) * map_size;
             float alias_fade = 1.0 - smoothstep(1.0, 3.0, footprint);
+            float linear_mix = saturate(1.0 - alias_fade);
 
-            float3 grad = lerp(texture_bicubic(normal_map, sampler, coords), normal_map.Sample(sampler, coords), min(1.0, ppm * 0.1)).xyw;
+            float3 grad = lerp(texture_bicubic(normal_map, sampler, coords), normal_map.Sample(sampler, coords), linear_mix).xyw;
             gradient += grad * float3(scales.ww, 1.0) * fade;
         }
 
+        // The upstream shader fades normals/foam with exp(-dist*0.0175). At this
+        // world scale that would flatten detail beyond a few hundred metres; the
+        // per-cascade fade above already removes detail before it aliases.
         gradient *= normal_strength;
         float3 N = normalize(float3(-gradient.x, 1.0, -gradient.y));
 

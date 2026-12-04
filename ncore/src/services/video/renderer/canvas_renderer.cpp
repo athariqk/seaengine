@@ -139,9 +139,9 @@ void CanvasRenderer::render( const RenderTarget& p_target, const FrameInfo& p_fr
             .model_matrix_col1 = Vec4f( cmd->item->transform.col1 ),
             .model_matrix_col2 = Vec4f( cmd->item->transform.col2 )
         };
-        const RID canvas_push_binding = storage->get_canvas_PC_binding();
+        const RID canvas_push_binding = storage->get_canvas_ic_binding();
         gfx_api->set_inline_constants(
-            canvas_push_binding, RenderStorage::SHADER_INSTANCE_VARNAME, &instance, 0,
+            canvas_push_binding, RenderStorage::SHADER_INSTANCE_VARNAME, &instance, gfx::ShaderStage::VERTEX, 0,
             RenderStorage::CANVAS_PUSH_CONSTANT_UINTS
         );
 
@@ -175,9 +175,9 @@ void CanvasRenderer::shutdown()
     end_frame();
 
     if (vbo.is_valid())
-        gfx_api->destroy_rid( vbo );
+        gfx_api->free( vbo );
     if (ibo.is_valid())
-        gfx_api->destroy_rid( ibo );
+        gfx_api->free( ibo );
     vbo      = RID::INVALID;
     ibo      = RID::INVALID;
     vbo_size = 0;
@@ -313,7 +313,7 @@ void CanvasRenderer::ensure_vertex_buffer( uint32_t p_needed_verts )
     desc.cpu_access_mask = gfx::ResourceCpuAccessFlags::WRITE;
     desc.bind_mask       = gfx::ResourceBindFlags::VERTEX_BUFFER;
 
-    gfx_api->destroy_rid( vbo );
+    gfx_api->free( vbo );
 
     vbo      = gfx_api->buffer_create( desc );
     vbo_size = new_capacity;
@@ -336,7 +336,7 @@ void CanvasRenderer::ensure_index_buffer( uint32_t p_needed_ids )
     desc.cpu_access_mask = gfx::ResourceCpuAccessFlags::WRITE;
     desc.bind_mask       = gfx::ResourceBindFlags::INDEX_BUFFER;
 
-    gfx_api->destroy_rid( ibo );
+    gfx_api->free( ibo );
 
     ibo      = gfx_api->buffer_create( desc );
     ibo_size = new_capacity;

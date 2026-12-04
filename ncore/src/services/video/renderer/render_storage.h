@@ -89,32 +89,33 @@ public:
      *
      * The returned RID owns one RHI shader object per stage.
      *
-     * Destroy it with destroy_rid() when the program is no longer used.
+     * Destroy it with free() when the program is no longer used.
      */
     RID shader_program_create( const ShaderProgramDesc& p_desc );
 
     /**
-     * @brief Create the binding and mapping of a resource set.
+     * @brief Create the binding and mapping of a uniform set.
      *
-     * A resource set is associated with a particular shader program on a specific binding set.
-     */
-    RID resource_set_create( RID p_shader, gfx::BindingSet p_set, Span<const gfx::ResourceMappingEntry> p_resources );
-    /**
-     * @brief Rebind an existing resource set to new resources.
+     * A uniform set is associated with a particular shader program on a specific binding set.
      *
-     * The resource entry count and kinds must match the original set.
+     * NOTE: currently includes all of the shader's reflected bindable parameters at `p_set`.
      */
-    void resource_set_update( RID p_resource_set, Span<const gfx::ResourceMappingEntry> p_resources );
+    RID uniform_set_create( RID p_shader, gfx::BindingSet p_set, Span<const gfx::ResourceMappingEntry> p_uniforms );
     /**
-     * @brief Get the resource signature RID for a given resource set.
+     * @brief Rebind an existing uniform set to new uniforms.
      *
-     * Used to include additional signatures in PSO creation.
+     * The uniform entry count and kinds must match the original set.
      */
-    RID resource_set_get_signature( RID p_resource_set );
+    void uniform_set_update( RID p_uniform_set, Span<const gfx::ResourceMappingEntry> p_uniforms );
     /**
-     * @brief Commit this resource set to the device context.
+     * @brief Commit this uniform set to the device context.
      */
-    void resource_set_bind( RID p_resource_set );
+    void uniform_set_bind( RID p_uniform_set );
+
+    void set_inline_constants(
+        RID p_uniform_set, const char* name, const void* data, gfx::ShaderStage p_stages, uint32_t p_offset_uints,
+        uint32_t p_count_uints
+    );
 
     RID get_render_pipeline_or_create( const PSOKey& key );
     /**
@@ -122,9 +123,9 @@ public:
      */
     RID get_compute_pipeline_or_create( const PSOKey& key );
     /**
-     * @brief Create-or-get a compute pipeline for a shader program and its resource sets.
+     * @brief Create-or-get a compute pipeline for a shader program and its uniform sets.
      */
-    RID compute_pipeline_create( RID p_shader, Span<const RID> p_resource_sets );
+    RID compute_pipeline_create( RID p_shader, Span<const RID> p_uniform_sets );
 
     struct alignas( 16 ) SceneData {
         uint32_t render_width;
@@ -212,15 +213,15 @@ public:
      */
     uint16_t mesh_get_active_layer( RID p_gpu_mesh );
 
-    RID get_spatial_PC_binding();
-    RID get_canvas_PC_binding();
+    RID get_spatial_ic_binding();
+    RID get_canvas_ic_binding();
 
-    bool is_rid_owned( RID rid );
-    bool destroy_rid( RID rid );
+    bool owns( RID rid );
+    bool free( RID rid );
     /**
-     * @brief Commit all deferred destroy_rid(RID) calls.
+     * @brief Commit all deferred free(RID) calls.
      */
-    void flush_pending_destroys();
+    void flush_pending_frees();
 
     /**
      * @brief Drain pools and mark the current device generation as gone.
@@ -280,7 +281,7 @@ private:
         // dynamic-rendering rules require the pipeline's declared depth format to match the render pass.
         RID pso_flat;
         PSOKey pso_key_flat;
-        RID material_res_set;            // resource set for BINDING_SET_MATERIAL
+        RID material_uset;               // resource set for BINDING_SET_MATERIAL
         bool has_push_constants = false; // shader declares a [[vk::push_constant]] block
         // Shader declares g_Scene and/or g_LightEnv: its PSO carries the combined
         // set-0 globals signature and material_bind commits the globals SRB.
@@ -305,30 +306,30 @@ private:
     /**
      * @brief A shader's resource (uniform) set.
      */
-    struct ResourceSet {
+    struct UniformSet {
         RID shader;
         RID signature;
         RID mapping;
         RID binding;
         uint16_t set = 0;
-        DynamicArray<gfx::ResourceType> slot_kinds;
+        DynamicArray<gfx::ResourceMappingEntry> mapped_entries;
         GfxInterface* gfx_api;
 
-        ResourceSet( GfxInterface* p_gfx_api ) : gfx_api( p_gfx_api ) {}
-        ~ResourceSet();
+        UniformSet( GfxInterface* p_gfx_api ) : gfx_api( p_gfx_api ) {}
+        ~UniformSet();
     };
 
-    struct ResSignatureKey {
+    struct RSKey {
         RID shader_rid;
         uint16_t set;
 
-        bool operator==( const ResSignatureKey& o ) const;
+        bool operator==( const RSKey& o ) const;
     };
     /**
      * @brief Only hashes the owning shader.
      */
-    struct ResSignatureKeyHasher {
-        std::size_t operator()( const ResSignatureKey& p ) const;
+    struct RSKeyHasher {
+        std::size_t operator()( const RSKey& p ) const;
     };
 
     /**
@@ -367,19 +368,22 @@ private:
     uint32_t device_revision = 1;
 
     HashMap<PSOKey, RID, PSOKeyHasher> pso_cache;
-    HashMap<ResSignatureKey, RID, ResSignatureKeyHasher> res_signature_cache;
-    RIDPool<ResourceSet> resource_sets;
+    HashMap<RSKey, RID, RSKeyHasher> rs_cache; // resource signature cache
+
+    RIDPool<UniformSet> uniform_sets;
     RIDPool<ShaderProgramData> shader_programs;
     RIDPool<MaterialData> materials;
     RIDPool<GPUMesh> meshes;
-    HashSet<RID> pending_destroys;
+
+    HashSet<RID> compute_psos;
+    HashSet<RID> pending_frees;
 
     // Combined set-0 "globals" resource set: g_LightEnv (PIXEL CB) and g_Scene
     // (VS_PS CB) share a single Diligent signature/SRB, so a material/PSO switch
     // costs one CommitShaderResources instead of one per uniform block.
     RID scene_data_ubo;
     RID light_env_ubo;
-    RID global_uniforms_res_set;
+    RID globals_uset;
     // shadow of the last upload so scene_data_update can skip no-op rewrites
     SceneData last_scene_data{};
     bool is_scene_data_valid = false;

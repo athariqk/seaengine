@@ -124,7 +124,7 @@ void InspectorPanel::draw_node( nc::Scene& p_scene, nc::Node& p_selected )
 
         // ---- card header: title | [active] [...] ------------------------------
         char title[96];
-        nc::types::prettify_type_name( type->name, title, sizeof title );
+        nc::types::prettify_var_name( type->name, title, sizeof title );
 
         ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2( 8.0f, 6.0f ) );
         const bool open =
@@ -272,7 +272,7 @@ void InspectorPanel::draw_add_component( nc::Node& p_node )
             }
 
             char label[96];
-            nc::types::prettify_type_name( type->name, label, sizeof label );
+            nc::types::prettify_var_name( type->name, label, sizeof label );
             ImGui::PushID( i );
             const bool sel = i == add_cursor;
             if (ImGui::Selectable( label, sel ))

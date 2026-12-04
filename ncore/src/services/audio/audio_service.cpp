@@ -57,7 +57,7 @@ void AudioService::play_sound( RID stream_rid )
     }
 }
 
-void AudioService::destroy_rid( RID handle )
+void AudioService::free( RID handle )
 {
     if (auto entry = pImpl->sounds.get( handle )) {
         SDL_DestroyAudioStream( entry->stream );

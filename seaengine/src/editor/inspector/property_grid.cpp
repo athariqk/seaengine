@@ -365,7 +365,7 @@ bool PropertyGrid::draw_field(
         return false;
 
     char label[96];
-    nc::types::prettify_type_name( f.name, label, sizeof label );
+    nc::types::prettify_var_name( f.name, label, sizeof label );
 
     ImGui::PushID( f.name.data(), f.name.data() + f.name.size() );
 
@@ -537,7 +537,7 @@ bool PropertyGrid::draw_record( const char* label, const nc::TypedPtr& v, int de
 
     const bool open = begin_tree_row( label, depth, depth == 0 ? ImGuiTreeNodeFlags_DefaultOpen : 0 );
     char type_name[64];
-    nc::types::prettify_type_name( rec->name ? rec->name : "", type_name, sizeof type_name );
+    nc::types::prettify_var_name( rec->name ? rec->name : "", type_name, sizeof type_name );
     ImGui::TextDisabled( "%s", type_name );
 
     return open ? draw_record_body( v, depth + 1 ) : false;

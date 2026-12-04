@@ -100,7 +100,7 @@ RID Mesh::prepare( Scene& p_scene )
 void Mesh::release()
 {
     if (is_prepared_alive( renderer, prepared_rid, service_revision ))
-        renderer->destroy_rid( prepared_rid );
+        renderer->free( prepared_rid );
     prepared_rid = RID::INVALID;
     renderer     = nullptr;
 }
@@ -191,13 +191,13 @@ static constexpr Array<uint32_t, 36> CUBE_INDICES = {
     // Front Face (Z = -1)
     2, 0, 1, 2, 3, 0,
     // Bottom Face (Y = -1)
-    6, 4, 5, 6, 7, 4,
+    5, 4, 6, 4, 7, 6,
     // Right Face (X = +1)
-    10, 8, 9, 10, 11, 8,
+    9, 8, 10, 8, 11, 10,
     // Top Face (Y = +1)
-    14, 12, 13, 14, 15, 12,
+    13, 12, 14, 12, 15, 14,
     // Left Face (X = -1)
-    18, 16, 17, 18, 19, 16,
+    17, 16, 18, 16, 19, 18,
     // Back Face (Z = +1)
     22, 20, 21, 22, 23, 20
 };

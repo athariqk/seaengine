@@ -79,7 +79,7 @@ RID Image::prepare( Scene& p_scene )
 void Image::release()
 {
     if (is_prepared_alive( renderer, prepared_rid, service_revision ))
-        renderer->destroy_rid( prepared_rid );
+        renderer->free( prepared_rid );
     prepared_rid = RID::INVALID;
     renderer     = nullptr;
 }

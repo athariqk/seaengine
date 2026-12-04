@@ -25,6 +25,7 @@ public:
 private:
     void create_environment();
     void create_water( nc::Node* p_camera );
+    void create_reference_object();
 
 private:
     bool editor_mode  = false;

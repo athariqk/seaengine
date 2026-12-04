@@ -152,7 +152,9 @@ void PerformancePanel::draw_contents( nc::Scene& p_scene )
     if (nc::GfxInterface* gfx = renderer->get_graphics_api()) {
         const nc::GfxInterface::Stats gfx_stats = gfx->get_stats();
 
-        ImGui::Text( "GPU %.2f ms", gfx_stats.gpu_duration_ms );
+        ImGui::Text( "GPU frame    %.2f ms", gfx_stats.frame_gpu_ms );
+        ImGui::TextDisabled( "  compute    %.2f ms", gfx_stats.compute_gpu_ms );
+        ImGui::TextDisabled( "  graphics   %.2f ms", gfx_stats.gpu_duration_ms );
 
         char tri[32] = {};
         char vtx[32] = {};

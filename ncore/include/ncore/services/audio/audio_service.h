@@ -24,7 +24,7 @@ public:
     RID create_stream( const AudioStreamDesc& p_desc );
     void play_sound( RID stream_rid );
 
-    void destroy_rid( RID handle );
+    void free( RID handle );
 
 private:
     struct Impl;

@@ -21,7 +21,7 @@ struct WaterMeshDesc {
     float base_spacing   = 3.5f;      // quad size of level 0
     float horizon        = 450000.0f; // half extent to reach when levels == 0
     float far_extent     = 1.0e6f;
-    uint32_t chunk_cells = 0;         // create_water_clipmap: quads per chunk side per level (0 = one chunk per level)
+    uint32_t chunk_cells = 0;         // vertex-generation block size in quads per level (0 = one block per level)
 };
 
 /**

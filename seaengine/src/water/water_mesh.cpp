@@ -45,7 +45,7 @@ ClipmapDesc sanitize( WaterMeshDesc const& desc_in )
     uint32_t levels = desc_in.levels;
     if (levels == 0) {
         levels      = 1;
-        float reach = static_cast<float>( d.half ) * d.base_spacing * 0.5f;
+        float reach = static_cast<float>( d.half ) * d.base_spacing;
         while (reach < desc_in.horizon && levels < MAX_LEVELS) {
             reach *= 2.0f;
             ++levels;
@@ -65,7 +65,7 @@ struct LevelGeom {
 LevelGeom level_geom( ClipmapDesc const& d, uint32_t L )
 {
     LevelGeom g{};
-    g.sp       = std::ldexp( d.base_spacing, static_cast<int>( L ) - 1 );
+    g.sp       = std::ldexp( d.base_spacing, static_cast<int>( L ) );
     g.half_ext = static_cast<float>( d.half ) * g.sp;
     g.has_hole = L > 0;
 
@@ -208,9 +208,10 @@ nc::Ref<nc::Mesh> create_water_clipmap( WaterMeshDesc const& desc_in )
 {
     const ClipmapDesc d = sanitize( desc_in );
 
-    // Chunk block size in cells. Clamp to a divisor of `cells` so blocks tile
-    // the level exactly; `chunk_cells == 0` (or unusable) falls back to one
-    // chunk per level, which still culls per-level.
+    // Vertex-generation block size in cells. Clamp to a divisor of `cells` so
+    // blocks tile the level exactly. Blocks currently only bound vertex
+    // deduplication; they are not separate draw/cull units (Mesh layers are not
+    // populated here).
     uint32_t block = desc_in.chunk_cells ? std::max( 4u, desc_in.chunk_cells ) : d.cells;
     block          = std::min( block, d.cells );
     while (block > 4 && ( d.cells % block ) != 0)

@@ -1,20 +1,15 @@
 // Unpack IFFT outputs into displacement and normal/foam maps.
 // Port of GodotOceanWaves fft_unpack.glsl
 
+#include "water_common.slang"
+
 static const uint TILE_SIZE = 16;
-static const uint NUM_SPECTRA = 4;
-static const uint MAX_MAP_SIZE = 512;
 
 RWTexture2DArray<float4> displacement_map;
 RWTexture2DArray<float4> normal_map;
 RWStructuredBuffer<float2> fft_buffer;
 
-cbuffer FftUnpackCB {
-    uint cascade_index;
-    float whitecap;
-    float foam_grow_rate;
-    float foam_decay_rate;
-};
+[[vk::push_constant]] ConstantBuffer<FftUnpack> g_Input;
 
 uint data_index(uint cascade, uint pingpong, uint layer, uint y, uint x, uint map_size)
 {
@@ -33,12 +28,12 @@ void CSMain(uint3 global_id : SV_DispatchThreadID)
     if (global_id.x >= MAX_MAP_SIZE || global_id.y >= MAX_MAP_SIZE)
         return;
 
-    int3 id = int3(int(global_id.x), int(global_id.y), int(cascade_index));
+    int3 id = int3(int(global_id.x), int(global_id.y), int(g_Input.cascade_index));
 
     // ifftshift factor
     float sign_shift = -2.0 * float((global_id.x & 1) ^ (global_id.y & 1)) + 1.0;
 
-    uint i0 = data_index(cascade_index, 1, 0, global_id.y, global_id.x, MAX_MAP_SIZE);
+    uint i0 = data_index(g_Input.cascade_index, 1, 0, global_id.y, global_id.x, MAX_MAP_SIZE);
     const uint layer_stride = MAX_MAP_SIZE * MAX_MAP_SIZE;
     float2 s0 = fft_buffer[i0];
     float2 s1 = fft_buffer[i0 + layer_stride];
@@ -55,10 +50,10 @@ void CSMain(uint3 global_id : SV_DispatchThreadID)
     float dhz_dx = s3.y * sign_shift;
 
     float jacobian = (1.0 + dhx_dx) * (1.0 + dhz_dz) - dhz_dx * dhz_dx;
-    float foam_factor = max(0.0, whitecap - jacobian);   // == -min(0, jacobian - whitecap)
+    float foam_factor = max(0.0, g_Input.whitecap - jacobian); // == -min(0, jacobian - whitecap)
     float foam = normal_map[id].a;
-    foam *= exp(-foam_decay_rate);
-    foam += foam_factor * foam_grow_rate;
+    foam *= exp(-g_Input.foam_decay_rate);
+    foam += foam_factor * g_Input.foam_grow_rate;
     foam = saturate(foam);
 
     float2 gradient = float2(dhy_dx, dhy_dz) / (1.0 + abs(float2(dhx_dx, dhz_dz)));

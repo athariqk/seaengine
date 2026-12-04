@@ -683,8 +683,10 @@ void SlangModuleCompiler::reflect_fields(
         // unwrap arrays to inspect the element kind, but remember we saw one
         auto element_type_layout = field_type;
         uint32_t array_size      = 1;
+        size_t stride            = field_type->getStride();
         if (field_kind == slang::TypeReflection::Kind::Array) {
-            array_size          = static_cast<uint32_t>( field_type->getElementCount() );
+            array_size = static_cast<uint32_t>( field_type->getElementCount() );
+            stride     = field_type->getElementStride( SlangParameterCategory::SLANG_PARAMETER_CATEGORY_UNIFORM );
             element_type_layout = field_type->getElementTypeLayout();
             field_kind          = element_type_layout ? element_type_layout->getKind() : field_kind;
         }
@@ -732,7 +734,7 @@ void SlangModuleCompiler::reflect_fields(
         out.base_name      = raw_name;
         out.offset         = base_offset + static_cast<uint32_t>( field->getOffset() );
         out.size           = static_cast<uint32_t>( field_type->getSize() );
-        out.stride         = field_type->getStride();
+        out.stride         = stride;
         out.type           = translate_slang_type( field_type->getType() );
         out.array_size     = array_size;
         read_field_ui_attrs( field->getVariable(), out );

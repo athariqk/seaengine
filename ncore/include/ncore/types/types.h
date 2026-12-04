@@ -74,7 +74,7 @@ namespace nc::types {
  *
  * For example: "nc::foo::MyClassType" -> "My Class Type".
  */
-NCAPI void prettify_type_name( StringView p_input, char* p_output, size_t p_size );
+NCAPI void prettify_var_name( StringView p_input, char* p_output, size_t p_size );
 
 NCAPI String get_base_type_name( const String& p_input );
 

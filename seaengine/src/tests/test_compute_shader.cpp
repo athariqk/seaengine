@@ -70,16 +70,16 @@ void hello_world_compute_shader( nc::Scene& scene )
 
     renderer->get_graphics_api()->set_queue( GpuQueue::COMPUTE );
     renderer->get_graphics_api()->set_context_state( false );
-    gfx::ResourceMappingEntry shader_resource_entries[3] = {
+    gfx::ResourceMappingEntry shader_uniforms[3] = {
         { "buffer0", gfx::ResourceType::BUFFER_SRV, buffer0 },
         { "buffer1", gfx::ResourceType::BUFFER_SRV, buffer1 },
         { "result", gfx::ResourceType::BUFFER_UAV, result },
     };
-    auto set         = renderer->resource_set_create( hello_world_rid, 0, shader_resource_entries );
+    auto set         = renderer->uniform_set_create( hello_world_rid, 0, shader_uniforms );
     auto compute_pso = renderer->compute_pipeline_create( hello_world_rid, { &set, 1 } );
 
     renderer->compute_pipeline_bind( compute_pso );
-    renderer->resource_set_bind( set );
+    renderer->uniform_set_bind( set );
     renderer->compute_dispatch( 1, 1, 1 );
     renderer->get_graphics_api()->set_queue( GpuQueue::TRANSFER );
     renderer->buffer_blit( result, staging );

@@ -13,7 +13,8 @@
 namespace sea::editor {
 
 SceneTreePanel::SceneTreePanel( EditorSelection& p_selection ) :
-    EditorPanel( "Scene Tree", DockSlot::LEFT_UPPER ), selection( p_selection )
+    EditorPanel( "Scene Tree", DockSlot::LEFT_UPPER ),
+    selection( p_selection )
 {}
 
 void SceneTreePanel::draw_contents( nc::Scene& p_scene )
@@ -71,8 +72,8 @@ void SceneTreePanel::draw_node( nc::Node& node, nc::Scene& p_scene )
 
     ImGui::PushID( static_cast<int>( node.get_id() ) );
 
-    ImGuiTreeNodeFlags flags =
-        ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_DrawLinesFull;
+    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick |
+                               ImGuiTreeNodeFlags_DrawLinesFull | ImGuiTreeNodeFlags_DefaultOpen;
     if (node.get_child_count() == 0)
         flags |= ImGuiTreeNodeFlags_Leaf;
     if (node.get_id() == selection.get_selected_eid())

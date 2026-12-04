@@ -84,7 +84,11 @@ private:
     void dispatch_cascade( nc::RenderService& renderer, uint32_t cascade_index, nc::Span<WaveCascadeParams> cascades );
     void write_cb( nc::RenderService& renderer, nc::RID buffer, const void* data, size_t size );
 
-    bool initialized        = false;
+    static constexpr const char* PUSH_CONSTANT_VARNAME = "g_Input";
+
+private:
+    bool initialized = false;
+
     uint32_t map_size       = 0;
     uint32_t num_cascades   = 0;
     uint32_t num_fft_stages = 0;
@@ -92,20 +96,13 @@ private:
     nc::RID spectrum;
     nc::RID displacement_map;
     nc::RID normal_map;
-
     nc::RID fft_buffer;
 
-    nc::RID cb_spectrum_compute;
-    nc::RID cb_spectrum_modulate;
-    nc::RID cb_cascade_index;
-    nc::RID cb_map_size;
-    nc::RID cb_fft_unpack;
-
-    nc::RID set_spectrum_compute;
-    nc::RID set_spectrum_modulate;
-    nc::RID set_fft_compute;
-    nc::RID set_transpose;
-    nc::RID set_fft_unpack;
+    nc::RID uniform_set_spectrum;
+    nc::RID uniform_set_modulate;
+    nc::RID uniform_set_fft;
+    nc::RID uniform_set_transpose;
+    nc::RID uniform_set_fft_unpack;
 
     nc::RID pso_spectrum_compute;
     nc::RID pso_spectrum_modulate;

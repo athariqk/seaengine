@@ -115,7 +115,7 @@ void register_gui_plugin( nc::Scene& scene )
             for (ImTextureData* tex : io.Textures) {
                 if (tex->BackendUserData) {
                     nc::RID rid( static_cast<uint64_t>( reinterpret_cast<uintptr_t>( tex->BackendUserData ) ) );
-                    vid->renderer->destroy_rid( rid );
+                    vid->renderer->free( rid );
                 }
                 tex->BackendUserData = nullptr;
                 tex->SetTexID( ImTextureID_Invalid );
@@ -123,7 +123,7 @@ void register_gui_plugin( nc::Scene& scene )
             }
 
             if (state->canvas_item)
-                vid->renderer->destroy_rid( state->canvas_item );
+                vid->renderer->free( state->canvas_item );
 
             state->canvas_material = nullptr;
 
@@ -328,7 +328,7 @@ void register_gui_plugin( nc::Scene& scene )
                     }
                     case ImTextureStatus_WantDestroy: {
                         nc::RID rid( reinterpret_cast<uintptr_t>( tex->BackendUserData ) );
-                        vid->renderer->destroy_rid( rid );
+                        vid->renderer->free( rid );
                         tex->BackendUserData = nullptr;
                         tex->SetTexID( ImTextureID_Invalid );
                         tex->SetStatus( ImTextureStatus_Destroyed );

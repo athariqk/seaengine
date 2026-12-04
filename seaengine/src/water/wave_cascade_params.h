@@ -51,11 +51,13 @@ NC_COMPONENT( WaterSimComponent )
     NC_PROPERTY() float cascade_fade_start = 2.0f;
     NC_PROPERTY() float cascade_fade_end   = 10.0f;
 
+	NC_PROPERTY() float time_scale = 1.0f;
+
     // for the ON_SET observer to re-apply the cascade parameters whenever they change.
     Ref<Material> material;
 };
 
-struct alignas( 16 ) SpectrumComputeCB {
+struct alignas( 16 ) SpectrumComputeData {
     int32_t seed_x;
     int32_t seed_y;
     float tile_length_x;
@@ -74,7 +76,7 @@ struct alignas( 16 ) SpectrumComputeCB {
     uint32_t _pad2;
 };
 
-struct alignas( 16 ) SpectrumModulateCB {
+struct alignas( 16 ) SpectrumModulateData {
     float tile_length_x;
     float tile_length_y;
     float depth;
@@ -85,25 +87,29 @@ struct alignas( 16 ) SpectrumModulateCB {
     uint32_t _pad2;
 };
 
-struct alignas( 16 ) CascadeIndexCB {
+struct alignas( 16 ) CascadeIndexData {
     uint32_t cascade_index;
     uint32_t _pad0;
     uint32_t _pad1;
     uint32_t _pad2;
 };
 
-struct alignas( 16 ) MapSizeCB {
+struct alignas( 16 ) MapSizeData {
     uint32_t map_size;
     uint32_t _pad0;
     uint32_t _pad1;
     uint32_t _pad2;
 };
 
-struct alignas( 16 ) FftUnpackCB {
+struct alignas( 16 ) FftUnpackData {
     uint32_t cascade_index;
     float whitecap;
     float foam_grow_rate;
     float foam_decay_rate;
+    uint32_t reset_foam;
+    uint32_t _pad0;
+    uint32_t _pad1;
+    uint32_t _pad2;
 };
 
 } // namespace sea
