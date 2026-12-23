@@ -9,7 +9,7 @@
 #include <cstring>
 
 #include <ncore/runtime/components.h>
-#include <ncore/runtime/io/resource.h>
+#include <ncore/services/io/resource.h>
 #include <ncore/runtime/node.h>
 #include <ncore/runtime/scene.h>
 

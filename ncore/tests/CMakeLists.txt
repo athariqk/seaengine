@@ -1,8 +1,10 @@
 set(KERNEL_TESTS
-    include/ncore/core/memory.cpp include/ncore/core/collection.cpp
-    include/ncore/core/reference.cpp)
+    include/ncore/foundation/memory.cpp include/ncore/foundation/collection.cpp
+    include/ncore/foundation/reference.cpp)
 
-add_executable(ncore_test main.cpp ${KERNEL_TESTS})
+set(OBJECT_TESTS include/ncore/services/io/text_serialization.cpp)
+
+add_executable(ncore_test main.cpp ${KERNEL_TESTS} ${OBJECT_TESTS})
 
 target_link_libraries(ncore_test PRIVATE Catch2::Catch2 ncore)
 

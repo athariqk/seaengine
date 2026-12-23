@@ -6,9 +6,9 @@
 #pragma once
 
 #include <ncore/app_context.h>
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/runtime/ecs/ecs_component.h>
-#include <ncore/runtime/io/resource_loader.h>
+#include <ncore/services/io/resource_loader.h>
 #include <ncore/runtime/resources/material.h>
 #include <ncore/runtime/resources/mesh.h>
 #include <ncore/services/io/input_service.h>

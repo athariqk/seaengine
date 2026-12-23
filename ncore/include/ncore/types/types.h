@@ -8,8 +8,9 @@
 #include <cstdint>
 #include <utility>
 
-#include <ncore/core/typedefs.h>
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
+#include <ncore/foundation/string.h>
+#include <ncore/foundation/typedefs.h>
 
 // C++ reflection schema inspired by Arvid Gerstmann's metareflect:
 // https://github.com/Leandros/metareflect
@@ -124,7 +125,7 @@ constexpr auto type_name_array()
     constexpr auto raw = function.substr( start, ( end - start ) );
 
     // MSVC __FUNCSIG__ prepends "class " or "struct " to user types.
-    // Strip it so type_id<T>() hashes the same string cppreflector hashes.
+    // Strip it so type_id<T>() hashes the same string ncore-reflector hashes.
     constexpr bool has_class  = raw.size() > 6 && raw.substr( 0, 6 ) == "class ";
     constexpr bool has_struct = raw.size() > 7 && raw.substr( 0, 7 ) == "struct ";
     constexpr auto name       = has_class ? raw.substr( 6 ) : has_struct ? raw.substr( 7 ) : raw;

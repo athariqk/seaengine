@@ -16,9 +16,9 @@
 
 namespace nc {
 
-Scene::Scene() : res_loader( *this ) {}
+Scene::Scene() = default;
 
-void Scene::on_enter()
+void Scene::on_ready()
 {
     register_core_plugin( *this );
     register_video_plugin( *this );
@@ -28,26 +28,24 @@ void Scene::on_enter()
 
     bootstrap_default_systems();
 
-    ensure_root_node_exists_();
-    on_ready();
-    ecs_world.finalize_ordering();
-}
+    ensure_root_node_exists();
 
-void Scene::on_ready() {}
+    _ecs_world.finalize_ordering();
+}
 
 bool Scene::on_fixed_update( double p_delta )
 {
     // TODO: run ecs in fixed-update pipeline
-    return wants_to_quit;
+    return _wants_to_quit;
 }
 
 bool Scene::on_variable_update( double p_delta )
 {
     NC_ZONE_COLOR( "Scene::on_variable_update", NC_COLOR_ECS )
-    process_pending_tasks_();
-    process_pending_node_deletions_();
-    ecs_world.progress( p_delta );
-    return wants_to_quit;
+    process_pending_tasks();
+    process_pending_node_deletions();
+    _ecs_world.progress( p_delta );
+    return _wants_to_quit;
 }
 
 void Scene::on_exit()
@@ -58,13 +56,13 @@ void Scene::on_exit()
 
 Node* Scene::root()
 {
-    ensure_root_node_exists_();
-    return root_node;
+    ensure_root_node_exists();
+    return _root_node;
 }
 
 bool Scene::is_node_valid( Node* p_node )
 {
-    return p_node && node_pool.is_valid( p_node ) && !pending_node_deletions.contains( p_node );
+    return p_node && _node_pool.is_valid( p_node ) && !_pending_node_deletions.contains( p_node );
 }
 
 Node* Scene::get_node_from_entity( EcsEntity p_entity )
@@ -72,38 +70,38 @@ Node* Scene::get_node_from_entity( EcsEntity p_entity )
     if (p_entity == 0 || p_entity == INVALID_ENTITY_ID)
         return nullptr;
 
-    auto world = reinterpret_cast<ecs_world_t*>( ecs_world.get_native_handle() );
+    auto world = reinterpret_cast<ecs_world_t*>( _ecs_world.get_native_handle() );
     if (!ecs_is_alive( world, p_entity ))
         return nullptr;
 
-    auto ref_id = ecs_world.resolve_component<NodeRefComponent>();
+    auto ref_id = _ecs_world.resolve_component<NodeRefComponent>();
     auto ref    = static_cast<const NodeRefComponent*>( ecs_get_id( world, p_entity, ref_id ) );
     if (!ref || !ref->node)
         return nullptr;
 
-    return node_pool.is_valid( ref->node ) ? ref->node : nullptr;
+    return _node_pool.is_valid( ref->node ) ? ref->node : nullptr;
 }
 
 void Scene::queue_destroy_node( Node* p_node )
 {
-    pending_node_deletions.insert( p_node );
+    _pending_node_deletions.insert( p_node );
 }
 
 String Scene::generate_node_name()
 {
-    const auto formatted = std::format( "Node {}", ++node_name_counter );
+    const auto formatted = std::format( "Node {}", ++_node_name_counter );
     return String( formatted.c_str() );
 }
 
 void Scene::queue_task( std::function<void()> p_task )
 {
     if (p_task)
-        pending_tasks.push_back( std::move( p_task ) );
+        _pending_tasks.push_back( std::move( p_task ) );
 }
 
 void Scene::bootstrap_default_systems()
 {
-    ecs_world.system( "Scene_NodeActivenessUpdater" )
+    _ecs_world.system( "Scene_NodeActivenessUpdater" )
         .with<NodeRefComponent>()
         .in( EcsSystemPhase::PRE_UPDATE )
         .each( []( EcsIterState& it ) {
@@ -112,7 +110,7 @@ void Scene::bootstrap_default_systems()
             ecs_enable( world, it.entity(), ref->node->active );
         } );
 
-    ecs_world.system( "Scene_ComponentActivenessUpdater" )
+    _ecs_world.system( "Scene_ComponentActivenessUpdater" )
         .with<NodeRefComponent>()
         .in( EcsSystemPhase::PRE_UPDATE )
         .each( []( EcsIterState& it ) {
@@ -124,7 +122,7 @@ void Scene::bootstrap_default_systems()
             }
         } );
 
-    ecs_world.system( "Scene_Transform2D_Root" )
+    _ecs_world.system( "Scene_Transform2D_Root" )
         .in( EcsSystemPhase::UPDATE )
         .with<Transform2DComponent>()
         .without<Transform2DComponent>()
@@ -134,7 +132,7 @@ void Scene::bootstrap_default_systems()
             self->global = self->to_matrix();
         } );
 
-    ecs_world.system( "Scene_Transform2D" )
+    _ecs_world.system( "Scene_Transform2D" )
         .in( EcsSystemPhase::UPDATE )
         .with<Transform2DComponent>()
         .with<Transform2DComponent>()
@@ -146,7 +144,7 @@ void Scene::bootstrap_default_systems()
             self->global = self->parent_contrib( parent->global ) * self->to_matrix();
         } );
 
-    ecs_world.system( "Scene_Transform3D_Root" )
+    _ecs_world.system( "Scene_Transform3D_Root" )
         .in( EcsSystemPhase::UPDATE )
         .with<Transform3DComponent>()
         .without<Transform3DComponent>()
@@ -156,7 +154,7 @@ void Scene::bootstrap_default_systems()
             self->global = self->to_matrix();
         } );
 
-    ecs_world.system( "Scene_Transform3D" )
+    _ecs_world.system( "Scene_Transform3D" )
         .in( EcsSystemPhase::UPDATE )
         .with<Transform3DComponent>()
         .with<Transform3DComponent>()
@@ -169,7 +167,7 @@ void Scene::bootstrap_default_systems()
             self->global = self->parent_contrib( parent->global ) * self->to_matrix();
         } );
 
-    ecs_world.system( "Scene_Transform3D_Constrained" )
+    _ecs_world.system( "Scene_Transform3D_Constrained" )
         .in( EcsSystemPhase::UPDATE )
         .with<Transform3DComponent, Constraints3DComponent>()
         .with<Transform3DComponent>()
@@ -184,70 +182,70 @@ void Scene::bootstrap_default_systems()
         } );
 }
 
-void Scene::ensure_root_node_exists_()
+void Scene::ensure_root_node_exists()
 {
-    if (root_node)
+    if (_root_node)
         return;
 
-    root_node              = node_pool.acquire();
-    root_node->scene       = this;
-    root_node->node_pool   = &node_pool;
-    root_node->internal_id = ecs_world.entity( "RootNode" )
-                                 .add<NodeRefComponent>( NodeRefComponent{ .node = root_node } )
-                                 .add<RootNodeTag>()
-                                 .build();
+    _root_node              = _node_pool.acquire();
+    _root_node->scene       = this;
+    _root_node->node_pool   = &_node_pool;
+    _root_node->internal_id = _ecs_world.entity( "RootNode" )
+                                  .add<NodeRefComponent>( NodeRefComponent{ .node = _root_node } )
+                                  .add<RootNodeTag>()
+                                  .build();
 
-    NC_LOG_TRACE( "Root node was missing but is now created with entity ID {}", root_node->internal_id );
+    NC_LOG_TRACE( "Root node was missing but is now created with entity ID {}", _root_node->internal_id );
 }
 
 namespace {
 
 // Children first: destroying a parent's entity takes its children with it.
-void collect_subtree_post_order( Node& p_node, DynamicArray<Node*>& out, HashSet<Node*>& seen )
+void collect_subtree_post_order( Node& p_node, DynamicArray<Node*>& p_out, HashSet<Node*>& p_seen )
 {
     for (auto& child : p_node.get_children()) {
-        if (!seen.insert( &child ).second)
+        if (!p_seen.insert( &child ).second)
             continue;
-        collect_subtree_post_order( child, out, seen );
+        collect_subtree_post_order( child, p_out, p_seen );
     }
-    out.push_back( &p_node );
+    p_out.push_back( &p_node );
 }
 
 } // namespace
 
-void Scene::process_pending_tasks_()
+void Scene::process_pending_tasks()
 {
-    if (!pending_tasks.empty()) {
-        auto tasks = std::move( pending_tasks );
-        pending_tasks.clear();
+    if (!_pending_tasks.empty()) {
+        auto tasks = std::move( _pending_tasks );
+        _pending_tasks.clear();
         for (auto& task : tasks)
             task();
     }
 }
 
-void Scene::process_pending_node_deletions_()
+void Scene::process_pending_node_deletions()
 {
     NC_ZONE_COLOR( "Scene::process_pending_node_deletions", NC_COLOR_ECS )
 
-    if (pending_node_deletions.empty())
+    if (_pending_node_deletions.empty())
         return;
 
     DynamicArray<Node*> victims;
     HashSet<Node*> seen;
-    for (auto* node : pending_node_deletions) {
-        if (!node_pool.is_valid( node ) || !seen.insert( node ).second)
+    for (auto* node : _pending_node_deletions) {
+        if (!_node_pool.is_valid( node ) || !seen.insert( node ).second)
             continue;
         collect_subtree_post_order( *node, victims, seen );
     }
-    pending_node_deletions.clear();
+    _pending_node_deletions.clear();
 
     for (auto* node : victims) {
         NC_LOG_DEBUG_C( log::ECS, "Destroying node: Name={} ID={}", node->get_name(), node->internal_id );
         // safe when the node never built a child query: remove_query() no-ops.
-        ecs_world.remove_query( node->child_query.get_name() );
-        if (ecs_world.is_alive( node->get_id() ))
-            ecs_world.destroy_entity( node->get_id() );
-        node_pool.release( node );
+        _ecs_world.remove_query( node->child_query.get_name() );
+        if (_ecs_world.is_alive( node->get_id() ))
+            _ecs_world.destroy_entity( node->get_id() );
+        _node_pool.release( node );
     }
 }
 

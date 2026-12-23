@@ -9,7 +9,7 @@
 
 #include <imgui.h>
 
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/object/object.h>
 
 namespace nc {

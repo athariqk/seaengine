@@ -13,16 +13,16 @@ void register_editor_component_types( nc::Scene& scene )
             world.register_component_type( type );
     };
 
-    reg( nc::TypeDB::find<EditorPlugin>() );
-    reg( nc::TypeDB::find<SelectedTag>() );
-    reg( nc::TypeDB::find<EditorGuiComponent>() );
+    reg( nc::TypeDB::get()->find<EditorPlugin>() );
+    reg( nc::TypeDB::get()->find<SelectedTag>() );
+    reg( nc::TypeDB::get()->find<EditorGuiComponent>() );
 }
 
 bool is_internal_component( const nc::types::TypeInfo* type )
 {
     if (!type)
         return true;
-    if (type == nc::TypeDB::find<nc::NodeRefComponent>() || type == nc::TypeDB::find<SelectedTag>())
+    if (type == nc::TypeDB::get()->find<nc::NodeRefComponent>() || type == nc::TypeDB::get()->find<SelectedTag>())
         return true;
     // editor-only components are not part of the authored scene.
     return type->name && std::strncmp( type->name, "sea::editor", 9 ) == 0;

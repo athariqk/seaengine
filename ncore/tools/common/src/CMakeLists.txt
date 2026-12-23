@@ -1,0 +1,19 @@
+target_sources(ncore-tools
+	PRIVATE
+		"filesystem/watcher.cpp"
+		"hashing/hash.cpp"
+		"resources/compile_database.cpp"
+		"resources/compile_descriptor.cpp"
+		"resources/compiler.cpp"
+		"resources/compiler_context.cpp"
+		"resources/compiler_registry.cpp"
+		"resources/worker_protocol.cpp"
+		"resources/compilers/slang_compiler_base.cpp"
+		"resources/compilers/shader_compiler.cpp"
+		"resources/compilers/material_shader_compiler.cpp"
+		"resources/compilers/stb_image_compiler.cpp"
+		"resources/compilers/stb_image_load.cpp"
+		"resources/compilers/stb_image_impl.cpp"
+		"resources/compilers/stb_cubemap_compiler.cpp"
+		"resources/compilers/truetype_font_compiler.cpp"
+)

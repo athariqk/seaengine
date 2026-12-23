@@ -115,14 +115,14 @@ size_t CubeMap::get_size_bytes() const
     return pixels.size();
 }
 
-RID CubeMap::prepare( Scene& p_scene )
+RID CubeMap::install( AppContext& p_app_ctx )
 {
-    if (is_prepared_alive( renderer, prepared_rid, service_revision ))
-        return prepared_rid;
+    if (is_installed_alive( renderer, _installed_rid, _service_revision ))
+        return _installed_rid;
 
-    RenderService* renderer_now = p_scene.get_app_ctx()->services.resolve<RenderService>();
+    RenderService* renderer_now = p_app_ctx.services.resolve<RenderService>();
     if (!renderer_now || face_size <= 0 || pixels.empty())
-        return prepared_rid;
+        return _installed_rid;
 
     release();
 
@@ -130,23 +130,23 @@ RID CubeMap::prepare( Scene& p_scene )
     desc.face_size  = static_cast<uint32_t>( face_size );
     desc.format     = gfx::TextureFormat::RGBA8_UNORM_SRGB;
     desc.faces      = Span<const std::byte>( pixels.data(), pixels.size() );
-    desc.debug_name = path;
+    desc.debug_name = _path;
 
     RID rid = renderer_now->texture_cube_create( desc );
     if (!rid.is_valid())
-        return prepared_rid;
+        return _installed_rid;
 
     renderer = renderer_now;
-    set_prepared( rid, renderer_now->get_device_revision() );
-    return prepared_rid;
+    set_installed( rid, renderer_now->get_device_revision() );
+    return _installed_rid;
 }
 
 void CubeMap::release()
 {
-    if (is_prepared_alive( renderer, prepared_rid, service_revision ))
-        renderer->free( prepared_rid );
-    prepared_rid = RID::INVALID;
-    renderer     = nullptr;
+    if (is_installed_alive( renderer, _installed_rid, _service_revision ))
+        renderer->free( _installed_rid );
+    _installed_rid = RID::INVALID;
+    renderer       = nullptr;
 }
 
 uint32_t CubeMap::get_face_size() const

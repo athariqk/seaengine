@@ -2,7 +2,7 @@
 
 #include <functional>
 
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/services/service.h>
 
 #include "events.h"
@@ -30,7 +30,7 @@ public:
     EventBus( const EventBus& )            = delete;
     EventBus& operator=( const EventBus& ) = delete;
 
-    Error init( const Ref<CfgFile>& p_cfg_file ) override;
+    Error init( const Ref<ConfigFile>& p_cfg_file ) override;
     void shutdown() override;
 
     /**
@@ -48,7 +48,7 @@ public:
     {
         size_t index = next_subscription_id++;
         auto wrapper = [callback]( BaseEvent& event ) { callback( static_cast<T&>( event ) ); };
-        subscribers[TypeDB::get_type_id<T>()].emplace_back( index, wrapper );
+        subscribers[TypeDB::get()->get_type_id<T>()].emplace_back( index, wrapper );
         return index;
     }
 

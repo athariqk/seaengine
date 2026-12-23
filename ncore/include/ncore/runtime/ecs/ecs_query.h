@@ -204,7 +204,7 @@ public:
     template<typename T>
     T* get_component_or_null()
     {
-        static const auto& info = TypeDB::get_type<T>();
+        static const auto& info = TypeDB::get()->get_type<T>();
         int32_t idx             = resolve_term_index_impl( info );
         return idx >= 0 ? static_cast<T*>( get_component_impl( idx, info.size, info.alignment ) ) : nullptr;
     }
@@ -215,7 +215,7 @@ public:
     template<typename T>
     T* get_component( uint8_t column )
     {
-        static const auto& info = TypeDB::get_type<T>();
+        static const auto& info = TypeDB::get()->get_type<T>();
         return static_cast<T*>( get_component_impl( column, info.size, info.alignment ) );
     }
 
@@ -227,7 +227,7 @@ public:
     template<typename T>
     T* get_entity_component()
     {
-        static const auto* info = TypeDB::find<T>();
+        static const auto* info = TypeDB::get()->find<T>();
         return static_cast<T*>( get_entity_component_impl( info ) );
     }
 
@@ -237,7 +237,7 @@ public:
     template<typename T>
     void notify_changed( EcsEntity p_entity )
     {
-        static const auto& info = TypeDB::get_type<T>();
+        static const auto& info = TypeDB::get()->get_type<T>();
         notify_changed_impl( p_entity, &info );
     }
 
@@ -253,8 +253,8 @@ public:
     template<typename First, typename Second>
     First* get_pair()
     {
-        static const auto& first_info  = TypeDB::get_type<First>();
-        static const auto& second_info = TypeDB::get_type<Second>();
+        static const auto& first_info  = TypeDB::get()->get_type<First>();
+        static const auto& second_info = TypeDB::get()->get_type<Second>();
         int32_t idx                    = resolve_pair_index_impl( first_info, second_info );
         NC_ASSERT_MSG( idx >= 0, "Pair component not found in query terms" );
         return static_cast<First*>( get_component_impl( idx, first_info.size, first_info.alignment ) );
@@ -363,7 +363,7 @@ public:
     template<typename First, typename Second>
     EcsQueryBuilder& with_pair() NC_LIFETIME_BOUND
     {
-        add_term_pair_impl( TypeDB::find<First>(), TypeDB::find<Second>(), 0 );
+        add_term_pair_impl( TypeDB::get()->find<First>(), TypeDB::get()->find<Second>(), 0 );
         return *this;
     }
 
@@ -379,7 +379,7 @@ public:
     template<typename First, typename Second>
     EcsQueryBuilder& without_pair() NC_LIFETIME_BOUND
     {
-        add_term_pair_without_impl( TypeDB::find<First>(), TypeDB::find<Second>() );
+        add_term_pair_without_impl( TypeDB::get()->find<First>(), TypeDB::get()->find<Second>() );
         return *this;
     }
 
@@ -457,13 +457,13 @@ private:
     template<typename T>
     void add_term_( uint8_t inout )
     {
-        add_term_impl( TypeDB::find<T>(), inout );
+        add_term_impl( TypeDB::get()->find<T>(), inout );
     }
 
     template<typename T>
     void add_term_without_()
     {
-        add_term_without_impl( TypeDB::find<T>() );
+        add_term_without_impl( TypeDB::get()->find<T>() );
     }
 
     struct Impl;

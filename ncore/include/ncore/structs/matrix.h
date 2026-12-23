@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "../core/typedefs.h"
+#include "../foundation/typedefs.h"
 #include "vector.h"
 
 namespace nc {
@@ -55,7 +55,10 @@ struct NCAPI Mat4f {
 
     Mat4f( float p_ident = 1.0f ) noexcept;
     Mat4f( const Vec4f& pcol0, const Vec4f& pcol1, const Vec4f& pcol2, const Vec4f& pcol3 ) :
-        col0( pcol0 ), col1( pcol1 ), col2( pcol2 ), col3( pcol3 )
+        col0( pcol0 ),
+        col1( pcol1 ),
+        col2( pcol2 ),
+        col3( pcol3 )
     {}
 
     float* data() NC_LIFETIME_BOUND;

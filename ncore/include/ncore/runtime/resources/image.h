@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "../io/resource.h"
+#include <ncore/services/io/resource.h>
 
 namespace nc {
 
@@ -16,7 +16,7 @@ class RenderService;
  */
 class NCAPI Image : public IResource {
     NCLASS( Image, IResource )
-    NRESOURCE( "nimg" )
+    NRESOURCE( "nimg", 1 )
 
 public:
     Image() = default;
@@ -29,7 +29,7 @@ public:
     Span<const std::byte> get_pixels() const NC_LIFETIME_BOUND;
     void* get_raw() NC_LIFETIME_BOUND;
 
-    RID prepare( Scene& p_scene ) override;
+    RID install( AppContext& p_app_ctx ) override;
 
     void set_dimension( int w, int h );
     void set_data( const void* rgba_pixels );

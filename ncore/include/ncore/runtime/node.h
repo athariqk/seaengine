@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/object/object_info.h>
 #include <ncore/runtime/ecs/ecs_component.h>
 #include <ncore/runtime/ecs/ecs_entity.h>
@@ -142,7 +142,7 @@ public:
             T val( std::forward<Args>( args )... );
             add_component( ConstTypedPtr::create( val ) );
         } else {
-            add_component( TypeDB::find<T>() );
+            add_component( TypeDB::get()->find<T>() );
         }
     }
 
@@ -163,7 +163,7 @@ public:
     template<class T>
     const T* get_component_const_or_null() const
     {
-        auto result = get_component_const_or_null( TypeDB::find<T>() );
+        auto result = get_component_const_or_null( TypeDB::get()->find<T>() );
         return static_cast<const T*>( result );
     }
 
@@ -174,7 +174,7 @@ public:
     template<class T>
     T* get_component_or_null()
     {
-        auto result = get_component_or_null( TypeDB::find<T>() );
+        auto result = get_component_or_null( TypeDB::get()->find<T>() );
         return static_cast<T*>( result );
     }
 
@@ -192,25 +192,25 @@ public:
     template<class T>
     bool has_component() const
     {
-        return has_component_impl( TypeDB::find<T>() );
+        return has_component_impl( TypeDB::get()->find<T>() );
     }
 
     template<class T>
     bool remove_component()
     {
-        return remove_component_impl( TypeDB::find<T>() );
+        return remove_component_impl( TypeDB::get()->find<T>() );
     }
 
     template<class T>
     void emit_event( const T& data, EcsEntity target ) const
     {
-        emit_event_impl( TypeDB::find<T>(), target, &data );
+        emit_event_impl( TypeDB::get()->find<T>(), target, &data );
     }
 
     template<class T>
     void emit_event( EcsEntity target ) const
     {
-        emit_event_impl( TypeDB::find<T>(), target, nullptr );
+        emit_event_impl( TypeDB::get()->find<T>(), target, nullptr );
     }
 
     void set_component_enabled( const types::TypeInfo* type, bool enabled );
@@ -219,13 +219,13 @@ public:
     template<class T>
     void set_component_enabled( bool enabled )
     {
-        set_component_enabled( TypeDB::find<T>(), enabled );
+        set_component_enabled( TypeDB::get()->find<T>(), enabled );
     }
 
     template<class T>
     bool is_component_enabled() const
     {
-        return is_component_enabled( TypeDB::find<T>() );
+        return is_component_enabled( TypeDB::get()->find<T>() );
     }
 
     /**
@@ -235,7 +235,7 @@ public:
     template<class T>
     void notify_changed()
     {
-        notify_changed( TypeDB::find<T>() );
+        notify_changed( TypeDB::get()->find<T>() );
     }
 
     StringView get_name() const;

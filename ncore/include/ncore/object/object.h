@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include <ncore/core/typedefs.h>
+#include <ncore/foundation/typedefs.h>
 
 #include "../types/typedb.h"
 
@@ -37,7 +37,7 @@ public:
     template<typename T>
     bool is_a() const
     {
-        return is_a( TypeDB::get_type_id<T>() );
+        return is_a( TypeDB::get()->get_type_id<T>() );
     }
 };
 
@@ -50,6 +50,11 @@ public:
  *				https://chadaustin.me/2023/11/reference-counting-things/
  */
 class NCAPI RefCounted : public Object {
+public:
+    const StringView get_class_name() const override;
+    types::TypeId get_type_id() const override;
+    const types::RecordInfo& get_class_info() const override;
+
 public:
     RefCounted() = default;
 
@@ -66,10 +71,6 @@ public:
     bool decrement_ref();
 
     uint32_t get_ref_count() const;
-
-    const StringView get_class_name() const override;
-    types::TypeId get_type_id() const override;
-    const types::RecordInfo& get_class_info() const override;
 
 private:
     mutable std::atomic<uint32_t> ref_count{ 1 };

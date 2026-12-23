@@ -106,10 +106,6 @@ struct alignas( 16 ) FftUnpackData {
     float whitecap;
     float foam_grow_rate;
     float foam_decay_rate;
-    uint32_t reset_foam;
-    uint32_t _pad0;
-    uint32_t _pad1;
-    uint32_t _pad2;
 };
 
 } // namespace sea

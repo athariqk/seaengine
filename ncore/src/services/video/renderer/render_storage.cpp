@@ -248,7 +248,7 @@ RID RenderStorage::shader_program_create( const ShaderProgramDesc& p_desc )
 
         RID shader_rid = gfx_api->shader_create(
             gfx::ShaderCreateDesc{
-                .name     = std::format( "{}_{}", p_desc.debug_name, TypeDB::get_enum_name( &module.stage ) ),
+                .name     = std::format( "{}_{}", p_desc.debug_name, TypeDB::get()->get_enum_name( &module.stage ) ),
                 .stage    = module.stage,
                 .bytecode = module.bytecode,
             }
@@ -256,7 +256,7 @@ RID RenderStorage::shader_program_create( const ShaderProgramDesc& p_desc )
 
         if (!shader_rid.is_valid()) {
             NC_LOG_ERROR_C(
-                log::GRAPHICS, "shader_program_create: stage {} of '{}' failed", TypeDB::get_enum_name( &module.stage ),
+                log::GRAPHICS, "shader_program_create: stage {} of '{}' failed", TypeDB::get()->get_enum_name( &module.stage ),
                 p_desc.debug_name
             );
             continue;

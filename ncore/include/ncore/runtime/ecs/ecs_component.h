@@ -15,8 +15,8 @@ using EcsComponent = uint64_t;
  * An ECS component is typically a POD struct with NC_PROPERTY()-annotated fields.
  * Though, it can be any type that is default-constructible and copyable.
  *
- * cppreflector registers ObjectClass<T> at CRT. static_info() looks it up
- * after TypeDB::initialize().
+ * ncore-reflector registers ObjectClass<T> at CRT. static_info() looks it up
+ * after TypeDB::get()->initialize().
  */
 template<typename T>
 struct EcsComponentBase {
@@ -24,7 +24,7 @@ struct EcsComponentBase {
 
     inline static const ::nc::types::RecordInfo& static_info()
     {
-        return ::nc::TypeDB::get_record<T>();
+        return ::nc::TypeDB::get()->get_record<T>();
     }
 
     const ::nc::types::RecordInfo& get_class_info() const

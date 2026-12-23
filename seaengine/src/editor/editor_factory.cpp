@@ -28,15 +28,15 @@ void register_default_panels( Editor& editor )
 {
     auto& scene = editor.get_scene();
 
-    editor.register_drawer( nc::TypeDB::find<nc::Vec3f>(), draw_vec3f_property );
-    // editor.register_drawer( nc::TypeDB::find<nc::Vec3i>(), draw_vec3i_property );
-    editor.register_drawer( nc::TypeDB::find<nc::Quaternion>(), draw_quaternion_property );
-    editor.register_drawer( nc::TypeDB::find<nc::Rect2f>(), draw_rect2f_property );
-    editor.register_drawer( nc::TypeDB::find<nc::Rect2i>(), draw_rect2i_property );
-    editor.register_drawer( nc::TypeDB::find<nc::Mat3f>(), draw_matrix3f_property );
-    editor.register_drawer( nc::TypeDB::find<nc::Mat4f>(), draw_matrix4f_property );
-    editor.register_drawer( nc::TypeDB::find<nc::Color>(), draw_color_property );
-    editor.register_drawer( nc::TypeDB::find<nc::RID>(), draw_rid_property );
+    editor.register_drawer( nc::TypeDB::get()->find<nc::Vec3f>(), draw_vec3f_property );
+    // editor.register_drawer( nc::TypeDB::get()->find<nc::Vec3i>(), draw_vec3i_property );
+    editor.register_drawer( nc::TypeDB::get()->find<nc::Quaternion>(), draw_quaternion_property );
+    editor.register_drawer( nc::TypeDB::get()->find<nc::Rect2f>(), draw_rect2f_property );
+    editor.register_drawer( nc::TypeDB::get()->find<nc::Rect2i>(), draw_rect2i_property );
+    editor.register_drawer( nc::TypeDB::get()->find<nc::Mat3f>(), draw_matrix3f_property );
+    editor.register_drawer( nc::TypeDB::get()->find<nc::Mat4f>(), draw_matrix4f_property );
+    editor.register_drawer( nc::TypeDB::get()->find<nc::Color>(), draw_color_property );
+    editor.register_drawer( nc::TypeDB::get()->find<nc::RID>(), draw_rid_property );
 
     editor.register_panel( nc::Ref<ToolbarPanel>::create( scene, editor.get_settings() ) );
     editor.register_panel( nc::Ref<SceneTreePanel>::create( editor.get_selection() ) );
@@ -44,7 +44,7 @@ void register_default_panels( Editor& editor )
     inspector_panel->add_plugin( nc::Ref<MaterialInspectorPlugin>::create() );
     inspector_panel->add_plugin( nc::Ref<MeshInspectorPlugin>::create() );
     editor.register_panel( std::move( inspector_panel ) );
-    editor.register_panel( nc::Ref<AssetsPanel>::create() );
+    editor.register_panel( nc::Ref<ResourceBrowserPanel>::create( editor.get_asset_pipeline() ) );
     editor.register_panel( nc::Ref<ConsolePanel>::create( editor.get_logs(), true ) );
     editor.register_panel( nc::Ref<PerformancePanel>::create( editor, true ) );
 }

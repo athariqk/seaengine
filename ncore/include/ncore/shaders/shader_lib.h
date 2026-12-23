@@ -5,7 +5,8 @@
 
 #pragma once
 
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
+#include <ncore/foundation/string.h>
 
 namespace nc::ShaderLib {
 

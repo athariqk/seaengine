@@ -13,11 +13,6 @@ namespace nc {
 // TypeDB
 // ======================================================================
 
-types::TypeInfo* TypeDB::type_list_head = nullptr;
-int TypeDB::type_query_hits             = 0;
-
-// --------------------------------------------------------------------------------
-
 TypeDB::TypeDB() = default;
 
 TypeDB* TypeDB::get()
@@ -31,17 +26,17 @@ TypeDB* TypeDB::get()
 
 void TypeDB::initialize()
 {
-    auto& cache = get()->type_cache;
-    for (auto* c = type_list_head; c; c = c->next) {
+    auto& cache = _type_cache;
+    for (auto* c = _type_list_head; c; c = c->next) {
         if (cache.find( c->name ) == cache.end()) {
             cache[c->name] = c;
             // enable this tracing once we figure out how to apply log level BEFORE TypeDB itself is inited.
-            // see CfgFile for context.
+            // see ConfigFile for context.
             // NC_LOG_TRACE( "TypeDB: cached a statically registered type '{}'", c->name );
         }
     }
 
-    auto& pending = get()->pending_fields;
+    auto& pending = _pending_fields;
     if (!pending.empty()) {
         for (auto& [id, range] : pending) {
             auto it = cache.find( id );
@@ -55,7 +50,7 @@ void TypeDB::initialize()
         pending.clear();
     }
 
-    for (auto* c = type_list_head; c; c = c->next) {
+    for (auto* c = _type_list_head; c; c = c->next) {
         if (!c->is_record())
             continue;
         auto* r            = static_cast<types::RecordInfo*>( c );
@@ -65,16 +60,16 @@ void TypeDB::initialize()
 
 void TypeDB::shutdown()
 {
-    get()->type_cache.clear();
-    get()->pending_fields.clear();
+    _type_cache.clear();
+    _pending_fields.clear();
 }
 
 void TypeDB::register_type( types::TypeInfo* p_info ) noexcept
 {
     if (!p_info)
         return;
-    p_info->next   = type_list_head;
-    type_list_head = p_info;
+    p_info->next    = _type_list_head;
+    _type_list_head = p_info;
 }
 
 const types::TypeInfo* TypeDB::find( StringView p_type_name ) noexcept
@@ -82,11 +77,23 @@ const types::TypeInfo* TypeDB::find( StringView p_type_name ) noexcept
     if (p_type_name.empty())
         return nullptr;
 
-    auto& map = get()->type_cache;
+    auto& map = _type_cache;
     auto it   = map.find( p_type_name );
     if (it != map.end()) {
-        type_query_hits++;
+        _type_query_hits++;
         return it->second;
+    }
+
+    // ncore-reflector spells a string field's *element* type as the full
+    // `std::basic_string<...>` specialization, while StringClass is registered
+    // under the aliased `nc::String` key. Map the spelling back so containers of
+    // strings (DynamicArray<String>, ...) resolve their element type.
+    const bool looks_like_string =
+        p_type_name.rfind( "std::basic_string<", 0 ) == 0 || p_type_name.rfind( "std::__cxx11::basic_string<", 0 ) == 0;
+
+    if (looks_like_string) {
+        if (auto alias = map.find( "nc::String" ); alias != map.end())
+            return alias->second;
     }
 
     NC_LOG_WARN( "TypeDB: type name='{}' not found, has it been registered?", p_type_name );
@@ -114,14 +121,16 @@ const types::TypeInfo& TypeDB::get_type( StringView p_type_name ) noexcept
 
 bool TypeDB::contains( StringView name ) noexcept
 {
-    return get()->type_cache.contains( name );
+    return _type_cache.contains( name );
 }
 
 void TypeDB::to_string( String& out, const void* instance, StringView p_type_name ) noexcept
 {
     auto t = find( p_type_name );
-    if (!t)
+    if (!t) {
         out = "UnknownType";
+        return;
+    }
     return t->to_string( out, instance );
 }
 
@@ -144,8 +153,8 @@ void TypeDB::provide_fields(
 ) noexcept
 {
     // Prefer attaching to the current cache winner (ObjectClass or plain).
-    auto it = get()->type_cache.find( p_type_name );
-    if (it != get()->type_cache.end()) {
+    auto it = _type_cache.find( p_type_name );
+    if (it != _type_cache.end()) {
         if (auto* rec = dynamic_cast<types::RecordInfo*>( it->second ); rec && !rec->fields_begin) {
             rec->fields_begin = begin;
             rec->fields_end   = end;
@@ -156,31 +165,31 @@ void TypeDB::provide_fields(
     }
 
     // Not cached yet: walk the list in case a RecordInfo is linked but not cached.
-    for (auto* c = type_list_head; c; c = c->next) {
+    for (auto* c = _type_list_head; c; c = c->next) {
         if (p_type_name.compare( c->name ) != 0)
             continue;
         if (auto* rec = dynamic_cast<types::RecordInfo*>( c ); rec && !rec->fields_begin) {
-            rec->fields_begin              = begin;
-            rec->fields_end                = end;
-            get()->type_cache[p_type_name] = rec;
+            rec->fields_begin        = begin;
+            rec->fields_end          = end;
+            _type_cache[p_type_name] = rec;
             return;
         }
         return;
     }
 
     // Defer until register_type/initialize creates or caches the type.
-    get()->pending_fields[p_type_name] = { begin, end };
+    _pending_fields[p_type_name] = { begin, end };
 }
 
 TypeDB::Iterator::reference TypeDB::Iterator::operator*() const
 {
-    return current;
+    return _current;
 }
 
 TypeDB::Iterator& TypeDB::Iterator::operator++()
 {
-    if (current) {
-        current = current->next;
+    if (_current) {
+        _current = _current->next;
     }
     return *this;
 }
@@ -194,17 +203,71 @@ TypeDB::Iterator TypeDB::Iterator::operator++( int )
 
 bool TypeDB::Iterator::operator==( const Iterator& other ) const
 {
-    return current == other.current;
+    return _current == other._current;
 }
 
 bool TypeDB::Iterator::operator!=( const Iterator& other ) const
 {
-    return current != other.current;
+    return _current != other._current;
+}
+
+void TypeDB::dump_types( String* out ) const
+{
+    auto emit = [&]( StringView line ) {
+        if (out) {
+            *out += line;
+            *out += '\n';
+        } else {
+            NC_LOG_INFO( "{}", line );
+        }
+    };
+
+    size_t total   = 0;
+    size_t records = 0;
+    size_t enums   = 0;
+    size_t others  = 0;
+
+    emit( "==== TypeDB registered types ====" );
+
+    for (const types::TypeInfo* t = _type_list_head; t; t = t->next) {
+        ++total;
+
+        String line;
+        line += std::format( "  {:<48}  size={:<4} align={:<2}", t->name, t->size, t->alignment );
+
+        if (t->is_record()) {
+            ++records;
+            const auto* r            = static_cast<const types::RecordInfo*>( t );
+            const size_t field_count = ( r->fields_begin && r->fields_end ) ? ( r->fields_end - r->fields_begin ) : 0;
+
+            line += std::format(
+                "  [Record] fields={} parent={}", field_count, r->parent_name.empty() ? "(none)" : r->parent_name
+            );
+        } else if (dynamic_cast<const types::EnumInfo*>( t )) {
+            ++enums;
+            const auto* e = static_cast<const types::EnumInfo*>( t );
+            const size_t elem_count =
+                ( e->elements_begin && e->elements_end ) ? ( e->elements_end - e->elements_begin ) : 0;
+            line += std::format( "  [Enum] elements={}", elem_count );
+        } else {
+            ++others;
+            line += "  [Type]";
+        }
+
+        emit( line );
+    }
+
+    emit(
+        std::format(
+            "---- {} types ({} records, {} enums, {} other)  cache_hits={}", total, records, enums, others,
+            _type_query_hits
+        )
+    );
 }
 
 TypeDB::Iterator TypeDB::begin() const
 {
-    return Iterator( type_list_head );
+    return Iterator( _type_list_head );
 }
 TypeDB::Iterator TypeDB::end() const
 {

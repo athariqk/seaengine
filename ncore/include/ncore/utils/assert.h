@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ncore/core/typedefs.h>
+#include <ncore/foundation/typedefs.h>
 
 #if defined( _MSC_VER )
 #define NC_DEBUGBREAK() __debugbreak()
@@ -15,12 +15,11 @@ namespace nc {
 /**
  * @brief Used to notify than an assertion has failed.
  */
-NCAPI void assert_fail( const char* expr, const char* msg, const char* file, int line );
+NCAPI void assert_fail( const char* p_expr, const char* p_msg, const char* p_file, int p_line );
 
 } // namespace nc
 
 #ifdef NC_DEBUG
-
 #define NC_ASSERT( expr )                                                                                              \
     do {                                                                                                               \
         if (!( expr )) {                                                                                               \
@@ -55,6 +54,15 @@ NCAPI void assert_fail( const char* expr, const char* msg, const char* file, int
         }                                                                                                              \
     } while (0)
 
+#define NC_FAIL_COND_RET( expr )                                                                                       \
+    do {                                                                                                               \
+        if (!( expr )) {                                                                                               \
+            nc::assert_fail( #expr, "Condition is not satisfied.", __FILE__, __LINE__ );                               \
+            NC_DEBUGBREAK();                                                                                           \
+            return;                                                                                                    \
+        }                                                                                                              \
+    } while (0)
+
 #define NC_FAIL_COND_RETVAL( expr, ret_val )                                                                           \
     do {                                                                                                               \
         if (!( expr )) {                                                                                               \
@@ -71,11 +79,7 @@ NCAPI void assert_fail( const char* expr, const char* msg, const char* file, int
             NC_DEBUGBREAK();                                                                                           \
         }                                                                                                              \
     } while (0)
-
-#define NC_VERIFY( ptr ) NC_VERIFY_MSG( ptr, "Unexpected null reference." )
-
 #else
-
 #define NC_ASSERT( expr )                                                                                              \
     do {                                                                                                               \
         if (!( expr )) {                                                                                               \
@@ -108,6 +112,15 @@ NCAPI void assert_fail( const char* expr, const char* msg, const char* file, int
         }                                                                                                              \
     } while (0)
 
+#define NC_FAIL_COND_RET( expr )                                                                                       \
+    do {                                                                                                               \
+        if (!( expr )) {                                                                                               \
+            nc::assert_fail( #expr, "Condition is not satisfied.", __FILE__, __LINE__ );                               \
+            NC_DEBUGBREAK();                                                                                           \
+            return;                                                                                                    \
+        }                                                                                                              \
+    } while (0)
+
 #define NC_FAIL_COND_RETVAL( expr, ret_val )                                                                           \
     do {                                                                                                               \
         if (!( expr )) {                                                                                               \
@@ -123,7 +136,6 @@ NCAPI void assert_fail( const char* expr, const char* msg, const char* file, int
             std::abort();                                                                                              \
         }                                                                                                              \
     } while (0)
+#endif
 
 #define NC_VERIFY( ptr ) NC_VERIFY_MSG( ptr, "Unexpected null reference." )
-
-#endif

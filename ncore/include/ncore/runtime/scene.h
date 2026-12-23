@@ -7,11 +7,10 @@
 
 #include <functional>
 
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/game_world.h>
 #include <ncore/runtime/ecs/ecs_component.h>
 #include <ncore/runtime/ecs/ecs_world.h>
-#include <ncore/runtime/io/resource_loader.h>
 
 #include "node.h"
 
@@ -57,7 +56,6 @@ public:
     Scene( const Scene& )            = delete;
     Scene& operator=( const Scene& ) = delete;
 
-    void on_enter() override;
     void on_ready() override;
     bool on_fixed_update( double p_delta ) override;
     bool on_variable_update( double p_delta ) override;
@@ -66,8 +64,8 @@ public:
     template<class... Comps, typename Fn>
     void add_system( Fn&& p_callback, EcsSystemPhase p_phase, int p_order = 0 )
     {
-        auto name = std::format( "Scene_Sys_{}", ++system_counter );
-        ecs_world.system( name ).with<NodeRefComponent, Comps...>().in( p_phase ).order( p_order ).each(
+        auto name = std::format( "Scene_Sys_{}", ++_system_counter );
+        _ecs_world.system( name ).with<NodeRefComponent, Comps...>().in( p_phase ).order( p_order ).each(
             [fn = std::forward<Fn>( p_callback )]( EcsIterState& ctx ) {
                 auto ref = ctx.get_component_or_null<NodeRefComponent>();
                 NC_ASSERT_MSG( ref && ref->node, "Entity missing NodeRefComponent" );
@@ -79,8 +77,8 @@ public:
     template<typename Fn>
     void add_startup( Fn&& p_callback, int p_order = 0 )
     {
-        auto name = std::format( "Scene_Startup_{}", ++system_counter );
-        ecs_world.system( name )
+        auto name = std::format( "Scene_Startup_{}", ++_system_counter );
+        _ecs_world.system( name )
             .in( EcsSystemPhase::INIT )
             .order( p_order )
             .run( [fn = std::forward<Fn>( p_callback )]( EcsIterState& ctx ) { fn(); } );
@@ -89,7 +87,7 @@ public:
     template<typename T, typename Fn>
     void add_observer( Fn&& p_callback, EcsComponent p_event )
     {
-        ecs_world.observer( std::format( "Scene_Obs_{}", ++system_counter ) )
+        _ecs_world.observer( std::format( "Scene_Obs_{}", ++_system_counter ) )
             .with<NodeRefComponent>()
             .on<T>( p_event )
             .each( [fn = std::forward<Fn>( p_callback )]( EcsIterState& ctx ) {
@@ -103,21 +101,13 @@ public:
      */
     EcsWorld& get_ecs() NC_LIFETIME_BOUND
     {
-        return ecs_world;
-    }
-
-    /**
-     * @brief Access the per-scene resource loader.
-     */
-    ResourceLoader& get_resource_loader() NC_LIFETIME_BOUND
-    {
-        return res_loader;
+        return _ecs_world;
     }
 
     /**
      * @brief Get the root node of this scene.
-	 *
-	 * This creates a new root node if current one doesn't exist.
+     *
+     * This creates a new root node if current one doesn't exist.
      */
     Node* root();
 
@@ -127,7 +117,7 @@ public:
     bool is_node_valid( Node* p_node );
 
     /**
-	 * @brief Get the Node associated with an entity ID, or nullptr if the entity is invalid or has no Node.
+     * @brief Get the Node associated with an entity ID, or nullptr if the entity is invalid or has no Node.
      */
     Node* get_node_from_entity( EcsEntity p_entity );
 
@@ -147,24 +137,24 @@ public:
     void queue_task( std::function<void()> p_task );
 
     /**
-	 * @brief Generate a unique display name for an unnamed child node.
-	 */
+     * @brief Generate a unique display name for an unnamed child node.
+     */
     String generate_node_name();
 
 private:
     void bootstrap_default_systems();
-    void ensure_root_node_exists_();
-    void process_pending_tasks_();
-    void process_pending_node_deletions_();
+    void ensure_root_node_exists();
+    void process_pending_tasks();
+    void process_pending_node_deletions();
 
-    EcsWorld ecs_world;
-    ResourceLoader res_loader;
-    Node::NodePool node_pool;
-    Node* root_node            = nullptr;
-    size_t system_counter      = 0;
-    uint64_t node_name_counter = 0;
-    DynamicArray<std::function<void()>> pending_tasks;
-    HashSet<Node*> pending_node_deletions; // TODO: any way to do this efficiently would be nice
+private:
+    EcsWorld _ecs_world;
+    Node::NodePool _node_pool;
+    Node* _root_node            = nullptr;
+    size_t _system_counter      = 0;
+    uint64_t _node_name_counter = 0;
+    DynamicArray<std::function<void()>> _pending_tasks;
+    HashSet<Node*> _pending_node_deletions; // TODO: any way to do this efficiently would be nice
 };
 
 } // namespace nc

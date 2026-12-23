@@ -25,6 +25,11 @@ public:
      */
     void add_sink( const Ref<Sink>& p_sink );
 
+    /**
+     * @brief Drop every sink reference owned by this channel.
+     */
+    void clear_sinks();
+
     template<typename... Args>
     void write( Level p_level, SourceLoc p_loc, std::format_string<Args...> p_fmt, Args&&... p_args )
     {

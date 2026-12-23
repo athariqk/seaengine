@@ -41,7 +41,7 @@ public:
     template<class T>
     EcsEntityBuilder& add( const T& value ) NC_LIFETIME_BOUND
     {
-        auto* type = TypeDB::find<T>();
+        auto* type = TypeDB::get()->find<T>();
         NC_ASSERT_MSG( type, "component type not registered via NC_COMPONENT" );
         DynamicArray<uint8_t> data( sizeof( T ) );
         std::memcpy( data.data(), &value, sizeof( T ) );
@@ -55,7 +55,7 @@ public:
     template<typename T, typename... Args>
     EcsEntityBuilder& add( Args&&... args ) NC_LIFETIME_BOUND
     {
-        auto* type = TypeDB::find<T>();
+        auto* type = TypeDB::get()->find<T>();
         NC_ASSERT_MSG( type, "component type not registered via NC_COMPONENT" );
         DynamicArray<uint8_t> data( sizeof( T ) );
         T value{ std::forward<Args>( args )... };
@@ -70,8 +70,8 @@ public:
     template<typename First, typename Second, typename... Args>
     EcsEntityBuilder& add_pair( Args&&... args )
     {
-        auto* f_type = TypeDB::find<First>();
-        auto* s_type = TypeDB::find<Second>();
+        auto* f_type = TypeDB::get()->find<First>();
+        auto* s_type = TypeDB::get()->find<Second>();
         NC_ASSERT_MSG( f_type, "pair first type not registered via NC_COMPONENT" );
         NC_ASSERT_MSG( s_type, "pair second type not registered via NC_COMPONENT" );
         if constexpr (sizeof...( Args ) != 0) {

@@ -1,0 +1,25 @@
+target_sources(ncore-tools
+	PUBLIC
+		FILE_SET HEADERS
+		FILES
+			"ncore_tools/external/subprocess/subprocess.h"
+			"ncore_tools/filesystem/path.h"
+			"ncore_tools/filesystem/watcher.h"
+			"ncore_tools/hashing/hash.h"
+			#"ncore_tools/resources/bundler.h"
+			"ncore_tools/resources/compile_database.h"
+			"ncore_tools/resources/compile_descriptor.h"
+			"ncore_tools/resources/compiler.h"
+			"ncore_tools/resources/compiler_context.h"
+			"ncore_tools/resources/compiler_registry.h"
+			"ncore_tools/resources/server_protocol.h"
+			"ncore_tools/resources/worker_protocol.h"
+			"ncore_tools/resources/compilers/slang_compiler_base.h"
+			"ncore_tools/resources/compilers/shader_compiler.h"
+			"ncore_tools/resources/compilers/material_shader_compiler.h"
+			"ncore_tools/resources/compilers/stb_image_compiler.h"
+			"ncore_tools/resources/compilers/stb_image_load.h"
+			"ncore_tools/resources/compilers/stb_cubemap_compiler.h"
+			"ncore_tools/resources/compilers/truetype_font_compiler.h"
+			"ncore_tools/export.h"
+)

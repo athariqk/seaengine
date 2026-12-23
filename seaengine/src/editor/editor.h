@@ -14,6 +14,7 @@
 
 #include "editor_selection.h"
 #include "inspector/property_drawer_db.h"
+#include "io/resource_pipeline.h"
 #include "panels/editor_panel.h"
 
 namespace nc {
@@ -129,6 +130,11 @@ public:
         return selection_state;
     }
 
+    ResourcePipeline& get_asset_pipeline() const
+    {
+        return *_resource_pipeline;
+    }
+
     /**
      * @brief Get panels in draw order (slot, then order).
      */
@@ -178,6 +184,8 @@ private:
     EditorSelection selection_state;
     LogStore log_store;
     nc::log::ListenerToken log_token = {};
+
+    nc::Ptr<ResourcePipeline> _resource_pipeline;
 
     nc::DynamicArray<nc::Ref<EditorPanel>> panels;
     PropertyDrawerDB property_drawers;

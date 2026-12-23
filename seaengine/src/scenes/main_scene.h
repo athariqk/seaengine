@@ -10,6 +10,11 @@
 
 #include <water/wave_generator.h>
 
+namespace nc {
+class ResourceLoader;
+class RenderService;
+} // namespace nc
+
 namespace sea {
 
 class WaveGenerator;
@@ -28,9 +33,12 @@ private:
     void create_reference_object();
 
 private:
-    bool editor_mode  = false;
-    nc::Node* root_3d = nullptr;
-    nc::Node* root_2d = nullptr;
+    bool editor_mode         = false;
+    nc::Node* root_3d        = nullptr;
+    nc::Node* root_2d        = nullptr;
+    ResourceLoader* _loader  = nullptr;
+    RenderService* _renderer = nullptr;
+
     nc::Ref<nc::CubeMap> skybox_cubemap;
     WaveGenerator wave_gen;
 };

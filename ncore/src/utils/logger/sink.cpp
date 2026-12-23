@@ -1,11 +1,10 @@
-#include <filesystem>
-
 #ifdef _WIN32
 #include <io.h>
 #else
 #include <unistd.h>
 #endif
 
+#include <ncore/filesystem/filesystem.h>
 #include <utils/logger/sink.h>
 
 namespace {
@@ -25,7 +24,7 @@ Sink::~Sink() {}
 
 void Sink::set_formatter( Ref<Formatter> p_formatter )
 {
-    formatter = std::move( p_formatter );
+    _formatter = std::move( p_formatter );
 }
 
 bool Sink::set_pattern( StringView p_pattern )
@@ -33,17 +32,17 @@ bool Sink::set_pattern( StringView p_pattern )
     auto f = PatternFormatter::create( p_pattern, supports_color() );
     if (!f)
         return false;
-    formatter = f;
+    _formatter = f;
     return true;
 }
 
 void Sink::set_level( Level p_level )
 {
-    level = p_level;
+    _level = p_level;
 }
 bool Sink::should_log( Level p_level ) const
 {
-    return p_level >= level;
+    return p_level >= _level;
 }
 
 bool Sink::supports_color() const
@@ -55,14 +54,14 @@ bool Sink::supports_color() const
 
 ConsoleSink::ConsoleSink()
 {
-    color = is_tty( stderr );
+    _color = is_tty( stderr );
     set_pattern( DEFAULT_CONSOLE_PATTERN );
 }
 
-void ConsoleSink::write( const LogMsg& msg )
+void ConsoleSink::write( const LogMsg& p_msg )
 {
     String out;
-    formatter->format( msg, out );
+    _formatter->format( p_msg, out );
     out += '\n';
     fputs( out.c_str(), stderr );
 }
@@ -74,63 +73,75 @@ void ConsoleSink::flush()
 
 bool ConsoleSink::supports_color() const
 {
-    return color;
+    return _color;
 }
 
 //------------------------------------------------------------------------------
 
-FileSink::FileSink( const String& path, size_t max_bytes, size_t max_files ) :
-    m_path( path ), m_max_bytes( max_bytes ), m_max_files( max_files )
+FileSink::FileSink( const fs::Path& p_path, size_t p_max_bytes, size_t p_max_files ) :
+    _path( p_path ),
+    _max_bytes( p_max_bytes ),
+    _max_files( p_max_files )
 {
     set_pattern( DEFAULT_FILE_PATTERN );
-    if (open())
-        NC_LOG_INFO( "FileSink path='{}'", std::filesystem::path( m_path ).string() );
-    else
-        NC_LOG_WARN( "FileSink failed to open file on path: {}", m_path );
+    open();
 }
 
-void FileSink::write( const LogMsg& msg )
+void FileSink::write( const LogMsg& p_msg )
 {
-    std::lock_guard<std::mutex> lock( m_mutex );
+    NC_FAIL_COND_RET( is_open() );
+
+    std::lock_guard<std::mutex> lock( _mutex );
     String line;
-    formatter->format( msg, line );
+    _formatter->format( p_msg, line );
     line += '\n';
 
-    m_file << line;
-    m_bytes_written += line.size();
+    *_file << line;
+    _bytes_written += line.size();
 
-    if (m_bytes_written >= m_max_bytes)
+    if (_bytes_written >= _max_bytes)
         rotate();
 }
 
 void FileSink::flush()
 {
-    std::lock_guard<std::mutex> lock( m_mutex );
-    m_file.flush(); // commit!
+    NC_FAIL_COND_RET( is_open() );
+    std::lock_guard<std::mutex> lock( _mutex );
+    _file->flush(); // commit!
+}
+
+bool nc::log::FileSink::is_open() const
+{
+    return _file && _file->is_open();
 }
 
 void FileSink::rotate()
 {
-    m_file.close();
-    for (int i = static_cast<int>( m_max_files ) - 1; i >= 1; --i) {
-        auto src  = m_path + "." + String( std::to_string( i ) );
-        auto dest = m_path + "." + String( std::to_string( i + 1 ) );
+    NC_FAIL_COND_RET( is_open() );
+    _file->close();
+    String path_str = _path.string();
+    for (int i = static_cast<int>( _max_files ) - 1; i >= 1; --i) {
+        auto src  = path_str + "." + String( std::to_string( i ) );
+        auto dest = path_str + "." + String( std::to_string( i + 1 ) );
         std::rename( src.c_str(), dest.c_str() );
     }
-    std::rename( m_path.c_str(), ( m_path + ".1" ).c_str() );
+    std::rename( path_str.c_str(), ( path_str + ".1" ).c_str() );
     if (!open())
         fputs( "FileSink: failed to reopen log file after rotation\n", stderr );
 }
 
 bool FileSink::open()
 {
-    if (m_file.fail())
+    if (!_path.is_valid())
         return false;
-    m_bytes_written = m_file.tellp();
-    if (m_bytes_written == 0) {
+    _file = FileSystem::get()->open( _path, fs::File::Mode::APPEND );
+    if (!_file)
+        return false;
+    _bytes_written = _file->tell();
+    if (_bytes_written == 0) {
         constexpr unsigned char bom[] = { 0xEF, 0xBB, 0xBF };
-        m_file.write( reinterpret_cast<const char*>( bom ), 3 );
-        m_file.flush();
+        _file->write( bom, 3 );
+        _file->flush();
     }
     return true;
 }

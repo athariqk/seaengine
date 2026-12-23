@@ -5,10 +5,9 @@
 
 #pragma once
 
+#include <ncore/services/io/resource.h>
 #include <ncore/services/video/renderer/material_desc.h>
 #include <ncore/services/video/renderer/shader_program_desc.h>
-
-#include "../io/resource.h"
 
 namespace nc {
 
@@ -20,7 +19,7 @@ class RenderService;
  */
 class NCAPI Shader : public IResource {
     NCLASS( Shader, IResource )
-    NRESOURCE( "nshd" )
+    NRESOURCE( "nshd", 1 )
 
 public:
     Shader() = default;
@@ -36,7 +35,7 @@ public:
 
     size_t get_size_bytes() const override;
 
-    RID prepare( Scene& p_scene ) override;
+    RID install( AppContext& p_app_ctx ) override;
 
     void on_loaded() override;
 
@@ -110,7 +109,7 @@ protected:
  */
 class NCAPI MaterialShader : public Shader {
     NCLASS( MaterialShader, Shader )
-    NRESOURCE( "nmts" )
+    NRESOURCE( "nmts", 1 )
 
 public:
     MaterialShader() = default;

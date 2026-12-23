@@ -15,8 +15,13 @@ void LogChannel::write( const LogMsg& msg )
         return;
 
     for (auto& sink : sinks) {
-        if (sink->should_log( msg.level ))
+        if (sink->should_log( msg.level )) {
             sink->write( msg );
+
+            // eagerly flush important messages.
+            if (msg.level >= Level::Error)
+                sink->flush();
+        }
     }
 
     if (callback) {
@@ -27,6 +32,11 @@ void LogChannel::write( const LogMsg& msg )
 void LogChannel::add_sink( const Ref<Sink>& p_sink )
 {
     sinks.push_back( p_sink );
+}
+
+void LogChannel::clear_sinks()
+{
+    sinks.clear();
 }
 
 void LogChannel::flush()

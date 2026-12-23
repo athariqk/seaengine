@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
+// File: object.cpp
 
 #include <ncore/object/object_info.h>
 
@@ -16,6 +17,21 @@ bool Object::is_a( types::TypeId target ) const
 }
 
 // -----------------------------------------------------------------------------
+
+const StringView RefCounted::get_class_name() const
+{
+    return "RefCounted";
+}
+
+types::TypeId RefCounted::get_type_id() const
+{
+    return TypeDB::get()->get_type_id<RefCounted>();
+}
+
+const types::RecordInfo& RefCounted::get_class_info() const
+{
+    return TypeDB::get()->get_record<RefCounted>();
+}
 
 void RefCounted::increment_ref()
 {
@@ -35,21 +51,6 @@ bool RefCounted::decrement_ref()
 uint32_t RefCounted::get_ref_count() const
 {
     return ref_count.load( std::memory_order_relaxed );
-}
-
-const StringView RefCounted::get_class_name() const
-{
-    return "RefCounted";
-}
-
-types::TypeId RefCounted::get_type_id() const
-{
-    return TypeDB::get_type_id<RefCounted>();
-}
-
-const types::RecordInfo& RefCounted::get_class_info() const
-{
-    return TypeDB::get_record<RefCounted>();
 }
 
 } // namespace nc

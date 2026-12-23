@@ -8,15 +8,16 @@
 #include <algorithm>
 
 #include <ncore/app_context.h>
-#include <ncore/core/random.h>
+#include <ncore/foundation/random.h>
 #include <ncore/runtime/components.h>
 #include <ncore/runtime/ecs/ecs_events.h>
 #include <ncore/runtime/ecs/ecs_system.h>
-#include <ncore/runtime/io/resource_loader.h>
 #include <ncore/runtime/resources/material.h>
 #include <ncore/runtime/resources/mesh.h>
 #include <ncore/runtime/resources/shader.h>
+#include <ncore/services/io/resource_loader.h>
 #include <ncore/services/video/render_service.h>
+#include <ncore/utils/command_line_parser.h>
 #include <ncore/utils/config.h>
 
 #include "components.h"
@@ -29,14 +30,21 @@ namespace sea {
 
 void MainScene::on_ready()
 {
+    Scene::on_ready();
+
     root_3d = root()->create_child( "Root3D" );
     root_3d->add_component<Transform3DComponent>();
 
     root_2d = root()->create_child( "Root2D" );
     root_2d->add_component<Transform2DComponent>();
 
+    _loader   = get_app_ctx()->services.resolve<ResourceLoader>();
+    _renderer = get_app_ctx()->services.resolve<RenderService>();
+    NC_VERIFY( _loader );
+    NC_VERIFY( _renderer );
+
     Ref<Material> fade_material;
-    auto fade_shader = get_resource_loader().load<MaterialShader>( "shaders/materials/screen_fade.nmts" );
+    auto fade_shader = _loader->load<MaterialShader>( "data/shaders/materials/screen_fade.slang" );
     if (fade_shader) {
         fade_material = Ref<Material>::create();
         fade_material->set_shader( fade_shader );
@@ -174,7 +182,7 @@ void MainScene::on_ready()
     create_water( main_camera );
     create_reference_object();
 
-    editor_mode = get_app_ctx()->app_desc.cmdline_args->get_bool( "editor" );
+    editor_mode = get_app_ctx()->args->get_bool( "editor" );
     if (editor_mode) {
         sea::editor::bootstrap_editor( *this );
     }
@@ -186,9 +194,8 @@ void MainScene::on_exit()
         sea::editor::shutdown_editor( *this );
     }
     if (wave_gen.get_initialized()) {
-        auto rd = get_app_ctx()->services.resolve<RenderService>();
-        if (rd)
-            wave_gen.shutdown( *rd );
+        if (_renderer)
+            wave_gen.shutdown( *_renderer );
     }
     Scene::on_exit();
 }
@@ -207,15 +214,13 @@ nc::Node* MainScene::get_root_2d() const
 
 void MainScene::create_environment()
 {
-    auto& res     = get_resource_loader();
     auto& app_cfg = get_app_ctx()->config;
 
-    auto skybox_image = res.load<Image>( "images/snow_field_2_puresky_4k.nimg" );
-    skybox_cubemap    = Ref<CubeMap>::create( skybox_image, static_cast<uint32_t>( skybox_image->get_width() ) / 4u );
+    skybox_cubemap = _loader->load<CubeMap>( "data/images/kloppenheim_01_puresky_4k.png" );
     NC_FAIL_MSG_RET( skybox_cubemap, "Failed to load skybox cubemap" );
-    skybox_cubemap->prepare( *this );
+    skybox_cubemap->install( *get_app_ctx() );
 
-    auto shader   = res.load<MaterialShader>( "shaders/materials/skybox.nmts" );
+    auto shader   = _loader->load<MaterialShader>( "data/shaders/materials/skybox.slang" );
     auto material = Ref<Material>::create();
     material->set_shader( shader );
     material->set_param( "cubemap", skybox_cubemap );
@@ -311,18 +316,10 @@ void MainScene::create_water( nc::Node* p_camera )
     NC_VERIFY( p_camera );
     NC_FAIL_MSG_RET( skybox_cubemap, "Skybox cubemap must be created before water" );
 
-    auto& res     = get_resource_loader();
-    auto& app_cfg = get_app_ctx()->config;
-    auto rd       = get_app_ctx()->services.resolve<RenderService>();
-
-    auto cam_component = p_camera->get_component_or_null<CameraComponent>();
-
-    auto node = get_root_3d()->create_child( "WaterSim" );
-
     get_ecs()
         .observer( "WaterSim_OnSet" )
         .on<WaterSimComponent>( nc::ecs::ON_SET )
-        .each( [this, rd]( nc::EcsIterState& it ) {
+        .each( [this]( nc::EcsIterState& it ) {
             auto sim = it.get_component_or_null<WaterSimComponent>();
             if (!sim)
                 return;
@@ -339,7 +336,7 @@ void MainScene::create_water( nc::Node* p_camera )
                 static_cast<uint32_t>( sim->cascade_count ) != wave_gen.get_num_cascades();
             if (cascade_count_changed) {
                 wave_gen.init_gpu(
-                    *rd, *this, WaveGenerator::DEFAULT_MAP_SIZE, static_cast<uint32_t>( sim->cascade_count )
+                    *_renderer, *this, WaveGenerator::DEFAULT_MAP_SIZE, static_cast<uint32_t>( sim->cascade_count )
                 );
             }
 
@@ -353,8 +350,10 @@ void MainScene::create_water( nc::Node* p_camera )
             }
         } );
 
+    auto& app_cfg                = get_app_ctx()->config;
     const int requested_cascades = app_cfg->get_int( "Water.cascade_count", CASCADE_PRESET_COUNT );
     const int cascade_count      = std::clamp( requested_cascades, 1, CASCADE_PRESET_COUNT );
+    auto node                    = get_root_3d()->create_child( "WaterSim" );
     node->add_component<WaterSimComponent>( WaterSimComponent{ .cascade_count = cascade_count } );
     auto water_sim = node->get_component_or_null<WaterSimComponent>();
 
@@ -389,7 +388,7 @@ void MainScene::create_water( nc::Node* p_camera )
     }
 
     // map_size must match MAX_MAP_SIZE in fft_compute/transpose/fft_unpack.slang.
-    wave_gen.init_gpu( *rd, *this, WaveGenerator::DEFAULT_MAP_SIZE, water_sim->cascade_count );
+    wave_gen.init_gpu( *_renderer, *this, WaveGenerator::DEFAULT_MAP_SIZE, water_sim->cascade_count );
 
     NC_LOG_INFO(
         "Water sim registered ({}x{}, {} cascades)", wave_gen.get_map_size(), wave_gen.get_map_size(),
@@ -421,7 +420,7 @@ void MainScene::create_water( nc::Node* p_camera )
 
     NC_ASSERT( wave_gen.get_initialized() );
 
-    auto shader   = res.load<MaterialShader>( "shaders/materials/water.nmts" );
+    auto shader   = _loader->load<MaterialShader>( "data/shaders/materials/water.slang" );
     auto material = Ref<Material>::create();
     material->set_shader( shader );
     material->set_param( "displacement_map", wave_gen.get_displacement_map() );
@@ -472,9 +471,8 @@ void MainScene::create_water( nc::Node* p_camera )
 void MainScene::create_reference_object()
 {
     auto& app_cfg = get_app_ctx()->config;
-    auto& res     = get_resource_loader();
 
-    auto shader = res.load<MaterialShader>( "shaders/materials/blinn_phong.nmts" );
+    auto shader = _loader->load<MaterialShader>( "data/shaders/materials/blinn_phong.slang" );
     if (!shader) {
         return;
     }

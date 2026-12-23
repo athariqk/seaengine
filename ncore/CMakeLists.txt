@@ -44,6 +44,11 @@ if(SEAENGINE_ENABLE_ASAN)
   target_compile_definitions(ncore PRIVATE -DNCORE_ASAN=1)
 endif()
 
+# Public because ncore's public headers (e.g. utils/assert.h) branch on them, so every
+# consumer that includes those headers must see the same build configuration.
+target_compile_definitions(ncore PUBLIC $<$<CONFIG:Debug>:NC_DEBUG=1>
+                                        $<$<CONFIG:Dist>:NC_DIST=1>)
+
 set_target_properties(
   ncore PROPERTIES DEBUG_POSTFIX "_d" VS_DEBUGGER_WORKING_DIRECTORY
                                       "$<TARGET_FILE_DIR:ncore>")
@@ -85,15 +90,15 @@ file(MAKE_DIRECTORY ${GENERATED_FILES_DIR})
 configure_file("misc/version.h.in" "${GENERATED_FILES_DIR}/version.h")
 
 # Error to message strings, generated from the Error enum in errors.h
-set(NCORE_ERRORS_CPP "${GENERATED_FILES_DIR}/ncore/core/errors.gen.cpp")
+set(NCORE_ERRORS_CPP "${GENERATED_FILES_DIR}/ncore/foundation/errors.gen.cpp")
 add_custom_command(
   OUTPUT "${NCORE_ERRORS_CPP}"
   COMMAND
     "${CMAKE_COMMAND}"
-    "-DERRORS_HEADER=${CMAKE_CURRENT_SOURCE_DIR}/include/ncore/core/errors.h"
+    "-DERRORS_HEADER=${CMAKE_CURRENT_SOURCE_DIR}/include/ncore/foundation/errors.h"
     "-DOUTPUT_FILE=${NCORE_ERRORS_CPP}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateErrorStrings.cmake"
-  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/ncore/core/errors.h"
+  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/ncore/foundation/errors.h"
           "${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateErrorStrings.cmake"
   COMMENT "Generating errors.gen.cpp"
   VERBATIM)
@@ -109,6 +114,7 @@ add_subdirectory(external)
 add_subdirectory(include)
 add_subdirectory(src)
 add_subdirectory(tests EXCLUDE_FROM_ALL)
+add_subdirectory(tools)
 
 target_include_directories(ncore
     PUBLIC
@@ -118,17 +124,11 @@ target_include_directories(ncore
         $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>)
 
 # Code reflection
-file(
-  GLOB_RECURSE NCORE_PUBLIC_HEADERS
-  LIST_DIRECTORIES false
-  "${CMAKE_CURRENT_SOURCE_DIR}/include/ncore/*.h"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h")
-generate_headers_reflection(ncore HEADERS ${NCORE_PUBLIC_HEADERS} FLAGS_FROM
-                            "ncore/")
+generate_headers_reflection(ncore FLAGS_FROM "ncore/" IGNORE "ncore.hpp")
 
 # Embeddable resources build
 add_resbuild(ncore
-  PATHS misc shaders
+  PATHS misc include/shaders
   OUTDIR "${GENERATED_FILES_DIR}"
   OUTPUTS_VAR NCORE_RESBUILD_OUTPUTS)
 add_dependencies(ncore ncore_resbuild)

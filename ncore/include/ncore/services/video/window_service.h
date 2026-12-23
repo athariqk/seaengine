@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/services/service.h>
 #include <ncore/structs/rect.h>
 #include <ncore/structs/vector.h>
@@ -97,7 +97,7 @@ public:
     WindowService();
     ~WindowService() override;
 
-    Error init( const Ref<CfgFile>& p_cfg_file ) override;
+    Error init( const Ref<ConfigFile>& p_cfg_file ) override;
     void shutdown() override;
 
     const WindowSettings& get_settings() const NC_LIFETIME_BOUND
@@ -106,6 +106,7 @@ public:
     }
 
     void set_default_icon( const IconDesc& p_icon );
+    void set_default_icon_png( Span<const std::byte> p_png );
 
     /**
 	* @brief Creates a new OS window.

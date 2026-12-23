@@ -90,7 +90,7 @@ EcsEntity EcsSystemBuilder::create_system_( void* callback, void* ctx, void ( *c
 
     if (order_ != 0) {
         int32_t order_val = order_;
-        auto* order_type  = TypeDB::find<SystemOrder>();
+        auto* order_type  = TypeDB::get()->find<SystemOrder>();
         if (order_type) {
             auto comp_id = world_.register_component_type( order_type );
             if (comp_id)

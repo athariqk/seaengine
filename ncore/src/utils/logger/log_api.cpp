@@ -11,7 +11,7 @@ std::atomic<Level> g_min_log_level = Level::Trace;
 
 NCAPI bool set_pattern( StringView p_pattern )
 {
-    return log::Logger::get()->set_pattern( p_pattern );
+    return Logger::get()->set_pattern( p_pattern );
 }
 
 NCAPI void set_min_level( Level p_level )
@@ -91,7 +91,7 @@ NCAPI void log_message( const LogMsg& p_msg )
 
     // Serialize sink writes, listener dispatch and format changes. The editor's reimport
     // worker logs from a background thread and must not interleave with the main thread.
-    auto logger = log::Logger::get();
+    auto logger = Logger::get();
     const std::lock_guard<std::mutex> lock( logger->get_mutex() );
 
     logger->channel( p_msg.channel )->write( p_msg );
@@ -121,12 +121,12 @@ NCAPI void print_error( const String& p_msg )
 
 NCAPI ListenerToken add_listener( const LogMsgCallback& p_callback )
 {
-    return log::Logger::get()->add_listener( p_callback );
+    return Logger::get()->add_listener( p_callback );
 }
 
 NCAPI void flush()
 {
-    log::Logger::get()->flush_all();
+    Logger::get()->flush_all();
 }
 
 } // namespace nc::log

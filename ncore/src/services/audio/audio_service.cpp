@@ -1,4 +1,4 @@
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/services/audio/audio_service.h>
 #include <utils/profiler.h>
 
@@ -17,7 +17,7 @@ AudioService::AudioService() : pImpl( std::make_unique<Impl>() ) {}
 
 AudioService::~AudioService() = default;
 
-Error AudioService::init( const Ref<CfgFile>& cfg_file )
+Error AudioService::init( const Ref<ConfigFile>& cfg_file )
 {
     return Error::OK;
 }

@@ -5,13 +5,13 @@
 
 #pragma once
 
-#include "../io/resource.h"
+#include <ncore/services/io/resource.h>
 
 namespace nc {
 
 class NCAPI Font : public IResource {
     NCLASS( Font, IResource )
-    NRESOURCE( "nfnt" )
+    NRESOURCE( "nfnt", 1 )
 
 public:
     Font() = default;

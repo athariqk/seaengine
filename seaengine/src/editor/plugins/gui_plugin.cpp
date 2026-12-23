@@ -4,10 +4,10 @@
 
 #include <ncore/runtime/components.h>
 #include <ncore/runtime/ecs/ecs_events.h>
-#include <ncore/runtime/io/resource_loader.h>
 #include <ncore/runtime/resources/font.h>
 #include <ncore/runtime/scene.h>
 #include <ncore/services/io/input_service.h>
+#include <ncore/services/io/resource_loader.h>
 #include <ncore/services/video/render_service.h>
 #include <ncore/services/video/window_service.h>
 
@@ -54,9 +54,9 @@ void register_gui_plugin( nc::Scene& scene )
                 return imgui_io.Fonts->AddFontFromMemoryTTF( buf, static_cast<int>( bytes.size() ) );
             };
 
-            load_font( "fonts/SpaceGrotesk-SemiBold.nfnt" );
-            load_font( "fonts/SpaceGrotesk-Regular.nfnt" );
-            imgui_io.FontDefault = load_font( "fonts/SpaceGrotesk-Medium.nfnt" );
+            load_font( "data/fonts/SpaceGrotesk-SemiBold.ttf.nfnt" );
+            load_font( "data/fonts/SpaceGrotesk-Regular.ttf.nfnt" );
+            imgui_io.FontDefault = load_font( "data/fonts/SpaceGrotesk-Medium.ttf.nfnt" );
             if (imgui_io.Fonts->Fonts.empty())
                 imgui_io.FontDefault = imgui_io.Fonts->AddFontDefault();
 
@@ -86,13 +86,16 @@ void register_gui_plugin( nc::Scene& scene )
                 col.z       = col.z <= 0.04045f ? col.z / 12.92f : pow( ( col.z + 0.055f ) / 1.055f, 2.4f );
             }
 
-            auto shader        = io->resources->load<nc::MaterialShader>( "shaders/materials/editor_canvas.nmts" );
+            auto shader = io->resources->load<nc::MaterialShader>( "data/shaders/materials/editor_canvas.slang" );
             state->canvas_item = vid->renderer->canvas_item_create();
             if (shader) {
                 // The material owns its GPU instance; the component keeps it alive.
                 state->canvas_material = nc::Ref<nc::Material>::create();
                 state->canvas_material->set_shader( shader );
-                vid->renderer->canvas_item_set_material( state->canvas_item, state->canvas_material->prepare( scene ) );
+                NC_VERIFY( scene.get_app_ctx() );
+                vid->renderer->canvas_item_set_material(
+                    state->canvas_item, state->canvas_material->install( *scene.get_app_ctx() )
+                );
             }
         } );
 

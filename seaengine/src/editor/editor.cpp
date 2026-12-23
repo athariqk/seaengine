@@ -17,6 +17,7 @@
 #include <ncore/services/io/input_service.h>
 #include <ncore/utils/log.h>
 
+#include "io/resource_pipeline.h"
 #include "panels/performance_panel.h"
 
 namespace sea::editor {
@@ -79,11 +80,15 @@ void EditorSettings::save( const char* path ) const
 
 Editor::Editor( nc::Scene& p_scene ) : scene( p_scene ), selection_state( p_scene )
 {
-    log_token = install_log_listener();
+    log_token          = install_log_listener();
+    _resource_pipeline = std::make_unique<ResourcePipeline>( p_scene );
 }
 
 Editor::~Editor()
 {
+    if (_resource_pipeline)
+        _resource_pipeline->stop();
+
     property_drawers.clear();
     panels.clear();
 
@@ -96,6 +101,10 @@ void Editor::shutdown( nc::RenderService& renderer )
     if (is_shutdown)
         return;
     is_shutdown = true;
+
+    // Stop a running compiler before the scene/resource loader go away.
+    if (_resource_pipeline)
+        _resource_pipeline->stop();
 
     panels.clear();
     property_drawers.clear();
@@ -129,6 +138,11 @@ void Editor::sort_panels()
 void Editor::begin_frame()
 {
     selection_state.refresh( *this );
+
+    // Piggyback on the editor frame: drain the ncore-resourced IPC child and
+    // hot-reload rebuilt resources. No-op unless the pipeline is enabled.
+    if (_resource_pipeline)
+        _resource_pipeline->update();
 
     // the staging buffer must stay bounded even while the console is closed.
     drain_logs();

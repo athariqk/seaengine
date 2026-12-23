@@ -5,12 +5,12 @@
 
 #pragma once
 
-#include <ncore/core/errors.h>
+#include <ncore/foundation/errors.h>
 #include <ncore/object/object_info.h>
 
 namespace nc {
 
-class CfgFile;
+class ConfigFile;
 
 /**
  * @brief IService is an abstraction of raw engine power as a set of
@@ -35,15 +35,15 @@ class NCAPI IService : public Object {
     NCLASS( IService, Object )
 
 public:
-    virtual Error init( const Ref<CfgFile>& p_cfg_file ) = 0;
-    virtual void shutdown()                              = 0;
+    virtual Error init( const Ref<ConfigFile>& p_cfg_file ) = 0;
+    virtual void shutdown()                                 = 0;
 };
 
 class NCAPI NullService : public IService {
     NCLASS( NullService, IService )
 
 public:
-    Error init( const Ref<CfgFile>& p_cfg_file ) override
+    Error init( const Ref<ConfigFile>& p_cfg_file ) override
     {
         return Error::OK;
     }

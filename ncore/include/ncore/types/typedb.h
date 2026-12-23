@@ -32,9 +32,9 @@ public:
      * Types are registered at CRT from generated TUs (and NC_IMPLEMENT_CLASS).
      * Type lookups may not work correctly if this was never called.
      */
-    static void initialize();
+    void initialize();
 
-    static void shutdown();
+    void shutdown();
 
     //------------------------------------------------------------------------------
 
@@ -47,15 +47,15 @@ public:
      * @param extra Arguments forwarded to the TypeInfo class/subclass constructor.
      */
     template<std::derived_from<types::TypeInfo> TInfo, typename TRefl, typename... TArgs>
-    static TInfo& register_type( StringView name, TArgs&&... extra ) noexcept
+    TInfo& register_type( StringView name, TArgs&&... extra ) noexcept
     {
         static TInfo& info = [&]() -> TInfo& {
             static TInfo instance(
                 name.data(), types::detail::type_id<TRefl>(), sizeof( TRefl ), alignof( TRefl ),
                 std::forward<TArgs>( extra )...
             );
-            instance.next  = type_list_head;
-            type_list_head = &instance;
+            instance.next   = _type_list_head;
+            _type_list_head = &instance;
             return instance;
         }();
         return info;
@@ -67,14 +67,14 @@ public:
      * @param name The name to register the primitive type under (e.g. "int", "float", etc).
      */
     template<typename T>
-    static types::TypeInfo& register_type( StringView name ) noexcept
+    types::TypeInfo& register_type( StringView name ) noexcept
     {
         static types::TypeInfo& info = [&]() -> types::TypeInfo& {
             static types::TTypeInfo<T> instance(
                 name.data(), types::detail::type_id_from_name( name ), sizeof( T ), alignof( T )
             );
-            instance.next  = type_list_head;
-            type_list_head = &instance;
+            instance.next   = _type_list_head;
+            _type_list_head = &instance;
             return instance;
         }();
         return info;
@@ -87,60 +87,59 @@ public:
      * static-local). This overload is used by code-generated reflection
      * that doesn't have access to the reflected type T.
      */
-    static void register_type( types::TypeInfo* p_info ) noexcept;
+    void register_type( types::TypeInfo* p_info ) noexcept;
 
     /**
      * @brief Attach (or defer) field metadata for a TypeId.
      *
-     * Used by cppreflector for NC_COMPONENT types so fields land on the
+     * Used by ncore-reflector for NC_COMPONENT types so fields land on the
      * winning ObjectClass regardless of static-init order. If the type is not
      * registered yet, fields are stashed and applied in initialize() (and when
      * register_type<TInfo,TRefl> later creates the ObjectClass).
      *
      * Never overwrites non-empty fields (NPROPS / earlier provide_fields win).
      */
-    static void
-    provide_fields( StringView p_type_name, const types::FieldInfo* begin, const types::FieldInfo* end ) noexcept;
+    void provide_fields( StringView p_type_name, const types::FieldInfo* begin, const types::FieldInfo* end ) noexcept;
 
     // TODO: add register_class<T>() helper method
 
     //------------------------------------------------------------------------------
 
-    static const types::TypeInfo* find( StringView p_type_name ) noexcept;
-    static const types::RecordInfo* find_record( StringView p_type_name ) noexcept;
-    static const types::TypeInfo& get_type( StringView p_type_name ) noexcept;
+    const types::TypeInfo* find( StringView p_type_name ) noexcept;
+    const types::RecordInfo* find_record( StringView p_type_name ) noexcept;
+    const types::TypeInfo& get_type( StringView p_type_name ) noexcept;
 
     /**
      * @brief Check if a type has been registered to TypeDB.
      */
-    static bool contains( StringView name ) noexcept;
+    bool contains( StringView name ) noexcept;
 
-    static void to_string( String& out, const void* instance, StringView p_type_name ) noexcept;
+    void to_string( String& out, const void* instance, StringView p_type_name ) noexcept;
 
     /**
      * @brief True when @p p_want is @p p_base or derived from it.
      *
      * Walks the RecordInfo parent chain by id (resolved_parent is only wired up in
-     * TypeDB::initialize(), so it cannot be trusted here).
+     * TypeDB::get()->initialize(), so it cannot be trusted here).
      */
-    static bool is_derived_or_same( const types::RecordInfo* p_want, const types::RecordInfo* p_base );
+    bool is_derived_or_same( const types::RecordInfo* p_want, const types::RecordInfo* p_base );
 
     //------------------------------------------------------------------------------
 
     template<typename T>
-    static const types::TypeInfo* find() noexcept
+    const types::TypeInfo* find() noexcept
     {
         return find( types::detail::type_name<T>() );
     }
 
     template<typename T>
-    static const types::RecordInfo* find_record() noexcept
+    const types::RecordInfo* find_record() noexcept
     {
         return find_record( types::detail::type_name<T>() );
     }
 
     template<typename T>
-    static bool contains() noexcept
+    bool contains() noexcept
     {
         StringView name = types::detail::type_name<T>();
         return contains( name );
@@ -152,7 +151,7 @@ public:
      * This function hard exits if it can't find the record.
      */
     template<typename T>
-    static const types::TypeInfo& get_type() noexcept
+    const types::TypeInfo& get_type() noexcept
     {
         return get_type( types::detail::type_name<T>() );
     }
@@ -161,7 +160,7 @@ public:
      * @brief Return the given type's fully-qualifid name.
      */
     template<typename T>
-    static StringView get_type_name() noexcept
+    StringView get_type_name() noexcept
     {
         return types::detail::type_name<T>();
     }
@@ -170,7 +169,7 @@ public:
      * @brief Return the hashed form of the given type's fully-qualified name.
      */
     template<typename T>
-    static const types::TypeId get_type_id() noexcept
+    const types::TypeId get_type_id() noexcept
     {
         return types::detail::type_id<T>();
     }
@@ -179,7 +178,7 @@ public:
      * @brief Returns the named constant of the given enum value as a string.
      */
     template<typename T>
-    static const char* get_enum_name( const T* value ) noexcept
+    const char* get_enum_name( const T* value ) noexcept
     {
         using RawType = std::remove_cv_t<std::remove_pointer_t<std::decay_t<T>>>;
         return static_cast<const types::EnumInfo&>( get_type<RawType>() ).get_name( value ).data();
@@ -187,12 +186,12 @@ public:
 
     // hard-exits version, mirroring get<T>()
     template<typename T>
-    static const types::RecordInfo& get_record() noexcept
+    const types::RecordInfo& get_record() noexcept
     {
         const types::RecordInfo* c = find_record<T>();
         NC_ASSERT_MSG(
             c, std::format(
-                   "Type '{}' is not found in the types registry. Call TypeDB::initialize() first?",
+                   "Type '{}' is not found in the types registry. Call TypeDB::get()->initialize() first?",
                    types::detail::type_name<T>().data()
                )
                    .c_str()
@@ -201,15 +200,17 @@ public:
     }
 
     template<typename T>
-    static void to_string( String& out, const void* instance )
+    void to_string( String& out, const void* instance )
     {
         return to_string( out, instance, types::detail::type_name<T>() );
     }
 
-    static int get_types_hits()
+    int get_types_hits()
     {
-        return type_query_hits;
+        return _type_query_hits;
     }
+
+    void dump_types( String* out = nullptr ) const;
 
     class Iterator {
     public:
@@ -219,7 +220,7 @@ public:
         using pointer           = const types::TypeInfo**;
         using reference         = const types::TypeInfo*;
 
-        explicit Iterator( const types::TypeInfo* p_ptr = nullptr ) : current( p_ptr ) {}
+        explicit Iterator( const types::TypeInfo* p_ptr = nullptr ) : _current( p_ptr ) {}
 
         reference operator*() const;
 
@@ -230,7 +231,7 @@ public:
         bool operator!=( const Iterator& other ) const;
 
     private:
-        const types::TypeInfo* current;
+        const types::TypeInfo* _current;
     };
     Iterator begin() const;
     Iterator end() const;
@@ -238,11 +239,11 @@ public:
 private:
     TypeDB();
 
-    static types::TypeInfo* type_list_head;
-    static int type_query_hits;
+    types::TypeInfo* _type_list_head;
+    int _type_query_hits;
 
-    HashMap<StringView, types::TypeInfo*> type_cache;
-    HashMap<StringView, std::pair<const types::FieldInfo*, const types::FieldInfo*>> pending_fields;
+    HashMap<StringView, types::TypeInfo*> _type_cache;
+    HashMap<StringView, std::pair<const types::FieldInfo*, const types::FieldInfo*>> _pending_fields;
 };
 
 } // namespace nc
@@ -272,7 +273,7 @@ private:
  * return type.
  *
  * The argument (if any) is stringified into the annotation and parsed by
- * cppreflector; it is not evaluated, so an unknown token produces a
+ * ncore-reflector; it is not evaluated, so an unknown token produces a
  * generator warning instead of a C++ error.
  *
  * Registration of records is driven by the presence of NC_PROPERTY() fields
@@ -298,7 +299,9 @@ private:
     {                                                                                                                    \
         static ::nc::types::EnumElement nc_enum_elems_##T[] = { __VA_ARGS__ };                                           \
         static ::nc::types::EnumInfo& ei                    = []() -> ::nc::types::EnumInfo& {                           \
-            auto& e = ::nc::TypeDB::register_type<::nc::types::EnumInfo, T>( ::nc::TypeDB::get_type_name<T>() );         \
+            auto& e = ::nc::TypeDB::get()->register_type<::nc::types::EnumInfo, T>(                                      \
+                ::nc::TypeDB::get()->get_type_name<T>()                                                                  \
+            );                                                                                                           \
             e.elements_begin = nc_enum_elems_##T;                                                                        \
             e.elements_end   = nc_enum_elems_##T + ( sizeof( nc_enum_elems_##T ) / sizeof( ::nc::types::EnumElement ) ); \
             e.is_unsigned    = std::is_unsigned_v<std::underlying_type_t<T>>;                                            \
@@ -310,4 +313,4 @@ private:
 
 //------------------------------------------------------------------------------
 
-#define NENUM_GET_NAME( p ) ::nc::TypeDB::get_enum_name( p )
+#define NENUM_GET_NAME( p ) ::nc::TypeDB::get()->get_enum_name( p )

@@ -5,13 +5,13 @@
 
 #pragma once
 
-#include "../io/resource.h"
+#include <ncore/services/io/resource.h>
 
 namespace nc {
 
 class NCAPI AudioClip : public IResource {
     NCLASS( AudioClip, IResource )
-    NRESOURCE( "naud" )
+    NRESOURCE( "naud", 1 )
 
 public:
     AudioClip() = default;

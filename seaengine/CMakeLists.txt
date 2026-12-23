@@ -24,6 +24,8 @@ target_sources(
           "src/editor/editor_selection.cpp"
           "src/editor/editor_bootstrap.h"
           "src/editor/editor_bootstrap.cpp"
+          "src/editor/io/resource_pipeline.h"
+          "src/editor/io/resource_pipeline.cpp"
           "src/editor/panels/editor_panel.h"
           "src/editor/panels/editor_panel.cpp"
           "src/editor/panels/toolbar_panel.h"
@@ -80,12 +82,19 @@ set(SEAENGINE_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 configure_file("misc/version.h.in" "${SEAENGINE_GENERATED_DIR}/version.h")
 
 if(MSVC)
-  target_sources(SeaEngine PRIVATE "platforms/win32/seaengine_res.rc" "platforms/win32/resource.h")
+  target_sources(
+    SeaEngine
+    PRIVATE "platforms/win32/seaengine_res.rc"
+            "platforms/win32/resource.h"
+            "platforms/win32/seaengine.manifest")
   target_include_directories(SeaEngine PRIVATE "platforms/win32")
   target_compile_definitions(SeaEngine PRIVATE -DNOMINMAX -DWIN32_LEAN_AND_MEAN)
 endif()
 
-target_include_directories(SeaEngine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_BINARY_DIR}")
+target_include_directories(
+  SeaEngine
+  PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_BINARY_DIR}"
+          "${CMAKE_SOURCE_DIR}/ncore/tools/common/include")
 
 target_link_libraries(SeaEngine PRIVATE ncore)
 
@@ -116,17 +125,6 @@ target_link_options(
   PRIVATE
   $<$<AND:$<CXX_COMPILER_ID:MSVC>,$<NOT:$<CONFIG:Debug,RelWithDebInfo>>>:/ENTRY:mainCRTStartup>
 )
-
-# Copy the config file
-add_custom_command(
-  TARGET SeaEngine
-  POST_BUILD
-  COMMAND
-    "${CMAKE_COMMAND}" -E copy_if_different
-    "${CMAKE_SOURCE_DIR}/SeaEngine/misc/settings.cfg"
-    "$<TARGET_FILE_DIR:SeaEngine>/settings.cfg"
-  COMMENT "SeaEngine: copying settings.cfg file"
-  VERBATIM)
 
 # Reflection code generation
 file(

@@ -1,9 +1,9 @@
 #include "test_compute_shader.h"
 
 #include <ncore/application.h>
-#include <ncore/runtime/io/resource_loader.h>
 #include <ncore/runtime/resources/shader.h>
 #include <ncore/runtime/scene.h>
+#include <ncore/services/io/resource_loader.h>
 #include <ncore/services/servicedb.h>
 #include <ncore/services/video/gfx_types.h>
 #include <ncore/services/video/render_service.h>
@@ -14,11 +14,12 @@ namespace sea {
 
 void hello_world_compute_shader( nc::Scene& scene )
 {
-    auto& resources = scene.get_resource_loader();
+    auto* resources = scene.get_app_ctx()->services.resolve<ResourceLoader>();
     auto renderer   = scene.get_app_ctx()->services.resolve<RenderService>();
 
-    auto hello_world_shd      = resources.load<Shader>( "shaders/compute/hello_world.nshd" );
-    const RID hello_world_rid = hello_world_shd ? hello_world_shd->prepare( scene ) : RID();
+    auto hello_world_shd = resources->load<Shader>( "data/shaders/compute/hello_world.slang" );
+    NC_VERIFY( scene.get_app_ctx() );
+    const RID hello_world_rid = hello_world_shd ? hello_world_shd->install( *scene.get_app_ctx() ) : RID();
 
     float x_floats[16] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
     float y_floats[16] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32 };

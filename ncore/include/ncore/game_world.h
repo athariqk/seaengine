@@ -28,12 +28,7 @@ public:
     // Lifecycle hooks
 
     /**
-     * @brief Called once when the world has become active.
-     */
-    virtual void on_enter() = 0;
-
-    /**
-     * @brief Called after on_enter() and before the first tick.
+     * @brief Called once before the first tick.
      */
     virtual void on_ready() = 0;
 
@@ -59,9 +54,11 @@ public:
     /**
      * @brief Requests the world to quit at the next update tick.
      */
-    void request_quit()
+    void request_quit( int p_exit_code = 0 )
     {
-        wants_to_quit = true;
+        _wants_to_quit = true;
+        if (_app_ctx)
+            _app_ctx->exit_code = p_exit_code;
         NC_LOG_DEBUG( "Quit requested" );
     }
 
@@ -70,7 +67,7 @@ public:
      */
     bool is_quit_requested() const
     {
-        return wants_to_quit;
+        return _wants_to_quit;
     }
 
     /**
@@ -78,13 +75,13 @@ public:
      */
     AppContext* get_app_ctx() const
     {
-        return app_ctx;
+        return _app_ctx;
     }
 
 protected:
-    friend class Application;
-    AppContext* app_ctx = nullptr; // the running application state.
-    bool wants_to_quit  = false;
+    friend class GameApplication;
+    AppContext* _app_ctx = nullptr; // the running application state.
+    bool _wants_to_quit  = false;
 };
 
 } // namespace nc

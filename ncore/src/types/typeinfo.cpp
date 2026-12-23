@@ -3,7 +3,7 @@
 // found in the top-level directory of this distribution.
 // File: typeinfo.cpp
 
-#include <ncore/core/memory.h>
+#include <ncore/foundation/memory.h>
 #include <ncore/types/typedb.h>
 
 namespace nc::types {
@@ -142,7 +142,7 @@ void TypeInfo::to_string( String& out, const void* instance ) const
 
 const TypeInfo* FieldInfo::get_type() const
 {
-    return TypeDB::find( type_name );
+    return TypeDB::get()->find( type_name );
 }
 
 bool FieldInfo::has_accessors() const noexcept
@@ -389,18 +389,28 @@ void RecordInfo::visit_field(
 
     if (t->is_ref() && !q.is_pointer()) {
         visitor->reference( static_cast<const RecordInfo*>( t ), ptr );
-    } else if (t->is_record()) {
+    } else if (t->is_record() && !t->is_string()) {
         auto* c = static_cast<const RecordInfo*>( t );
+        const bool structured = !c->is_container();
         if (q.is_pointer()) {
             auto* p = *static_cast<void* const*>( ptr );
-            if (p)
+            if (p) {
+                if (structured)
+                    visitor->record_begin( c, depth );
                 c->visit( p, visitor, filter, static_cast<unsigned>( depth ) );
+                if (structured)
+                    visitor->record_end( c, depth );
+            }
         } else if (c->is_ref()) {
             // Handles are never serialized as raw pointer bytes. Generalized visitors
             // ignore them; archives persist a path/RID instead.
             visitor->reference( c, ptr );
         } else {
+            if (structured)
+                visitor->record_begin( c, depth );
             c->visit( ptr, visitor, filter, static_cast<unsigned>( depth ) );
+            if (structured)
+                visitor->record_end( c, depth );
         }
     } else {
         if (t->is_string() || q.is_cstring) {
@@ -694,6 +704,18 @@ void RecordVisitor::reference( const RecordInfo* c, void* instance )
 {
     ( void ) c;
     ( void ) instance;
+}
+
+void RecordVisitor::record_begin( const RecordInfo* c, int depth )
+{
+    ( void ) c;
+    ( void ) depth;
+}
+
+void RecordVisitor::record_end( const RecordInfo* c, int depth )
+{
+    ( void ) c;
+    ( void ) depth;
 }
 
 void RecordVisitor::primitive_array( const TypeInfo* elem_type, void* data, size_t count )

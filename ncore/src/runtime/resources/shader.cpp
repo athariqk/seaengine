@@ -33,42 +33,42 @@ void Shader::on_loaded()
     build_configs();
 }
 
-RID Shader::prepare( Scene& p_scene )
+RID Shader::install( AppContext& p_app_ctx )
 {
-    if (is_prepared_alive( renderer, prepared_rid, service_revision ))
-        return prepared_rid;
+    if (is_installed_alive( renderer, _installed_rid, _service_revision ))
+        return _installed_rid;
 
     if (stages.empty())
-        return prepared_rid;
+        return _installed_rid;
 
-    RenderService* renderer_now = p_scene.get_app_ctx()->services.resolve<RenderService>();
+    RenderService* renderer_now = p_app_ctx.services.resolve<RenderService>();
     if (!renderer_now)
-        return prepared_rid;
+        return _installed_rid;
 
     // The old handle belongs to a device that is gone; drop it without touching it.
     release();
 
     ShaderProgramDesc desc{};
-    desc.debug_name  = path;
+    desc.debug_name  = _path;
     desc.modules     = Span<const ShaderModuleDesc>( stages.data(), stages.size() );
     desc.params      = Span<const ShaderParamDesc>( unified_params.data(), unified_params.size() );
     desc.render_type = get_render_type();
 
     RID rid = renderer_now->shader_program_create( desc );
     if (!rid.is_valid())
-        return prepared_rid;
+        return _installed_rid;
 
     renderer = renderer_now;
-    set_prepared( rid, renderer_now->get_device_revision() );
-    return prepared_rid;
+    set_installed( rid, renderer_now->get_device_revision() );
+    return _installed_rid;
 }
 
 void Shader::release()
 {
-    if (is_prepared_alive( renderer, prepared_rid, service_revision ))
-        renderer->free( prepared_rid );
-    prepared_rid = RID::INVALID;
-    renderer     = nullptr;
+    if (is_installed_alive( renderer, _installed_rid, _service_revision ))
+        renderer->free( _installed_rid );
+    _installed_rid = RID::INVALID;
+    renderer       = nullptr;
 }
 
 size_t Shader::get_size_bytes() const

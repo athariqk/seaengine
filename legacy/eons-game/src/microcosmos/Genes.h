@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-#include <ncore/core/random.h>
+#include <ncore/foundation/random.h>
 #include <ncore/structs/color.h>
 #include <ncore/structs/vector.h>
 #include <ncore/types/types.h>

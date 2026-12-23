@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/services/video/gfx_types.h>
 #include <ncore/services/video/renderer/material_desc.h>
 #include <ncore/services/video/renderer/mesh_desc.h>

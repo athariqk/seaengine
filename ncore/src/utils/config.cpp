@@ -1,11 +1,15 @@
+// Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+// This file is subject to the license terms in the LICENSE file
+// found in the top-level directory of this distribution.
+// File: config.cpp
+
 #include <algorithm>
-#include <cctype>
-#include <cstdlib>
-#include <exception>
-#include <sstream>
+#include <charconv>
+#include <cstdint>
 
-#include <inicpp.h>
-
+#include <ncore/filesystem/filesystem.h>
+#include <ncore/types/variant_bind.h>
+#include <ncore/types/variant_parser.h>
 #include <ncore/utils/config.h>
 #include <ncore/utils/log.h>
 
@@ -13,240 +17,284 @@ namespace nc {
 
 namespace {
 
-// Parses up to `max_count` comma/space separated floats. Returns the number parsed.
-int parse_floats_( const String& value, float* out, int max_count )
-{
-    std::string normalized;
-    normalized.reserve( value.size() );
-    for (char ch : value)
-        normalized.push_back( ch == ',' ? ' ' : ch );
+using Type = Var::Type;
 
-    std::istringstream stream( normalized );
-    int count = 0;
-    for (; count < max_count; ++count) {
-        if (!( stream >> out[count] ))
-            break;
+void warn_wrong_type( StringView p_p_key, StringView p_expected, Type p_actual )
+{
+    if (p_actual == Type::NIL)
+        return;
+    NC_LOG_WARN_C( log::IO, "Config p_key '{}' expects {}, got {}.", p_p_key, p_expected, Var::type_name( p_actual ) );
+}
+
+// Reads up to p_max_count leading numbers from p_array. A non-number element stops the read.
+int read_array_floats( const Var& p_array, float* p_out, int p_max_count )
+{
+    const size_t count = std::min( p_array.size(), static_cast<size_t>( p_max_count ) );
+    for (size_t i = 0; i < count; ++i) {
+        const Var* item = p_array.at( i );
+        if (!item || !item->is_number())
+            return static_cast<int>( i );
+        p_out[i] = static_cast<float>( item->as_number() );
     }
-    return count;
+    return static_cast<int>( count );
 }
 
 } // namespace
 
-CfgFile::CfgFile( const FileSystemPath& p_path )
+ConfigFile::ConfigFile() = default;
+
+ConfigFile::ConfigFile( const fs::Path& p_path ) : ConfigFile()
 {
     load( p_path );
 }
 
-Error CfgFile::operator()( const FileSystemPath& p_path )
+ConfigFile::~ConfigFile() = default;
+
+Error ConfigFile::operator()( const fs::Path& p_path )
 {
     return load( p_path );
 }
 
-String CfgFile::operator[]( const String& key ) const
+bool ConfigFile::has_error() const
 {
-    return get( key );
+    return !_error_msg.empty();
 }
 
-Error CfgFile::load( const FileSystemPath& p_path )
+String ConfigFile::operator[]( StringView p_p_key ) const
 {
-    data.clear();
-    load_error = Error::OK;
-    error_msg.clear();
+    return get( p_p_key );
+}
 
-    try {
-        ini::IniFile file( p_path.string() );
-        for (auto& it : file) {
-            auto& section = it.second;
-            for (auto& field_it : section) {
-                auto& field                  = field_it.second;
-                auto qualified_name          = it.first + "." + field_it.first;
-                data[qualified_name.c_str()] = field.as<std::string>();
-            }
-        }
-        file.clear();
-    } catch (const std::exception& p_ex) {
-        data.clear();
-        load_error = Error::ERR_FILE_CORRUPT;
-        error_msg  = p_ex.what();
-        NC_LOG_ERROR( "Config file '{}' is malformed: {}", p_path.string(), error_msg );
-        return load_error;
+bool ConfigFile::has( StringView p_key ) const
+{
+    const Var* node = _root.find( p_key );
+    return node && !node->is_nil();
+}
+
+Error ConfigFile::load( const fs::Path& p_path )
+{
+    _file_path  = p_path;
+    _load_error = Error::OK;
+    _error_msg.clear();
+
+    Blob bytes;
+    if (Error read_error = FileSystem::get()->read( p_path, bytes ); NC_FAILED( read_error )) {
+        _error_msg  = get_error_string( read_error );
+        _load_error = read_error;
+        return _load_error;
     }
 
-    String summary;
-    std::for_each( data.begin(), data.end(), [&summary]( const std::pair<String, String>& pair ) {
-        summary += "\n    " + pair.first + " = " + pair.second;
-    } );
-    NC_LOG_INFO( "Config file \"{}\" loaded: {}", p_path.string(), summary );
-    return Error::OK;
-}
+    String text;
+    if (!bytes.empty())
+        text.assign( reinterpret_cast<const char*>( bytes.data() ), bytes.size() );
 
-Error CfgFile::get_load_error() const
-{
-    return load_error;
-}
+    ParseDiagnostics diagnostics;
+    if (!parse_var( text, _root, &diagnostics )) {
+        _error_msg = diagnostics.message;
+        if (diagnostics.line > 0) {
+            String located;
+            // located += "line ";
 
-const String& CfgFile::get_error_message() const
-{
-    return error_msg;
-}
+            char buffer[16];
+            const auto result = std::to_chars( buffer, buffer + sizeof( buffer ), diagnostics.line );
+            located.append( buffer, static_cast<size_t>( result.ptr - buffer ) );
 
-void CfgFile::save()
-{
-    throw std::exception( "CfgFile::save() is not implemented." );
-}
-
-Error CfgFile::read_into( const types::RecordInfo* type_info, void* result ) const
-{
-    NC_FAIL_MSG_RETVAL( result, Error::ERR_INVALID_PARAMETER, "Pointer to container data must be provided." );
-    NC_FAIL_MSG_RETVAL( type_info, Error::ERR_INVALID_PARAMETER, "Type of container to read is not recognized." );
-
-    for (auto& field : type_info->fields()) {
-        String name = types::get_base_type_name( type_info->name ) + "." + field.name.data();
-        auto it     = data.find( name );
-        if (it == data.end()) {
-            NC_LOG_WARN_C( log::IO, "Field '{}' was not found, skipping read.", field.name );
-            continue;
-        }
-        auto* type = field.get_type();
-        if (!type) {
-            NC_LOG_WARN_C( log::IO, "Field '{}' has no runtime type information, skipping read.", field.name );
-            continue;
+            // located += ": ";
+            located += diagnostics.message;
+            _error_msg = std::move( located );
         }
 
-        if (field.has_accessors() && !field.has_setter()) {
-            NC_LOG_WARN_C( log::IO, "Field '{}' is read-only, skipping read.", field.name );
-            continue;
-        }
+        _load_error = Error::ERR_FILE_CORRUPT;
+        return _load_error;
+    }
 
-        types::FieldValue value( field, result );
-        void* slot = value.get();
-        bool wrote = false;
-        switch (type->kind) {
-            case types::TypeKind::BOOL: {
-                ini::Convert<bool> c;
-                c.decode( it->second.c_str(), *static_cast<bool*>( slot ) );
-                wrote = true;
-                break;
-            }
-            case types::TypeKind::INT32: {
-                ini::Convert<int> c;
-                c.decode( it->second.c_str(), *static_cast<int*>( slot ) );
-                wrote = true;
-                break;
-            }
-            case types::TypeKind::FLOAT: {
-                ini::Convert<float> c;
-                c.decode( it->second.c_str(), *static_cast<float*>( slot ) );
-                wrote = true;
-                break;
-            }
-            case types::TypeKind::STRING: {
-                *static_cast<String*>( slot ) = it->second;
-                wrote = true;
-                break;
-            }
-            case types::TypeKind::ENUM: {
-                auto enum_t = static_cast<const types::EnumInfo*>( type );
-                int64_t raw = 0;
-                if (enum_t->is_unsigned) {
-                    unsigned long parsed = 0;
-                    ini::Convert<unsigned long> c;
-                    c.decode( it->second.c_str(), parsed );
-                    raw = static_cast<int64_t>( parsed );
-                } else {
-                    long parsed = 0;
-                    ini::Convert<long> c;
-                    c.decode( it->second.c_str(), parsed );
-                    raw = static_cast<int64_t>( parsed );
-                }
-                enum_t->set_value( slot, raw );
-                wrote = true;
-                break;
-            }
-            default:
-                break;
-        }
-
-        if (wrote)
-            value.commit();
+    if (!_root.is_object()) {
+        NC_LOG_WARN_C( log::IO, "Config file '{}' has a non-object root, saving will replace it.", p_path );
     }
 
     return Error::OK;
 }
 
-String CfgFile::get( const String& key, const String& default_value ) const
+Error ConfigFile::get_load_error() const
 {
-    auto it = data.find( key );
-    if (it != data.end()) {
-        return it->second;
+    return _load_error;
+}
+
+const String& ConfigFile::get_error_message() const
+{
+    return _error_msg;
+}
+
+Error ConfigFile::save()
+{
+    return save( _file_path );
+}
+
+Error ConfigFile::save( const fs::Path& p_path )
+{
+    if (NC_FAILED( _load_error )) {
+        return Error::ERR_NOT_CONFIGURED;
     }
-    return default_value;
+
+    String text = write_var( _root );
+    const BlobView data( reinterpret_cast<std::byte*>( text.data() ), text.size() );
+    if (Error write_error = FileSystem::get()->write( p_path, data ); NC_FAILED( write_error )) {
+        return write_error;
+    }
+
+    _file_path = p_path;
+    return Error::OK;
 }
 
-bool CfgFile::has( const String& key ) const
+String ConfigFile::get( StringView p_key, const String& p_default_value ) const
 {
-    return data.find( key ) != data.end();
+    const Var* node = _root.find( p_key );
+    if (!node || !node->is_string()) {
+        warn_wrong_type( p_key, "string", node ? node->type() : Type::NIL );
+        return p_default_value;
+    }
+    return String( node->as_string() );
 }
 
-float CfgFile::get_float( const String& key, float default_value ) const
+String ConfigFile::get_string( StringView p_key, const String& p_default_value ) const
 {
-    auto it = data.find( key );
-    if (it == data.end() || it->second.empty())
-        return default_value;
-    return std::strtof( it->second.c_str(), nullptr );
+    return get( p_key, p_default_value );
 }
 
-int CfgFile::get_int( const String& key, int default_value ) const
+float ConfigFile::get_float( StringView p_key, float p_default_value ) const
 {
-    auto it = data.find( key );
-    if (it == data.end() || it->second.empty())
-        return default_value;
-    return static_cast<int>( std::strtol( it->second.c_str(), nullptr, 10 ) );
+    const Var* node = _root.find( p_key );
+    if (!node || !node->is_number()) {
+        warn_wrong_type( p_key, "float", node ? node->type() : Type::NIL );
+        return p_default_value;
+    }
+    return static_cast<float>( node->as_number() );
 }
 
-bool CfgFile::get_bool( const String& key, bool default_value ) const
+int ConfigFile::get_int( StringView p_key, int p_default_value ) const
 {
-    auto it = data.find( key );
-    if (it == data.end())
-        return default_value;
-
-    String value = it->second;
-    std::transform( value.begin(), value.end(), value.begin(), []( unsigned char c ) {
-        return static_cast<char>( std::tolower( c ) );
-    } );
-
-    if (value == "1" || value == "true" || value == "yes" || value == "on")
-        return true;
-    if (value == "0" || value == "false" || value == "no" || value == "off")
-        return false;
-    return default_value;
+    const Var* node = _root.find( p_key );
+    if (!node || !node->is_number()) {
+        warn_wrong_type( p_key, "int", node ? node->type() : Type::NIL );
+        return p_default_value;
+    }
+    return static_cast<int>( node->as_number() );
 }
 
-Vec3f CfgFile::get_vec3( const String& key, Vec3f default_value ) const
+bool ConfigFile::get_bool( StringView p_key, bool p_default_value ) const
 {
-    auto it = data.find( key );
-    if (it == data.end())
-        return default_value;
+    const Var* node = _root.find( p_key );
+    if (!node || !node->is_bool()) {
+        warn_wrong_type( p_key, "bool", node ? node->type() : Type::NIL );
+        return p_default_value;
+    }
+    return node->as_bool();
+}
 
-    float out[3] = { default_value.x, default_value.y, default_value.z };
-    if (parse_floats_( it->second, out, 3 ) < 3)
-        return default_value;
+Vec3f ConfigFile::get_vec3( StringView p_key, Vec3f p_default_value ) const
+{
+    const Var* node = _root.find( p_key );
+    if (!node || !node->is_array()) {
+        warn_wrong_type( p_key, "array", node ? node->type() : Type::NIL );
+        return p_default_value;
+    }
+
+    float out[3] = { p_default_value.x, p_default_value.y, p_default_value.z };
+    if (read_array_floats( *node, out, 3 ) < 3) {
+        NC_LOG_WARN_C( log::IO, "Config p_key '{}' expects at least 3 numbers.", p_key );
+        return p_default_value;
+    }
     return Vec3f( out[0], out[1], out[2] );
 }
 
-Color CfgFile::get_color( const String& key, Color default_value ) const
+Color ConfigFile::get_color( StringView p_key, Color p_default_value ) const
 {
-    auto it = data.find( key );
-    if (it == data.end())
-        return default_value;
+    const Var* node = _root.find( p_key );
+    if (!node || !node->is_array()) {
+        warn_wrong_type( p_key, "array", node ? node->type() : Type::NIL );
+        return p_default_value;
+    }
 
     float rgba[4] = { 0, 0, 0, 255 };
-    if (parse_floats_( it->second, rgba, 4 ) < 3)
-        return default_value;
+    if (read_array_floats( *node, rgba, 4 ) < 3) {
+        NC_LOG_WARN_C( log::IO, "Config p_key '{}' expects 3 or 4 numbers.", p_key );
+        return p_default_value;
+    }
     return Color(
         static_cast<uint8_t>( rgba[0] ), static_cast<uint8_t>( rgba[1] ), static_cast<uint8_t>( rgba[2] ),
         static_cast<uint8_t>( rgba[3] )
     );
+}
+
+void ConfigFile::set( StringView p_key, StringView p_value )
+{
+    _root.set( p_key, Var( p_value ) );
+}
+
+void ConfigFile::set_string( StringView p_key, StringView p_value )
+{
+    _root.set( p_key, Var( p_value ) );
+}
+
+void ConfigFile::set_float( StringView p_key, float p_value )
+{
+    _root.set( p_key, Var( static_cast<double>( p_value ) ) );
+}
+
+void ConfigFile::set_double( StringView p_key, double p_value )
+{
+    _root.set( p_key, Var( p_value ) );
+}
+
+void ConfigFile::set_int( StringView p_key, int p_value )
+{
+    _root.set( p_key, Var( static_cast<double>( p_value ) ) );
+}
+
+void ConfigFile::set_bool( StringView p_key, bool p_value )
+{
+    _root.set( p_key, Var( p_value ) );
+}
+
+void ConfigFile::set_vec3( StringView p_key, Vec3f p_value )
+{
+    Var array = Var::array();
+    array.push( Var( static_cast<double>( p_value.x ) ) );
+    array.push( Var( static_cast<double>( p_value.y ) ) );
+    array.push( Var( static_cast<double>( p_value.z ) ) );
+    _root.set( p_key, std::move( array ) );
+}
+
+void ConfigFile::set_color( StringView p_key, Color p_value )
+{
+    Var array = Var::array();
+    array.push( Var( static_cast<double>( p_value.r ) ) );
+    array.push( Var( static_cast<double>( p_value.g ) ) );
+    array.push( Var( static_cast<double>( p_value.b ) ) );
+    array.push( Var( static_cast<double>( p_value.a ) ) );
+    _root.set( p_key, std::move( array ) );
+}
+
+bool ConfigFile::read_into( TypedPtr p_data ) const
+{
+    if (NC_FAILED( _load_error )) {
+        return false;
+    }
+    types::BindDiagnostics diagnostics;
+    if (!types::read_record( _root, p_data, {}, &diagnostics ))
+        return false;
+    return true;
+}
+
+bool ConfigFile::write_into( ConstTypedPtr p_data )
+{
+    if (NC_FAILED( _load_error )) {
+        return false;
+    }
+    types::BindDiagnostics diagnostics;
+    if (!types::write_record( _root, p_data, &diagnostics ))
+        return false;
+    return true;
 }
 
 } // namespace nc

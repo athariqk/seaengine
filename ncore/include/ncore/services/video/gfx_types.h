@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/structs/rid.h>
 #include <ncore/structs/vector.h>
 #include <ncore/types/typedb.h>

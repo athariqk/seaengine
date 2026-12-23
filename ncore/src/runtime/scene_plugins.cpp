@@ -6,17 +6,17 @@
 #include "scene_plugins.h"
 
 #include <ncore/application.h>
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/runtime/components.h>
 #include <ncore/runtime/ecs/ecs_events.h>
 #include <ncore/runtime/ecs/ecs_system.h>
 #include <ncore/runtime/ecs/ecs_world.h>
-#include <ncore/runtime/io/resource_loader.h>
 #include <ncore/runtime/resources/material.h>
 #include <ncore/runtime/resources/mesh.h>
 #include <ncore/runtime/scene.h>
 #include <ncore/services/io/input_event.h>
 #include <ncore/services/io/input_service.h>
+#include <ncore/services/io/resource_loader.h>
 #include <ncore/services/video/render_service.h>
 #include <ncore/services/video/renderer/vertex_format.h>
 #include <ncore/services/video/window/window_event.h>
@@ -52,7 +52,7 @@ void NCAPI register_core_plugin( Scene& scene )
 
     scene.get_ecs().add_singleton<IoServices>();
     auto io       = scene.get_ecs().get_singleton_or_null<IoServices>();
-    io->resources = &scene.get_resource_loader();
+    io->resources = scene.get_app_ctx()->services.resolve<ResourceLoader>();
     io->inputs    = scene.get_app_ctx()->services.resolve<InputService>();
 
     scene.get_ecs().add_singleton<VideoServices>();
@@ -153,7 +153,8 @@ void register_video_plugin( Scene& scene )
                 instance->internal_handle = renderer->spatial_item_create();
 
             if (auto& mesh = instance->mesh) {
-                if (RID rid = mesh->prepare( scene )) {
+                NC_VERIFY( scene.get_app_ctx() );
+                if (RID rid = mesh->install( *scene.get_app_ctx() )) {
                     renderer->spatial_item_set_mesh( instance->internal_handle, rid );
                 }
             }
@@ -172,7 +173,7 @@ void register_video_plugin( Scene& scene )
             if (!instance->internal_handle)
                 return;
 
-            if (!instance->mesh || !instance->mesh->prepare( scene ))
+            if (!instance->mesh || !instance->mesh->install( *scene.get_app_ctx() ))
                 return;
 
             // an entity may opt into overriding a mesh's material.
@@ -182,7 +183,8 @@ void register_video_plugin( Scene& scene )
                 material = override_mat->material;
             }
 
-            RID material_rid = material ? material->prepare( scene ) : RID();
+            NC_VERIFY( scene.get_app_ctx() );
+            RID material_rid = material ? material->install( *scene.get_app_ctx() ) : RID();
 
             renderer->spatial_item_set_transform( instance->internal_handle, xform->global );
             renderer->spatial_item_set_material( instance->internal_handle, material_rid );
@@ -211,7 +213,7 @@ void register_video_plugin( Scene& scene )
                 instance->internal_handle = renderer->canvas_item_create();
 
             if (instance->mesh) {
-                // no need to prepare the mesh
+                // no need to install the mesh
 
                 if (instance->mesh->get_vertex_stride() != sizeof( Vertex2D ))
                     return;
@@ -246,7 +248,7 @@ void register_video_plugin( Scene& scene )
             if (!instance->internal_handle || !instance->mesh)
                 return;
 
-            // no need to prepare the mesh
+            // no need to install the mesh
 
             Ref<Material> material = instance->mesh->get_material();
             if (auto* override_mat = it.get_entity_component<MaterialOverrideComponent>();
@@ -254,7 +256,8 @@ void register_video_plugin( Scene& scene )
                 material = override_mat->material;
             }
 
-            const RID material_rid = material ? material->prepare( scene ) : RID();
+            NC_VERIFY( scene.get_app_ctx() );
+            const RID material_rid = material ? material->install( *scene.get_app_ctx() ) : RID();
             if (!material_rid)
                 return;
 

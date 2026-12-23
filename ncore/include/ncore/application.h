@@ -6,7 +6,9 @@
 #pragma once
 
 #include <ncore/types/typedb.h>
+#include <ncore/utils/command_line_parser.h>
 #include <ncore/utils/config.h>
+#include <ncore/utils/log.h>
 
 #include "app_context.h"
 
@@ -21,18 +23,17 @@ class InputService;
 namespace cfg {
 
 struct NCAPI Log {
-    NC_PROPERTY() int level        = 0;
-    NC_PROPERTY() String file_path = "logs/engine.log";
+    NC_PROPERTY() int level = 0;
+    NC_PROPERTY() String file_path;
     NC_PROPERTY() String overrides;
 };
 
 } // namespace cfg
 
 /**
- * @brief The entry point for game applications.
+ * @brief The entry point for applications.
  *
- * This class handles initialization, driving the game world,
- * OS event polling, and cleanup.
+ * This class handles app initialization, OS event polling, and cleanup.
  *
  * You may override this to implement custom app behavior.
  */
@@ -46,29 +47,18 @@ public:
 
     /**
      * @brief Sets up the application, initializing important subsystems.
+     * @return OK on success, or an error code on failure.
      */
-    virtual Error init();
-    /**
-     * @brief Runs the game loop until the end.
-     */
-    virtual void run();
-    /**
-     * @brief Performs teardown, cleanup, and shutting down subsystems.
-     */
-    virtual void finish();
-
-    virtual void process_events();
+    Error init();
 
     /**
-     * @brief Registers the IServices used by the application.
-     * This can be overridden to register custom services.
+     * @brief Runs the main loop until the end.
      */
-    virtual void register_services();
+    void run();
 
-    /**
-     * @brief Called once when the application is being destroyed.
-     */
-    virtual void unregister_services();
+    void finish();
+
+    StringView get_version_string() const NC_LIFETIME_BOUND;
 
     /**
      * @brief Read-only access to the application's current state.
@@ -78,21 +68,96 @@ public:
     const cfg::Log& get_log_cfg() const NC_LIFETIME_BOUND;
 
     /**
+     * @brief Returns the parsed command-line arguments.
+     */
+    CommandLineParser& get_args() NC_LIFETIME_BOUND;
+
+    int get_exit_code() const;
+
+protected:
+    /**
+     * @brief Register IServices to be used by the application.
+     *
+     * Called once before services initialization.
+     *
+     * This can be overridden to register custom services.
+     *
+     * @return OK by default.
+     */
+    virtual Error on_register();
+
+    // App lifecycle hooks
+
+    /**
+     * @brief Called once after services init.
+     */
+    virtual Error on_init();
+    virtual bool on_fixed_update( double p_delta_time );    // Return false to continue the main loop.
+    virtual bool on_variable_update( double p_delta_time ); // Return false to continue the main loop.
+    virtual void on_finish();
+
+private:
+    void process_events();
+
+protected:
+    AppContext _context; // Current application state.
+    cfg::Log _log_cfg;
+    uint32_t _splash;    // ID of a window that is shown for the duration of app init.
+    WindowService* _window = nullptr;
+
+private:
+    CommandLineParser _parsed_args;
+    char _version_str[64];
+};
+
+/**
+ * @brief The entry point for game applications.
+ *
+ * This class drives the game world.
+ */
+class NCAPI GameApplication : public Application {
+public:
+    GameApplication( const AppDesc& p_desc );
+    ~GameApplication() override;
+
+    GameApplication( const GameApplication& )            = delete;
+    GameApplication& operator=( const GameApplication& ) = delete;
+
+    Error on_register() override;
+
+    /**
      * @brief Creates initial game world instance.
      * By default, this creates a new Scene.
      */
     virtual Ptr<IGameWorld> create_world();
 
 protected:
-    AppContext context;         // Current application state.
-    Ptr<IGameWorld> game_world; // Current active game world.
-    cfg::Log log_cfg;
-    uint32_t splash;            // ID of a window that is shown for the duration of app init.
+    Error on_init() override;
+    bool on_fixed_update( double p_delta_time ) override;
+    bool on_variable_update( double p_delta_time ) override;
+    void on_finish() override;
 
-    EventBus* events        = nullptr;
-    WindowService* window   = nullptr;
-    RenderService* renderer = nullptr;
-    InputService* input     = nullptr;
+protected:
+    Ptr<IGameWorld> _game_world; // the current active game world.
+    EventBus* _events        = nullptr;
+    RenderService* _renderer = nullptr;
+    InputService* _input     = nullptr;
 };
 
 } // namespace nc
+
+/**
+ * @brief Writes the full application lifecycle boilerplate.
+ */
+#define APP_RUN( app_object )                                                                                          \
+    if (auto e = app_object.init(); NC_FAILED( e )) {                                                                  \
+        auto reason =                                                                                                  \
+            std::format( "Startup failed: {} ({})", nc::get_error_string( e ), nc::TypeDB::get()->get_enum_name( &e ) );      \
+        nc::log::print_error( reason.c_str() );                                                                        \
+        nc::log::flush();                                                                                              \
+        app_object.finish();                                                                                           \
+        return static_cast<int>( e );                                                                                  \
+    }                                                                                                                  \
+    app_object.run();                                                                                                  \
+    app_object.finish();                                                                                               \
+    return app_object.get_exit_code();

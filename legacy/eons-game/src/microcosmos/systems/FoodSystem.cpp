@@ -1,6 +1,6 @@
 #include "FoodSystem.h"
 
-#include <ncore/core/random.h>
+#include <ncore/foundation/random.h>
 #include <ncore/runtime/ecs/ecs_world.h>
 
 #include <microcosmos/GameGroups.h>

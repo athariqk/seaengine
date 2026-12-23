@@ -41,12 +41,14 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_render.h>
 #include <SDL3/SDL_video.h>
-#include <inicpp.h>
 
 // === Engine core ===
-#include "ncore/core/errors.h"
-#include "ncore/core/random.h"
-#include "ncore/core/typedefs.h"
+#include "ncore/foundation/collection.h"
+#include "ncore/foundation/errors.h"
+#include "ncore/foundation/memory.h"
+#include "ncore/foundation/random.h"
+#include "ncore/foundation/string.h"
+#include "ncore/foundation/typedefs.h"
 #include "ncore/structs/vector.h"
 #include "ncore/types/typeinfo.h"
 #include "ncore/types/types.h"

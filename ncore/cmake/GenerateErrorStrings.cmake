@@ -1,10 +1,15 @@
+# Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+# This file is subject to the license terms in the LICENSE file
+# found in the top-level directory of this distribution.
+# File: ncore/cmake/GenerateErrorStrings.cmake
+#
 # Generates get_error_string() from the Error enum in errors.h.
 #
 # Mirrors libzip's GenerateZipErrorStrings.cmake: the enum is the single source
 # of truth and the trailing // comment on each enumerator is its message.
 #
 # Inputs (passed with -D):
-#   ERRORS_HEADER  path to ncore/include/ncore/core/errors.h
+#   ERRORS_HEADER  path to ncore/include/ncore/foundation/errors.h
 #   OUTPUT_FILE    generated .cpp path
 
 if(NOT DEFINED ERRORS_HEADER OR NOT DEFINED OUTPUT_FILE)
@@ -33,16 +38,26 @@ foreach(line IN LISTS lines)
     continue()
   endif()
 
+  # Parse enumerators and their associated error messages.
+  # Supports both `// message` and `///< message` styles.
   if(line MATCHES
-     "^([A-Z][A-Z0-9_]*)[ \t]*(=[ \t]*[0-9]+)?[ \t]*,?[ \t]*//[ \t]*(.*)$")
-    set(name "${CMAKE_MATCH_1}")
-    set(message "${CMAKE_MATCH_3}")
+     "^([A-Z][A-Z0-9_]*)[ \t]*(=[ \t]*[0-9]+)?[ \t]*,?[ \t]*///<[ \t]*(.*)$")
+      set(name "${CMAKE_MATCH_1}")
+      set(message "${CMAKE_MATCH_3}")
+  
+  elseif(line MATCHES
+         "^([A-Z][A-Z0-9_]*)[ \t]*(=[ \t]*[0-9]+)?[ \t]*,?[ \t]*//[ \t]*(.*)$")
+      set(name "${CMAKE_MATCH_1}")
+      set(message "${CMAKE_MATCH_3}")
+  
   elseif(line MATCHES
          "^([A-Z][A-Z0-9_]*)[ \t]*(=[ \t]*[0-9]+)?[ \t]*,?$")
-    set(name "${CMAKE_MATCH_1}")
-    set(message "")
+      set(name "${CMAKE_MATCH_1}")
+      set(message "")
+  
   else()
-    message(FATAL_ERROR "${ERRORS_HEADER}: cannot parse enumerator '${line}'")
+      message(FATAL_ERROR
+              "${ERRORS_HEADER}: cannot parse enumerator '${line}'")
   endif()
 
   if(name STREQUAL "COUNT")
@@ -75,7 +90,7 @@ string(APPEND content
 string(APPEND content
        "// found in the top-level directory of this distribution.\n")
 string(APPEND content "// File: errors.gen.cpp\n\n")
-string(APPEND content "#include <ncore/core/errors.h>\n\n")
+string(APPEND content "#include <ncore/foundation/errors.h>\n\n")
 string(APPEND content "namespace nc {\n\n")
 string(APPEND content "StringView NCAPI get_error_string( Error p_error )\n{\n")
 string(APPEND content "    switch (p_error) {\n")

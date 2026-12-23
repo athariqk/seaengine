@@ -102,7 +102,7 @@ struct RefClass final : TypedLifecycle<RefT, RecordInfo>, IRefOps {
     const RecordInfo* target_type() const noexcept override
     {
         if (!target) {
-            const TypeInfo* t = TypeDB::find( detail::type_name<T>() );
+            const TypeInfo* t = TypeDB::get()->find( detail::type_name<T>() );
             target            = t && t->is_record() ? static_cast<const RecordInfo*>( t ) : nullptr;
         }
         return target;
@@ -145,7 +145,7 @@ struct RefClass final : TypedLifecycle<RefT, RecordInfo>, IRefOps {
     bool create( void* r, const RecordInfo* dyn = nullptr ) const override
     {
         const RecordInfo* want = dyn ? dyn : target_type();
-        if (!want || !TypeDB::is_derived_or_same( want, target_type() ))
+        if (!want || !TypeDB::get()->is_derived_or_same( want, target_type() ))
             return false;
         RefCounted* rc = want->create_refcounted();
         if (!rc)
@@ -166,7 +166,7 @@ private:
 public:                                                                                                                \
     inline static const ::nc::types::RecordInfo& static_info()                                                         \
     {                                                                                                                  \
-        return ::nc::TypeDB::get_record<class_name>();                                                                 \
+        return ::nc::TypeDB::get()->get_record<class_name>();                                                                 \
     }                                                                                                                  \
     const ::nc::StringView get_class_name() const override                                                             \
     {                                                                                                                  \
@@ -174,7 +174,7 @@ public:                                                                         
     }                                                                                                                  \
     ::nc::types::TypeId get_type_id() const override                                                                   \
     {                                                                                                                  \
-        return ::nc::TypeDB::get_type_id<class_name>();                                                                \
+        return ::nc::TypeDB::get()->get_type_id<class_name>();                                                                \
     }                                                                                                                  \
     const ::nc::types::RecordInfo& get_class_info() const override                                                     \
     {                                                                                                                  \
@@ -187,17 +187,17 @@ private:                                                                        
 /**
  * @brief Register ObjectClass<T> from the owning .cpp (CRT).
  *
- * NCLASS itself is lookup-only. Use this in one TU per type that cppreflector
+ * NCLASS itself is lookup-only. Use this in one TU per type that ncore-reflector
  * does not see (e.g. tool executables without generate_cpp_reflection).
  */
 #define NC_IMPLEMENT_CLASS( class_name, parent_class )                                                                 \
     static ::nc::types::ObjectClass<class_name> nc_info_##class_name(                                                  \
-        ::nc::TypeDB::get_type_name<class_name>().data(), ::nc::TypeDB::get_type_id<class_name>(),                     \
+        ::nc::TypeDB::get()->get_type_name<class_name>().data(), ::nc::TypeDB::get()->get_type_id<class_name>(),                     \
         sizeof( class_name ), alignof( class_name )                                                                    \
     );                                                                                                                 \
     static const int nc_reg_##class_name =                                                                             \
-        ( nc_info_##class_name.parent_name = ::nc::TypeDB::get_type_name<parent_class>(),                              \
-          ::nc::TypeDB::register_type( &nc_info_##class_name ), 0 );
+        ( nc_info_##class_name.parent_name = ::nc::TypeDB::get()->get_type_name<parent_class>(),                              \
+          ::nc::TypeDB::get()->register_type( &nc_info_##class_name ), 0 );
 
 //------------------------------------------------------------------------------
 
@@ -210,7 +210,7 @@ private:                                                                        
     []() -> ::nc::types::FieldInfo {                                                                                   \
         using MemberType = decltype( Self::Member );                                                                   \
         return ::nc::types::FieldInfo{ #Member,                                                                        \
-                                       ::nc::TypeDB::get_type_name<MemberType>(),                                      \
+                                       ::nc::TypeDB::get()->get_type_name<MemberType>(),                                      \
                                        sizeof( MemberType ),                                                           \
                                        offsetof( Self, Member ),                                                       \
                                        Flags,                                                                          \
@@ -231,7 +231,7 @@ private:                                                                        
     {                                                                                                                  \
         size_t count = 0;                                                                                              \
         auto* begin  = nc_get_fields_( count );                                                                        \
-        ::nc::TypeDB::provide_fields( static_info().name, begin, begin + count );                                      \
+        ::nc::TypeDB::get()->provide_fields( static_info().name, begin, begin + count );                                      \
     }
 
 //------------------------------------------------------------------------------
@@ -242,13 +242,13 @@ private:                                                                        
  *
  * Prefer NC_COMPONENT / NC_COMPONENT_API for ECS-facing types.
  * NSTRUCT_V remains for non-ECS value types (Quaternion, Color, …).
- * Use NPROPS_* macros to register fields, or NC_PROPERTY + cppreflector.
+ * Use NPROPS_* macros to register fields, or NC_PROPERTY + ncore-reflector.
  */
 #define NSTRUCT_V( T )                                                                                                 \
     using Self = T;                                                                                                    \
     inline static const ::nc::types::RecordInfo& static_info()                                                         \
     {                                                                                                                  \
-        return ::nc::TypeDB::get_record<T>();                                                                          \
+        return ::nc::TypeDB::get()->get_record<T>();                                                                          \
     }                                                                                                                  \
     const ::nc::types::RecordInfo& get_class_info() const                                                              \
     {                                                                                                                  \

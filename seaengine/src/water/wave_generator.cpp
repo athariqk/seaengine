@@ -8,7 +8,9 @@
 #include <algorithm>
 #include <cmath>
 
+#include <ncore/app_context.h>
 #include <ncore/runtime/resources/shader.h>
+#include <ncore/services/io/resource_loader.h>
 #include <ncore/services/video/gfx_interface.h>
 #include <ncore/utils/assert.h>
 #include <ncore/utils/log.h>
@@ -153,15 +155,16 @@ void WaveGenerator::create_resources( RenderService& p_renderer )
 void WaveGenerator::create_pipelines( RenderService& p_renderer, Scene& p_scene )
 {
     auto load_shader = [&]( const char* p_path ) -> RID {
-        auto res = p_scene.get_resource_loader().load<Shader>( p_path );
-        return res ? res->prepare( p_scene ) : RID();
+        auto* loader = p_scene.get_app_ctx()->services.resolve<ResourceLoader>();
+        auto res     = loader ? loader->load<Shader>( p_path ) : Ref<Shader>();
+        return res ? res->install( *p_scene.get_app_ctx() ) : RID();
     };
 
-    const RID sh_spectrum  = load_shader( "shaders/compute/spectrum_compute.nshd" );
-    const RID sh_modulate  = load_shader( "shaders/compute/spectrum_modulate.nshd" );
-    const RID sh_fft       = load_shader( "shaders/compute/fft_compute.nshd" );
-    const RID sh_transpose = load_shader( "shaders/compute/transpose.nshd" );
-    const RID sh_unpack    = load_shader( "shaders/compute/fft_unpack.nshd" );
+    const RID sh_spectrum  = load_shader( "data/shaders/compute/spectrum_compute.slang" );
+    const RID sh_modulate  = load_shader( "data/shaders/compute/spectrum_modulate.slang" );
+    const RID sh_fft       = load_shader( "data/shaders/compute/fft_compute.slang" );
+    const RID sh_transpose = load_shader( "data/shaders/compute/transpose.slang" );
+    const RID sh_unpack    = load_shader( "data/shaders/compute/fft_unpack.slang" );
 
     gfx::ResourceMappingEntry spectrum_entries[] = {
         { "spectrum", gfx::ResourceType::TEXTURE_UAV, spectrum },
@@ -324,7 +327,6 @@ void WaveGenerator::dispatch_cascade(
         cb.whitecap        = params.whitecap;
         cb.foam_grow_rate  = params.foam_grow_rate;
         cb.foam_decay_rate = params.foam_decay_rate;
-        cb.reset_foam      = regenerate_spectrum ? 1u : 0u;
 
         gfx->timestamp_begin( WAVE_UNPACK_TS_SLOT );
         p_renderer.compute_pipeline_bind( pso_fft_unpack );

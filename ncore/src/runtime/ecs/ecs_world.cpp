@@ -9,8 +9,8 @@
 #include <flecs.h>
 #include <flecs/addons/pipeline.h>
 
-#include <ncore/core/collection.h>
-#include <ncore/core/memory.h>
+#include <ncore/foundation/collection.h>
+#include <ncore/foundation/memory.h>
 #include <ncore/runtime/ecs/ecs_entity.h>
 #include <ncore/runtime/ecs/ecs_world.h>
 #include <ncore/utils/log.h>

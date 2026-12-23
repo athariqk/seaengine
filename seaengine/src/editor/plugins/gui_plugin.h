@@ -2,7 +2,7 @@
 
 #include <imgui.h>
 
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/runtime/ecs/ecs_component.h>
 #include <ncore/runtime/resources/material.h>
 #include <ncore/services/video/window/window_types.h>

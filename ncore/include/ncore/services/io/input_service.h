@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/services/service.h>
 #include <ncore/structs/rid.h>
 
@@ -46,7 +46,7 @@ public:
                                                                  LEFT_ACTION_NAME,    RIGHT_ACTION_NAME,
                                                                  UP_ACTION_NAME,      DOWN_ACTION_NAME };
 
-    Error init( const Ref<CfgFile>& p_cfg_file ) override;
+    Error init( const Ref<ConfigFile>& p_cfg_file ) override;
     void shutdown() override;
 
     void action_register( const String& name );

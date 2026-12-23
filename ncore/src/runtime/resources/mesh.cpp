@@ -39,7 +39,7 @@ AABB bounds_from_vertices( Span<const std::byte> p_vertices, uint32_t p_stride )
 
 //------------------------------------------------------------------------------
 
-Mesh::Mesh( const MeshDesc& p_desc ) : desc( p_desc )
+Mesh::Mesh( const MeshDesc& p_desc ) : _desc( p_desc )
 {
     on_loaded();
 }
@@ -52,107 +52,123 @@ Mesh::~Mesh()
 void Mesh::on_loaded()
 {
     // synthesize a whole-mesh layer when no mesh layer were provided.
-    if (desc.layer_count == 0 && !desc.indices.empty()) {
-        auto& layer       = desc.layers[0];
+    if (_desc.layer_count == 0 && !_desc.indices.empty()) {
+        auto& layer       = _desc.layers[0];
         layer.first_index = 0;
-        layer.index_count = static_cast<uint32_t>( desc.indices.size() );
+        layer.index_count = static_cast<uint32_t>( _desc.indices.size() );
         layer.base_vertex = 0;
         layer.bounds      = bounds_from_vertices(
-            Span<const std::byte>( desc.vertices.data(), desc.vertices.size() ), desc.vertex_stride
+            Span<const std::byte>( _desc.vertices.data(), _desc.vertices.size() ), _desc.vertex_stride
         );
-        desc.layer_count = 1;
+        _desc.layer_count = 1;
     }
 
-    NC_ASSERT_MSG( desc.layer_count > 0, "Mesh must have at least one layer" );
+    NC_ASSERT_MSG( _desc.layer_count > 0, "Mesh must have at least one layer" );
+}
+
+bool Mesh::refresh_from( IResource* p_source )
+{
+    if (!p_source)
+        return false;
+
+    // The bound material lives inside MeshDesc but is a live dependency, not
+    // serialized state; keep its identity across the reload.
+    Ref<Material> keep_material = _desc.material;
+
+    if (!IResource::refresh_from( p_source ))
+        return false;
+
+    _desc.material = std::move( keep_material );
+    return true;
 }
 
 size_t Mesh::get_size_bytes() const
 {
-    return desc.vertices.size() + desc.indices.size();
+    return _desc.vertices.size() + _desc.indices.size();
 }
 
-RID Mesh::prepare( Scene& p_scene )
+RID Mesh::install( AppContext& p_app_ctx )
 {
-    if (is_prepared_alive( renderer, prepared_rid, service_revision ))
-        return prepared_rid;
+    if (is_installed_alive( _renderer, _installed_rid, _service_revision ))
+        return _installed_rid;
 
-    RenderService* renderer_now = p_scene.get_app_ctx()->services.resolve<RenderService>();
-    if (!renderer_now || desc.vertices.empty() || desc.indices.empty() || desc.vertex_stride == 0)
-        return prepared_rid;
+    RenderService* renderer_now = p_app_ctx.services.resolve<RenderService>();
+    if (!renderer_now || _desc.vertices.empty() || _desc.indices.empty() || _desc.vertex_stride == 0)
+        return _installed_rid;
 
     release();
 
     MeshUploadDesc upload{};
-    upload.vertices      = Span<const std::byte>( desc.vertices.data(), desc.vertices.size() );
-    upload.indices       = Span<const uint32_t>( desc.indices.data(), desc.indices.size() );
-    upload.vertex_stride = desc.vertex_stride;
-    upload.layers        = Span<const MeshLayerDesc>( desc.layers, desc.layer_count );
+    upload.vertices      = Span<const std::byte>( _desc.vertices.data(), _desc.vertices.size() );
+    upload.indices       = Span<const uint32_t>( _desc.indices.data(), _desc.indices.size() );
+    upload.vertex_stride = _desc.vertex_stride;
+    upload.layers        = Span<const MeshLayerDesc>( _desc.layers, _desc.layer_count );
 
     RID rid = renderer_now->mesh_create( upload );
     if (!rid.is_valid())
-        return prepared_rid;
+        return _installed_rid;
 
-    renderer = renderer_now;
-    set_prepared( rid, renderer_now->get_device_revision() );
-    return prepared_rid;
+    _renderer = renderer_now;
+    set_installed( rid, renderer_now->get_device_revision() );
+    return _installed_rid;
 }
 
 void Mesh::release()
 {
-    if (is_prepared_alive( renderer, prepared_rid, service_revision ))
-        renderer->free( prepared_rid );
-    prepared_rid = RID::INVALID;
-    renderer     = nullptr;
+    if (is_installed_alive( _renderer, _installed_rid, _service_revision ))
+        _renderer->free( _installed_rid );
+    _installed_rid = RID::INVALID;
+    _renderer      = nullptr;
 }
 
 Span<const MeshLayerDesc> Mesh::get_layers() const
 {
-    return Span<const MeshLayerDesc>( desc.layers, desc.layer_count );
+    return Span<const MeshLayerDesc>( _desc.layers, _desc.layer_count );
 }
 
 Span<const std::byte> Mesh::get_vertices( const uint8_t p_layer_index ) const
 {
-    const auto& layer   = desc.layers[p_layer_index];
-    const size_t offset = static_cast<size_t>( layer.base_vertex ) * desc.vertex_stride;
-    NC_ASSERT( offset <= desc.vertices.size() );
-    return Span<const std::byte>( desc.vertices.data() + offset, desc.vertices.size() - offset );
+    const auto& layer   = _desc.layers[p_layer_index];
+    const size_t offset = static_cast<size_t>( layer.base_vertex ) * _desc.vertex_stride;
+    NC_ASSERT( offset <= _desc.vertices.size() );
+    return Span<const std::byte>( _desc.vertices.data() + offset, _desc.vertices.size() - offset );
 }
 
 Span<const uint32_t> Mesh::get_indices( const uint8_t p_layer_index ) const
 {
-    const auto& layer = desc.layers[p_layer_index];
-    return Span<const uint32_t>( desc.indices.data() + layer.first_index, layer.index_count );
+    const auto& layer = _desc.layers[p_layer_index];
+    return Span<const uint32_t>( _desc.indices.data() + layer.first_index, layer.index_count );
 }
 
 AABB Mesh::get_bounds( const uint8_t p_layer_index ) const
 {
-    return desc.layers[p_layer_index].bounds;
+    return _desc.layers[p_layer_index].bounds;
 }
 
 uint32_t Mesh::get_vertex_stride() const
 {
-    return desc.vertex_stride;
+    return _desc.vertex_stride;
 }
 
 Ref<Material> Mesh::get_material() const
 {
-    return desc.material;
+    return _desc.material;
 }
 
 void Mesh::set_material( const Ref<Material>& p_material )
 {
-    desc.material = p_material;
+    _desc.material = p_material;
 }
 
 size_t Mesh::vertex_count( const uint8_t p_layer_index ) const
 {
     auto vertices = get_vertices( p_layer_index );
-    return desc.vertex_stride ? vertices.size() / desc.vertex_stride : 0;
+    return _desc.vertex_stride ? vertices.size() / _desc.vertex_stride : 0;
 }
 
 size_t Mesh::index_count( const uint8_t p_layer_index ) const
 {
-    return desc.layers[p_layer_index].index_count;
+    return _desc.layers[p_layer_index].index_count;
 }
 
 static constexpr Array<Vertex3D, 24> CUBE_VERTS = {

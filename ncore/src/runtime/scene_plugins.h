@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ncore/core/typedefs.h>
+#include <ncore/foundation/typedefs.h>
 
 namespace nc {
 

@@ -1,4 +1,4 @@
-#include <ncore/core/version.h>
+#include <ncore/foundation/version.h>
 
 // LANG_ENGLISH = 0x09, SUBLANG_ENGLISH_US = 0x01
 LANGUAGE 0x09, 0x01

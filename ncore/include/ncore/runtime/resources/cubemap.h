@@ -14,7 +14,7 @@ namespace nc {
  */
 class NCAPI CubeMap : public IResource {
     NCLASS( CubeMap, IResource )
-    NRESOURCE( "ncbm" )
+    NRESOURCE( "ncbm", 1 )
 
 public:
     CubeMap() = default;
@@ -36,7 +36,7 @@ public:
 
     size_t get_size_bytes() const override;
 
-    RID prepare( Scene& p_scene ) override;
+    RID install( AppContext& p_app_ctx ) override;
 
     /** Output face resolution (width == height), or 0 if unset. */
     uint32_t get_face_size() const;

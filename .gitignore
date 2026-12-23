@@ -17,6 +17,7 @@ cmake-build-dist/
 **.vcxproj.user
 
 .idea/
+.vscode/
 
 **.**.bak
 __pycache__/

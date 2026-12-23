@@ -7,7 +7,7 @@
 
 #include <memory>
 
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/services/service.h>
 #include <ncore/structs/color.h>
 #include <ncore/structs/matrix.h>
@@ -44,7 +44,7 @@ public:
     RenderService();
     ~RenderService() override;
 
-    Error init( const Ref<CfgFile>& p_cfg_file ) override;
+    Error init( const Ref<ConfigFile>& p_cfg_file ) override;
     void shutdown() override;
 
     RID swapchain_create(

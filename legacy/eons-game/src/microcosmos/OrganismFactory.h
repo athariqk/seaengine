@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ncore/core/random.h>
+#include <ncore/foundation/random.h>
 #include <ncore/runtime/ecs/ecs_world.h>
 #include <ncore/services/servicedb.h>
 #include <ncore/services/video/render_service.h>

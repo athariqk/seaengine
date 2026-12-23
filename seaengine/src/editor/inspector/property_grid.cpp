@@ -12,7 +12,8 @@
 #include <cstring>
 
 #include <ncore/object/object_info.h>
-#include <ncore/runtime/io/resource.h>
+#include <ncore/filesystem/path.h>
+#include <ncore/services/io/resource.h>
 #include <ncore/types/typedb.h>
 
 #include "property_draw_context.h"
@@ -217,7 +218,7 @@ bool PropertyGrid::is_object_derived( const nc::types::TypeInfo* type )
         auto* rec = static_cast<const nc::types::RecordInfo*>( t );
         if (rec->parent_name.empty())
             break;
-        t = nc::TypeDB::find( rec->parent_name );
+        t = nc::TypeDB::get()->find( rec->parent_name );
     }
     return false;
 }
@@ -327,7 +328,7 @@ bool PropertyGrid::draw_record_body( const nc::TypedPtr& rec, int depth )
     int chain_len = 0;
     for (const nc::types::RecordInfo* r = static_cast<const nc::types::RecordInfo*>( t ); r && chain_len < 16;) {
         chain[chain_len++]                = r;
-        const nc::types::TypeInfo* parent = nc::TypeDB::find( r->parent_name );
+        const nc::types::TypeInfo* parent = nc::TypeDB::get()->find( r->parent_name );
         r = parent && parent->is_record() ? static_cast<const nc::types::RecordInfo*>( parent ) : nullptr;
     }
 
@@ -672,12 +673,12 @@ bool PropertyGrid::draw_ref( const char* label, const nc::TypedPtr& slot, int de
     const bool has        = rc != nullptr;
     const bool expandable = target && target.get_type() && target.get_type()->is_record() && depth < MAX_DEPTH;
 
-    nc::DataPath full_path; // set when the pointee is a loaded resource
+    nc::fs::Path full_path; // set when the pointee is a loaded resource
     nc::String shown = "None";
     if (has) {
         if (rc->is_a<nc::IResource>()) {
             full_path = static_cast<nc::IResource*>( rc )->get_path();
-            shown     = full_path.get_filename();
+            shown     = nc::String( full_path.get_filename() );
         } else {
             shown = target.get_type() && target.get_type()->name ? target.get_type()->name : "nc::Object";
         }

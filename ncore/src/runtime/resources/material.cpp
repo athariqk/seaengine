@@ -22,25 +22,25 @@ Material::~Material()
     release();
 }
 
-RID Material::prepare( Scene& p_scene )
+RID Material::install( AppContext& p_app_ctx )
 {
     if (!shader)
-        return prepared_rid;
+        return _installed_rid;
 
     // A hot-reloaded or newly deserialized shader changes the reflected layout
     // without going through set_shader().
     if (layout_revision != shader->get_revision())
         rebuild_layout();
 
-    const RID shader_rid = shader->prepare( p_scene );
+    const RID shader_rid = shader->install( p_app_ctx );
     if (!shader_rid)
-        return prepared_rid;
+        return _installed_rid;
 
-    RenderService* renderer_now = p_scene.get_app_ctx()->services.resolve<RenderService>();
+    RenderService* renderer_now = p_app_ctx.services.resolve<RenderService>();
     if (!renderer_now)
-        return prepared_rid;
+        return _installed_rid;
 
-    const bool needs_rebuild = !is_prepared_alive( renderer, prepared_rid, service_revision ) ||
+    const bool needs_rebuild = !is_installed_alive( renderer, _installed_rid, _service_revision ) ||
                                renderer != renderer_now || shader->get_revision() != shader_revision;
 
     if (needs_rebuild) {
@@ -53,24 +53,24 @@ RID Material::prepare( Scene& p_scene )
         desc.state             = shader->get_state();
         desc.state.fill_mode   = draw_mode;
 
-        prepared_rid = renderer_now->material_create( desc );
-        if (!prepared_rid)
-            return prepared_rid;
+        _installed_rid = renderer_now->material_create( desc );
+        if (!_installed_rid)
+            return _installed_rid;
 
         renderer        = renderer_now;
         shader_revision = shader->get_revision();
         param_dirty     = true;
         texture_dirty   = true;
-        set_prepared( prepared_rid, renderer_now->get_device_revision() );
+        set_installed( _installed_rid, renderer_now->get_device_revision() );
 
         NC_LOG_DEBUG_C(
-            log::GRAPHICS, "Material '{}' prepared: rid={} shader_rid={} param_buffer={} cause={}",
-            shader->get_path().string(), prepared_rid.value, shader_rid.value, param_buffer_size, "rebuild"
+            log::GRAPHICS, "Material '{}' installed: rid={} shader_rid={} param_buffer={} cause={}",
+            shader->get_path().string(), _installed_rid.value, shader_rid.value, param_buffer_size, "rebuild"
         );
     }
 
     if (!param_dirty && !texture_dirty)
-        return prepared_rid;
+        return _installed_rid;
 
     for (auto& param : param_layout) {
         if (param.kind == MaterialParam::Kind::UNIFORM) {
@@ -81,7 +81,7 @@ RID Material::prepare( Scene& p_scene )
             const auto element_size = static_cast<uint32_t>( param.element_type->size );
             if (count <= 1) {
                 renderer_now->material_set_data(
-                    prepared_rid, param.offset, param.value.view().get_ptr(), element_size
+                    _installed_rid, param.offset, param.value.view().get_ptr(), element_size
                 );
                 continue;
             }
@@ -90,7 +90,7 @@ RID Material::prepare( Scene& p_scene )
             // so the packed CPU array cannot be uploaded in one memcpy.
             for (uint32_t i = 0; i < count; ++i) {
                 renderer_now->material_set_data(
-                    prepared_rid, param.offset + i * param.stride, param.value.element_ptr( i ), element_size
+                    _installed_rid, param.offset + i * param.stride, param.value.element_ptr( i ), element_size
                 );
             }
             continue;
@@ -99,18 +99,36 @@ RID Material::prepare( Scene& p_scene )
         if (!param.texture_rid || param.texture_rid == param.bound_texture_rid)
             continue; // the renderer keeps its fallback texture bound
 
-        renderer_now->material_set_texture( prepared_rid, param.name, param.texture_rid );
+        renderer_now->material_set_texture( _installed_rid, param.name, param.texture_rid );
         param.bound_texture_rid = param.texture_rid;
     }
 
     param_dirty   = false;
     texture_dirty = false;
-    return prepared_rid;
+    return _installed_rid;
 }
 
 void Material::on_loaded()
 {
     rebuild_layout();
+}
+
+bool Material::refresh_from( IResource* p_source )
+{
+    if (!p_source)
+        return false;
+
+    // The bound shader is a live dependency and is not part of the serialized
+    // state; keep its identity across the reload.
+    Ref<MaterialShader> keep_shader = shader;
+
+    if (!IResource::refresh_from( p_source ))
+        return false;
+
+    shader = std::move( keep_shader );
+    rebuild_layout();
+    texture_dirty = true;
+    return true;
 }
 
 void Material::set_shader( const Ref<MaterialShader>& p_shader )
@@ -201,8 +219,8 @@ void Material::set_draw_mode( gfx::FillMode p_mode )
         return;
 
     draw_mode = p_mode;
-    if (prepared_rid && renderer)
-        renderer->material_set_draw_mode( prepared_rid, draw_mode );
+    if (_installed_rid && renderer)
+        renderer->material_set_draw_mode( _installed_rid, draw_mode );
 }
 
 gfx::FillMode Material::get_draw_mode() const
@@ -319,10 +337,10 @@ void Material::rebuild_layout()
 
 void Material::release()
 {
-    if (is_prepared_alive( renderer, prepared_rid, service_revision ))
-        renderer->free( prepared_rid );
+    if (is_installed_alive( renderer, _installed_rid, _service_revision ))
+        renderer->free( _installed_rid );
 
-    prepared_rid    = RID::INVALID;
+    _installed_rid  = RID::INVALID;
     renderer        = nullptr;
     shader_revision = 0;
     param_dirty     = param_buffer_size > 0;
@@ -350,39 +368,39 @@ const types::TypeInfo* Material::type_of( gfx::ParameterType p_type )
 {
     switch (p_type) {
         case gfx::ParameterType::BOOL:
-            return TypeDB::find<bool>();
+            return TypeDB::get()->find<bool>();
         case gfx::ParameterType::INT_8:
-            return TypeDB::find<char>();
+            return TypeDB::get()->find<char>();
         case gfx::ParameterType::INT_16:
-            return TypeDB::find<short>();
+            return TypeDB::get()->find<short>();
         case gfx::ParameterType::INT_32:
-            return TypeDB::find<int>();
+            return TypeDB::get()->find<int>();
         case gfx::ParameterType::INT_64:
-            return TypeDB::find<long long>();
+            return TypeDB::get()->find<long long>();
         case gfx::ParameterType::UINT:
-            return TypeDB::find<unsigned int>();
+            return TypeDB::get()->find<unsigned int>();
         case gfx::ParameterType::USHORT:
-            return TypeDB::find<unsigned short>();
+            return TypeDB::get()->find<unsigned short>();
         case gfx::ParameterType::UBYTE:
-            return TypeDB::find<unsigned char>();
+            return TypeDB::get()->find<unsigned char>();
         case gfx::ParameterType::ULONG:
-            return TypeDB::find<unsigned long long>();
+            return TypeDB::get()->find<unsigned long long>();
         case gfx::ParameterType::FLOAT_32:
-            return TypeDB::find<float>();
+            return TypeDB::get()->find<float>();
         case gfx::ParameterType::FLOAT_64:
-            return TypeDB::find<double>();
+            return TypeDB::get()->find<double>();
         case gfx::ParameterType::FLOAT2:
-            return TypeDB::find<Vec2f>();
+            return TypeDB::get()->find<Vec2f>();
         case gfx::ParameterType::FLOAT3:
-            return TypeDB::find<Vec3f>();
+            return TypeDB::get()->find<Vec3f>();
         case gfx::ParameterType::FLOAT4:
-            return TypeDB::find<Vec4f>();
+            return TypeDB::get()->find<Vec4f>();
         case gfx::ParameterType::INT2:
-            return TypeDB::find<Vec2i>();
+            return TypeDB::get()->find<Vec2i>();
         case gfx::ParameterType::MAT3:
-            return TypeDB::find<Mat3f>();
+            return TypeDB::get()->find<Mat3f>();
         case gfx::ParameterType::MAT4:
-            return TypeDB::find<Mat4f>();
+            return TypeDB::get()->find<Mat4f>();
         default:
             return nullptr;
     }

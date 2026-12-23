@@ -10,7 +10,7 @@
 
 #include <generated/misc/ncore.gen.h>
 
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/object/reference.h>
 #include <ncore/services/video/window_service.h>
 #include <ncore/structs/vector.h>
@@ -89,10 +89,9 @@ WindowService::WindowService() : pImpl( std::make_unique<Impl>() ) {}
 
 WindowService::~WindowService() = default;
 
-Error WindowService::init( const Ref<CfgFile>& cfg_file )
+Error WindowService::init( const Ref<ConfigFile>& cfg_file )
 {
-    if (auto r = cfg_file->read( settings ); r != Error::OK)
-        return r;
+    cfg_file->read( settings );
 
     SDL_SetMemoryFunctions(
         []( size_t size ) -> void* { return memalloc( size ); },
@@ -112,15 +111,9 @@ Error WindowService::init( const Ref<CfgFile>& cfg_file )
             cursor_type == CursorType::DEFAULT ? SDL_GetDefaultCursor() : SDL_CreateSystemCursor( sdl_sys_cursor );
     }
 
-    auto ncore_png = SDL_LoadPNG_IO( SDL_IOFromConstMem( g_ncore_png_data, g_ncore_png_size ), false );
-    if (ncore_png) {
-        auto ncore_png_data =
-            Span<std::byte>( reinterpret_cast<std::byte*>( ncore_png->pixels ), ncore_png->pitch * ncore_png->h );
-        set_default_icon( IconDesc{ .width = ncore_png->w, .height = ncore_png->h, .rgba = ncore_png_data } );
-        SDL_DestroySurface( ncore_png );
-    } else {
-        NC_LOG_WARN_C( log::GRAPHICS, "Failed loading default ncore engine logo: ", SDL_GetError() );
-    }
+    set_default_icon_png(
+        Span<const std::byte>( reinterpret_cast<const std::byte*>( g_ncore_png_data ), g_ncore_png_size )
+    );
 
     return Error::OK;
 }
@@ -147,6 +140,32 @@ void WindowService::set_default_icon( const IconDesc& p_icon )
 {
     default_icon_size = Vec2i( p_icon.width, p_icon.height );
     default_icon_rgba.assign( p_icon.rgba.begin(), p_icon.rgba.end() );
+}
+
+void WindowService::set_default_icon_png( Span<const std::byte> p_png )
+{
+    if (p_png.empty()) {
+        return;
+    }
+
+    auto io = SDL_IOFromConstMem( p_png.data(), p_png.size() );
+    if (!io) {
+        NC_LOG_WARN_C( log::GRAPHICS, "Failed loading default window icon PNG: {}", SDL_GetError() );
+        return;
+    }
+
+    auto png = SDL_LoadPNG_IO( io, true );
+    if (!png) {
+        NC_LOG_WARN_C( log::GRAPHICS, "Failed loading default window icon PNG: {}", SDL_GetError() );
+        return;
+    }
+
+    auto rgba = Span<const std::byte>(
+        reinterpret_cast<const std::byte*>( png->pixels ),
+        static_cast<size_t>( png->pitch ) * static_cast<size_t>( png->h )
+    );
+    set_default_icon( IconDesc{ .width = png->w, .height = png->h, .rgba = rgba } );
+    SDL_DestroySurface( png );
 }
 
 WinID WindowService::window_create( WindowFlag flags )

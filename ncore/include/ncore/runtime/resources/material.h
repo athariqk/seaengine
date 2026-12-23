@@ -72,14 +72,22 @@ struct MaterialParam {
  */
 class NCAPI Material : public IResource {
     NCLASS( Material, IResource )
-    NRESOURCE( "nmat" )
+    NRESOURCE( "nmat", 1 )
 
 public:
     Material() = default;
     ~Material() override;
 
-    RID prepare( Scene& p_scene ) override;
+    RID install( AppContext& p_app_ctx ) override;
     void on_loaded() override;
+
+    /**
+     * @brief Keep the bound shader across a hot reload.
+     *
+     * The shader is a live dependency, not serialized state; the generic
+     * refresh would reset it.
+     */
+    bool refresh_from( IResource* p_source ) override;
 
     void set_shader( const Ref<MaterialShader>& p_shader );
     Ref<MaterialShader> get_shader() const;

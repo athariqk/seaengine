@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <ncore/utils/log.h>
+
 #include "typedb.h"
 
 namespace nc::types {
@@ -33,7 +35,7 @@ struct VectorClass : public RecordInfo {
 
     const TypeInfo* element_type() const noexcept override
     {
-        return TypeDB::find<typename VecT::value_type>();
+        return TypeDB::get()->find<typename VecT::value_type>();
     }
 
     void visit( void* instance, RecordVisitor* visitor, PropertyFlags filter, unsigned depth ) const noexcept override
@@ -44,10 +46,10 @@ struct VectorClass : public RecordInfo {
         }
 
         auto* vec       = static_cast<VecT*>( instance );
-        auto* elem_type = TypeDB::find<typename VecT::value_type>();
+        auto* elem_type = TypeDB::get()->find<typename VecT::value_type>();
 
         if (!elem_type) {
-            // Element type was never registered (e.g. TypeDB::initialize()
+            // Element type was never registered (e.g. TypeDB::get()->initialize()
             // not run in this process). Bail out before the element loop so the
             // archive size check fails loudly instead of dereferencing null.
             NC_LOG_ERROR( "VectorClass: element type not registered for vector '{}'", this->name );
@@ -64,10 +66,17 @@ struct VectorClass : public RecordInfo {
             size_t idx = 0;
             for (auto& e : *vec) {
                 visitor->array_element( elem_type, static_cast<int>( depth + 1 ), static_cast<int>( idx++ ) );
-                if (elem_type->is_record())
-                    static_cast<const RecordInfo*>( elem_type )->visit( &e, visitor, filter, depth + 2 );
-                else
+                if (elem_type->is_record() && !elem_type->is_string()) {
+                    auto* rec        = static_cast<const RecordInfo*>( elem_type );
+                    const bool structured = !rec->is_container();
+                    if (structured)
+                        visitor->record_begin( rec, static_cast<int>( depth + 2 ) );
+                    rec->visit( &e, visitor, filter, depth + 2 );
+                    if (structured)
+                        visitor->record_end( rec, static_cast<int>( depth + 2 ) );
+                } else {
                     visitor->string( elem_type, &e );
+                }
             }
         } else if (!vec->empty()) {
             visitor->primitive_array( elem_type, vec->data(), vec->size() );

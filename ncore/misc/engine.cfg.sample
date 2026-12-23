@@ -11,7 +11,7 @@ vsync = true
 [Log]
 ; Levels are: 0 = Trace, 1 = Debug, 2 = Info, 3 = Warning, 4 = Error, 5 = Critical
 level = 1
-file_path = logs/engine.log
+file_path = user/logs/engine.log
 ; You can override individual engine modules by specifying them in the Overrides field,
 ; using the format "channel:level". For instance: "phys:2, render:4" sets the log level
 ; for the "phys" module to 2 (Info) and the "render" category to 4 (Error)

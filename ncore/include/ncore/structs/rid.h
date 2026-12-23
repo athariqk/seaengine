@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/core/typedefs.h>
+#include <ncore/foundation/typedefs.h>
 
 #include "../types/typedb.h"
 
@@ -96,7 +96,7 @@ class RIDPool {
     };
 
 public:
-    RIDPool( uint32_t page_capacity = PagedAllocator<Slot>::DEFAULT_PAGE_SIZE ) : arena( page_capacity ) {}
+    RIDPool( uint32_t page_capacity = PagedAllocator<Slot>::DEFAULT_PAGE_SIZE ) : _arena( page_capacity ) {}
 
     ~RIDPool()
     {
@@ -113,15 +113,15 @@ public:
     RID acquire( Args&&... args )
     {
         Slot* slot     = nullptr;
-        uint32_t index = arena.get_size();
+        uint32_t index = _arena.get_size();
 
         if (free_list_head != UINT32_MAX) {
             index = free_list_head;
-            slot  = arena.get( index );
+            slot  = _arena.get( index );
             NC_ASSERT_MSG( slot, "Free list head points to an invalid slot" );
             free_list_head = slot->next_free;
         } else {
-            slot = arena.alloc();
+            slot = _arena.alloc();
         }
 
         slot->next_free = UINT32_MAX;
@@ -138,7 +138,7 @@ public:
 
         auto [index, validator] = decode_rid( handle );
 
-        Slot* slot = arena.get( index );
+        Slot* slot = _arena.get( index );
         if (!slot || slot->validator != validator) {
             return nullptr;
         }
@@ -170,7 +170,7 @@ public:
 
         auto [index, validator] = decode_rid( handle );
 
-        Slot* slot = arena.get( index );
+        Slot* slot = _arena.get( index );
         if (!slot || slot->validator != validator) {
             return false; // probably already released or not owned by us
         }
@@ -186,15 +186,15 @@ public:
 
     void release_all()
     {
-        for (uint32_t i = 0; i < arena.get_size(); i++) {
-            Slot* slot = arena.get( i );
+        for (uint32_t i = 0; i < _arena.get_size(); i++) {
+            Slot* slot = _arena.get( i );
             if (slot && slot->is_alive) {
                 T* obj = reinterpret_cast<T*>( &slot->data );
                 obj->~T();
                 slot->is_alive = false;
             }
         }
-        arena.reset();
+        _arena.reset();
         free_list_head = UINT32_MAX;
     }
 
@@ -203,7 +203,7 @@ public:
      */
     void reset()
     {
-        arena.reset();
+        _arena.reset();
         free_list_head = UINT32_MAX;
     }
 
@@ -212,13 +212,13 @@ public:
         if (!handle.is_valid())
             return false;
         auto [index, validator] = decode_rid( handle );
-        const Slot* slot        = arena.get( index );
+        const Slot* slot        = _arena.get( index );
         return slot && slot->validator == validator;
     }
 
     size_t get_size() const
     {
-        return arena.get_size();
+        return _arena.get_size();
     }
 
     /**
@@ -236,19 +236,19 @@ public:
 
     iterator begin()
     {
-        return iterator( arena.begin(), arena.end() );
+        return iterator( _arena.begin(), _arena.end() );
     }
     iterator end()
     {
-        return iterator( arena.end(), arena.end() );
+        return iterator( _arena.end(), _arena.end() );
     }
     const_iterator begin() const
     {
-        return const_iterator( arena.begin(), arena.end() );
+        return const_iterator( _arena.begin(), _arena.end() );
     }
     const_iterator end() const
     {
-        return const_iterator( arena.end(), arena.end() );
+        return const_iterator( _arena.end(), _arena.end() );
     }
 
 private:
@@ -266,7 +266,7 @@ private:
     }
 
 private:
-    PagedAllocator<Slot> arena;
+    PagedAllocator<Slot> _arena;
     uint32_t free_list_head = UINT32_MAX;
 };
 

@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/core/typedefs.h>
+#include <ncore/foundation/typedefs.h>
 
 #include "../types/types.h"
 #include "vector.h"

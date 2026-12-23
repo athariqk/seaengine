@@ -1,19 +1,227 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
-// File: variant.h - boxing of arbitrary types.
+// File: variant.h - union and boxing of arbitrary types.
 
 #pragma once
 
 #include <algorithm>
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <memory>
+#include <type_traits>
 
+#include <ncore/foundation/collection.h>
 #include <ncore/object/object_info.h>
+#include <ncore/object/reference.h>
 
 #include "typedb.h"
 #include "typeinfo.h"
 
 namespace nc {
+
+/**
+ * @brief Var is an untyped, owning value with an inline payload.
+ *
+ * The layout follows a Godot-style Variant: a one-byte type tag plus a
+ * 16-byte payload, so a scalar Var is 24 bytes on 64-bit builds (20 on 32-bit)
+ * and never allocates. `String`, arrays and object maps are heap-allocated
+ * and referenced from the payload.
+ *
+ * Document values are null, bool, number, string, array and object. Object
+ * pointers and owning `Ref<T>` handles are representable too, so the same
+ * value can box runtime handles during reflection; the text parser never
+ * produces them and the writer emits them as null.
+ *
+ * Objects preserve insertion order, so serializing the same tree twice yields
+ * identical text. Values are deep-copied; arrays may be heterogeneous.
+ *
+ * @note Numbers are stored as double. The Simplified JSON parser produces
+ * doubles, so integers beyond 2^53 are not exact.
+ */
+class NCAPI Var {
+public:
+    enum class Type : uint8_t {
+        NIL,
+        BOOL,
+        NUMBER,
+        STRING,
+        ARRAY,
+        OBJECT,
+        OBJECT_PTR,
+        REFERENCE,
+    };
+
+    Var() noexcept;
+    Var( std::nullptr_t ) noexcept;
+    Var( bool p_value );
+    Var( double p_value );
+    Var( const char* p_value );
+
+    template<typename T>
+        requires( std::is_arithmetic_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T, double> )
+    Var( T p_value ) : Var( static_cast<double>( p_value ) )
+    {}
+
+    Var( StringView p_value );
+    Var( String p_value );
+
+    /** @brief Non-owning pointer to an engine object. */
+    Var( Object* p_object );
+
+    /**
+     * @brief Non-owning pointer to a derived engine object.
+     *
+     * Spelled as a template so a derived pointer is an exact match instead of
+     * tying with the implicit pointer-to-bool conversion.
+     */
+    template<typename T>
+        requires( std::derived_from<T, Object> && !std::is_same_v<T, Object> && !std::is_const_v<T> )
+    Var( T* p_object ) : Var( static_cast<Object*>( p_object ) )
+    {}
+
+    /**
+     * @brief Owning handle; the Var retains one reference count.
+     *
+     * A null handle produces a NIL value.
+     */
+    template<typename T, typename TAlloc>
+        requires( std::derived_from<T, RefCounted> && !std::is_const_v<T> )
+    Var( const Ref<T, TAlloc>& p_ref )
+    {
+        if (T* object = const_cast<T*>( p_ref.get() )) {
+            object->increment_ref();
+            _type                      = Type::REFERENCE;
+            _payload.reference.object  = object;
+            _payload.reference.release = []( RefCounted* p_object ) noexcept {
+                if (p_object->decrement_ref()) {
+                    static_cast<T*>( p_object )->~T();
+                    TAlloc allocator;
+                    allocator.deallocate( static_cast<T*>( p_object ), 1 );
+                }
+            };
+        }
+    }
+
+    Var( const Var& p_other );
+    Var( Var&& p_other ) noexcept;
+    Var& operator=( const Var& p_other );
+    Var& operator=( Var&& p_other ) noexcept;
+    ~Var();
+
+    /** @brief A new empty object. */
+    static Var object();
+
+    /** @brief A new empty array. */
+    static Var array();
+
+    Type type() const noexcept;
+    static StringView type_name( Type p_type ) noexcept;
+
+    bool is_nil() const noexcept;
+    bool is_bool() const noexcept;
+    bool is_number() const noexcept;
+    bool is_string() const noexcept;
+    bool is_array() const noexcept;
+    bool is_object() const noexcept;
+    bool is_object_ptr() const noexcept;
+    bool is_reference() const noexcept;
+
+    bool as_bool( bool p_default = false ) const noexcept;
+    double as_number( double p_default = 0.0 ) const noexcept;
+    StringView as_string( StringView p_default NC_LIFETIME_BOUND = {} ) const;
+
+    /** @brief The boxed object for OBJECT_PTR/REFERENCE values, or null. */
+    Object* as_object() const noexcept;
+
+    /**
+     * @brief Element count for arrays and objects; 0 for every other type.
+     */
+    size_t size() const noexcept;
+    bool empty() const noexcept;
+
+    /**
+     * @brief Resolve a dotted `section.key` path, or null when absent.
+     *
+     * Only object members are traversed; an empty path returns null.
+     */
+    const Var* find( StringView p_dotted_path ) const noexcept;
+
+    /** @brief Value stored under @p p_key in this object, or null. */
+    const Var* member( StringView p_key ) const noexcept;
+
+    /** @brief Element @p p_index of this array, or null when out of range. */
+    const Var* at( size_t p_index ) const noexcept;
+
+    size_t member_count() const noexcept;
+    StringView member_name( size_t p_index ) const;
+    const Var* member_value( size_t p_index ) const noexcept;
+
+    /**
+     * @brief Append @p p_value. A non-array receiver is replaced by an array.
+     * @return Reference to the appended element.
+     */
+    Var& push( Var p_value );
+
+    /**
+     * @brief Insert or replace an object member.
+     *
+     * A non-object receiver is replaced by an object. @return Reference to the
+     * stored value.
+     */
+    Var& set_member( StringView p_key, Var p_value ) NC_LIFETIME_BOUND;
+
+    /**
+     * @brief Insert or replace a member addressed by a dotted path.
+     *
+     * Intermediate objects are created (or replace non-object values). An empty
+     * path replaces this value entirely.
+     */
+    Var& set( StringView p_dotted_path, Var p_value ) NC_LIFETIME_BOUND;
+
+    /** @brief Remove an object member. @return True when one was removed. */
+    bool erase_member( StringView p_key );
+
+    /** @brief Reset to NIL, releasing all children. */
+    void clear() noexcept;
+
+    bool operator==( const Var& p_other ) const noexcept;
+    bool operator!=( const Var& p_other ) const noexcept
+    {
+        return !( *this == p_other );
+    }
+
+private:
+    /**
+     * @brief Owning reference-counted handle.
+     *
+     * The release thunk keeps the concrete `Ref<T, TAlloc>` so the object is
+     * destroyed and deallocated exactly the way its handle would.
+     */
+    struct Reference {
+        RefCounted* object;
+        void ( *release )( RefCounted* ) noexcept;
+    };
+
+    union Payload {
+        bool boolean;
+        double number;
+        Object* object;
+        Reference reference;
+        void* heap;
+    };
+
+    void destroy_() noexcept;
+
+    Var* member_mut_( StringView p_key );
+
+    Type _type = Type::NIL;
+    Payload _payload{};
+};
+
+static_assert( sizeof( Var ) <= 24, "Var should keep its inline payload compact" );
 
 // ---------------------------------------------------------------------------
 
@@ -29,14 +237,17 @@ public:
 
     // Allow implicit conversion from non-const TypedPtr to ConstTypedPtr
     template<bool OtherConst, typename = std::enable_if_t<IsConst && !OtherConst>>
-    BasicTypedPtr( const BasicTypedPtr<OtherConst>& other ) noexcept : type( other.get_type() ), ptr( other.get_ptr() )
+    BasicTypedPtr( const BasicTypedPtr<OtherConst>& p_other ) noexcept :
+        type( p_other.get_type() ),
+        ptr( p_other.get_ptr() )
     {}
 
     template<typename T>
     static BasicTypedPtr create( T& v )
         requires( IsConst || !std::is_const_v<T> )
     {
-        const types::TypeInfo* ti = TypeDB::find<T>();
+        using ReflectedType = std::remove_cvref_t<T>;
+        const auto* ti      = TypeDB::get()->find<ReflectedType>();
         NC_ASSERT_MSG( ti, "TypedPtr type not reflected" );
         return { ti, std::addressof( v ) };
     }
@@ -61,7 +272,7 @@ public:
                 return true;
             if (!t->is_record())
                 return false;
-            t = TypeDB::find( static_cast<const types::RecordInfo*>( t )->parent_name );
+            t = TypeDB::get()->find( static_cast<const types::RecordInfo*>( t )->parent_name );
         }
         return false;
     }
@@ -157,7 +368,7 @@ public:
         for (auto r = static_cast<const types::RecordInfo*>( type ); r;) {
             if (auto f = r->find_field( name ))
                 return field( *f );
-            auto p = TypeDB::find( r->parent_name );
+            auto p = TypeDB::get()->find( r->parent_name );
             r      = p && p->is_record() ? static_cast<const types::RecordInfo*>( p ) : nullptr;
         }
         return {};
@@ -385,8 +596,7 @@ inline bool coerce_value( TypedPtr p_dst, ConstTypedPtr p_src )
 
 /**
  * @brief TypedVar is a data type to store a value of any type that has been
- * registered with the TypeDB. This is conceptually similar to std::any,
- * Godot's Variant, or C#'s Object.
+ * registered with the TypeDB. This is similar in concept C#'s Object type.
  *
  * This container is directly integrated with ncore's reflection system, which
  * means that an instance of TypeInfo is embedded within it for runtime type
@@ -487,7 +697,7 @@ public:
     template<typename T, size_t N>
     static TypedVar from_array( const T ( &p_values )[N] )
     {
-        const types::TypeInfo* ti = TypeDB::find<T>();
+        const types::TypeInfo* ti = TypeDB::get()->find<T>();
         NC_ASSERT_MSG( ti, "Array element type not reflected" );
         return from_array( ti, p_values, N );
     }
@@ -505,7 +715,7 @@ public:
     {
         if (this == &o)
             return *this;
-        if (type && type->id == o.type->id && num_elements == o.num_elements) {
+        if (type && o.type && type->id == o.type->id && num_elements == o.num_elements) {
             for (size_t i = 0; i < num_elements; ++i)
                 type->replace( o.element_ptr( i ), element_ptr( i ) );
         } else {
@@ -626,7 +836,7 @@ public:
     T& create( Args&&... args )
     {
         reset();
-        const types::TypeInfo* ti = TypeDB::find<T>();
+        const types::TypeInfo* ti = TypeDB::get()->find<T>();
         NC_ASSERT_MSG( ti, "Type not reflected" );
         NC_ASSERT_MSG( ti->size == sizeof( T ), "Registered size mismatch" );
 

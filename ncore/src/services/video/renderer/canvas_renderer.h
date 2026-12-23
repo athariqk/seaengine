@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/core/memory.h>
+#include <ncore/foundation/memory.h>
 #include <ncore/services/video/renderer/vertex_format.h>
 
 #include "../renderer.h"

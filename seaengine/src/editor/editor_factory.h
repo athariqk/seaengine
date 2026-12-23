@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ncore/core/memory.h>
+#include <ncore/foundation/memory.h>
 
 namespace nc {
 class RenderService;

@@ -225,7 +225,7 @@ public:
     template<class T>
     EcsObserverBuilder& event() NC_LIFETIME_BOUND
     {
-        auto type = TypeDB::find<T>();
+        auto type = TypeDB::get()->find<T>();
         add_event_( type );
         return *this;
     }

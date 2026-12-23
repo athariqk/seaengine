@@ -37,10 +37,9 @@ struct RenderService::Impl {
 RenderService::RenderService()  = default;
 RenderService::~RenderService() = default;
 
-Error RenderService::init( const Ref<CfgFile>& cfg_file )
+Error RenderService::init( const Ref<ConfigFile>& cfg_file )
 {
-    if (auto e = cfg_file->read( settings ); NC_FAILED( e ))
-        return e;
+    cfg_file->read( settings );
 
     gfx_api = std::make_unique<DiligentGfxImpl>();
     gfx_api->load_pso_cache();
@@ -92,7 +91,7 @@ RID RenderService::swapchain_create(
         primary_swapchain = rid;
     NC_LOG_DEBUG_C(
         log::GRAPHICS, "Created swapchain RID={} size={}x{} color_format={} depth_format={}", rid.value, size.x, size.y,
-        TypeDB::get_enum_name( &color_format ), TypeDB::get_enum_name( &depth_format )
+        TypeDB::get()->get_enum_name( &color_format ), TypeDB::get()->get_enum_name( &depth_format )
     );
     return rid;
 }
@@ -538,7 +537,7 @@ bool RenderService::free( RID p_rid )
 
 uint32_t RenderService::get_device_revision() const
 {
-    return pImpl->storage.get_device_revision();
+    return pImpl ? pImpl->storage.get_device_revision() : 0u;
 }
 
 RenderStats RenderService::get_stats() const

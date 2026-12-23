@@ -99,13 +99,13 @@ public:
     template<class T>
     bool has_component( EcsComponent p_id ) const
     {
-        return has_component_impl( p_id, TypeDB::find<T>() );
+        return has_component_impl( p_id, TypeDB::get()->find<T>() );
     }
 
     template<class T>
     EcsComponent resolve_component() const
     {
-        auto type = TypeDB::find<T>();
+        auto type = TypeDB::get()->find<T>();
         return register_component_type( type );
     }
 
@@ -125,7 +125,7 @@ public:
     template<class T>
     bool remove_component( EcsEntity p_eid )
     {
-        const types::TypeInfo* type = TypeDB::find<T>();
+        const types::TypeInfo* type = TypeDB::get()->find<T>();
         return remove_component_impl( p_eid, type );
     }
 
@@ -143,7 +143,7 @@ public:
     void add_singleton( Args&&... p_args )
     {
         if constexpr (sizeof...( p_args ) == 0) {
-            set_component_impl( INVALID_ENTITY_ID, ConstTypedPtr( TypeDB::find<T>() ) );
+            set_component_impl( INVALID_ENTITY_ID, ConstTypedPtr( TypeDB::get()->find<T>() ) );
         } else {
             T temp{ std::forward<Args>( p_args )... };
             set_component_impl( INVALID_ENTITY_ID, ConstTypedPtr::create( temp ) );
@@ -157,7 +157,7 @@ public:
     template<class T>
     const T* get_singleton_const_or_null() const
     {
-        auto result = get_component_const_or_null( INVALID_ENTITY_ID, TypeDB::find<T>() );
+        auto result = get_component_const_or_null( INVALID_ENTITY_ID, TypeDB::get()->find<T>() );
         return static_cast<const T*>( result );
     }
     /**
@@ -167,7 +167,7 @@ public:
     template<class T>
     const T* get_singleton_or_null() const
     {
-        auto result = get_component_const_or_null( INVALID_ENTITY_ID, TypeDB::find<T>() );
+        auto result = get_component_const_or_null( INVALID_ENTITY_ID, TypeDB::get()->find<T>() );
         return static_cast<const T*>( result );
     }
     /**
@@ -177,26 +177,26 @@ public:
     template<class T>
     T* get_singleton_or_null()
     {
-        auto result = get_component_impl_or_null( INVALID_ENTITY_ID, TypeDB::find<T>() );
+        auto result = get_component_impl_or_null( INVALID_ENTITY_ID, TypeDB::get()->find<T>() );
         return static_cast<T*>( result );
     }
 
     template<class T>
     void remove_singleton()
     {
-        remove_component_impl( INVALID_ENTITY_ID, TypeDB::find<T>() );
+        remove_component_impl( INVALID_ENTITY_ID, TypeDB::get()->find<T>() );
     }
 
     template<class T>
     bool has_singleton()
     {
-        return has_component_impl( INVALID_ENTITY_ID, TypeDB::find<T>() );
+        return has_component_impl( INVALID_ENTITY_ID, TypeDB::get()->find<T>() );
     }
 
     template<class T>
     void emit_event( const T& data, EcsEntity target ) const
     {
-        auto type = TypeDB::find<T>();
+        auto type = TypeDB::get()->find<T>();
         emit_event_impl( type, target, &data );
     }
 

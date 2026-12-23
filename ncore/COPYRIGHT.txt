@@ -1,5 +1,5 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Comment: Attributes all third party libraries/code that the NCORE Engine gratefully benefits from.
+Comment: Attributes all third party libraries and code that the NCORE Engine use.
 
 Files:
 	external/flecs/*
@@ -8,10 +8,10 @@ Copyright: 2025 Sander Mertens
 License: Expat
 
 Files:
-	external/inifile-cpp/inicpp.h
-Comment: inifile-cpp
-Copyright: 2015 Fabian Meyer
-License: Expat
+	external/nflibs/*
+Comment: nflibs
+Copyright: 2017 Niklas Frykholm
+License: public-domain
 
 Files:
 	include/ncore/types/types.h

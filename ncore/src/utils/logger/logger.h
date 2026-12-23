@@ -4,7 +4,7 @@
 
 #include "log_channel.h"
 
-namespace nc::log {
+namespace nc {
 
 class Logger {
 public:
@@ -19,7 +19,7 @@ public:
     /**
      * @brief Add to the global sinks for all log channels
      */
-    void add_sink( const Ref<Sink>& p_sink );
+    void add_sink( const Ref<log::Sink>& p_sink );
 
     /**
      * @brief Set the pattern on all global sinks.
@@ -30,54 +30,59 @@ public:
     /**
      * @brief Set the formatter on all global sinks.
      */
-    void set_formatter( const Ref<Formatter>& p_formatter );
+    void set_formatter( const Ref<log::Formatter>& p_formatter );
 
     /**
      * @brief Serializes sink writes, listener dispatch and format changes.
      */
     std::mutex& get_mutex()
     {
-        return mutex;
+        return _mutex;
     }
 
     /**
      * @brief Get a channel to start logging messages.
      * @param p_channel Name of the channel (Default = NC).
      */
-    Ref<LogChannel> channel( StringView p_channel = DEFAULT );
+    Ref<log::LogChannel> channel( StringView p_channel = log::DEFAULT );
     /**
      * @brief Set the log level of given channel.
      */
-    void set_level( StringView p_channel, log::Level level );
+    void set_level( StringView p_channel, log::Level p_level );
 
     /**
      * @brief Gets global log level.
      *
      * Does not affect individual channels.
      */
-    Level get_level() const;
+    log::Level get_level() const;
     /**
      *  @brief Sets global log level.
      *
      * Does not affect individual channels.
      */
-    void set_level( log::Level level );
+    void set_level( log::Level p_level );
 
     /**
      * @brief Flush buffer from all channels.
      */
     void flush_all();
 
-    ListenerToken add_listener( const LogMsgCallback& callback );
+    /**
+     * @brief Flush and release every sink.
+     */
+    void shutdown();
+
+    log::ListenerToken add_listener( const log::LogMsgCallback& p_callback );
 
 private:
     Logger();
 
-    std::mutex mutex;
-    Level global_level = Level::Trace;
-    DynamicArray<Ref<Sink>> global_sinks{};
-    HashMap<String, Ref<LogChannel>> channels{};
-    DynamicArray<std::weak_ptr<LogMsgCallback>> callbacks;
+    std::mutex _mutex;
+    log::Level _global_level = log::Level::Trace;
+    DynamicArray<Ref<log::Sink>> _global_sinks;
+    HashMap<String, Ref<log::LogChannel>> _channels;
+    DynamicArray<std::weak_ptr<log::LogMsgCallback>> _callbacks;
 };
 
-} // namespace nc::log
+} // namespace nc

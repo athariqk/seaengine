@@ -6,8 +6,11 @@
 #pragma once
 
 #include <ncore/application.h>
-#include <ncore/core/errors.h>
-#include <ncore/core/random.h>
+#include <ncore/foundation/collection.h>
+#include <ncore/foundation/errors.h>
+#include <ncore/foundation/memory.h>
+#include <ncore/foundation/random.h>
+#include <ncore/foundation/string.h>
 #include <ncore/game_world.h>
 #include <ncore/object/object_info.h>
 #include <ncore/object/reference.h>
@@ -16,8 +19,6 @@
 #include <ncore/runtime/ecs/ecs_entity.h>
 #include <ncore/runtime/ecs/ecs_system.h>
 #include <ncore/runtime/ecs/ecs_world.h>
-#include <ncore/runtime/io/resource_loader.h>
-#include <ncore/runtime/io/resource_pack.h>
 #include <ncore/runtime/node.h>
 #include <ncore/runtime/resources/audio_clip.h>
 #include <ncore/runtime/resources/cubemap.h>
@@ -27,7 +28,12 @@
 #include <ncore/runtime/resources/mesh.h>
 #include <ncore/runtime/resources/shader.h>
 #include <ncore/runtime/scene.h>
-#include <ncore/services/io/asset_service.h>
+#include <ncore/services/io/binary_serialization.h>
+#include <ncore/services/io/resource.h>
+#include <ncore/services/io/resource_format_binary.h>
+#include <ncore/services/io/resource_header.h>
+#include <ncore/services/io/resource_loader.h>
+#include <ncore/services/io/resource_saver.h>
 #include <ncore/services/service.h>
 #include <ncore/services/servicedb.h>
 #include <ncore/services/video/render_service.h>

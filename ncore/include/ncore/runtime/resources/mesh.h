@@ -28,7 +28,7 @@ struct NCAPI MeshDesc {
  */
 class NCAPI Mesh : public IResource {
     NCLASS( Mesh, IResource )
-    NRESOURCE( "nmsh" )
+    NRESOURCE( "nmsh", 1 )
 
 public:
     Mesh() = default;
@@ -37,9 +37,17 @@ public:
 
     size_t get_size_bytes() const override;
 
-    RID prepare( Scene& p_scene ) override;
+    RID install( AppContext& p_app_ctx ) override;
 
     void on_loaded() override;
+
+    /**
+     * @brief Keep the bound material across a hot reload.
+     *
+     * The material is a live dependency inside MeshDesc, not serialized state;
+     * the generic refresh would reset it.
+     */
+    bool refresh_from( IResource* p_source ) override;
 
     Span<const MeshLayerDesc> get_layers() const;
     Span<const std::byte> get_vertices( const uint8_t p_layer_index = 0 ) const;
@@ -61,9 +69,9 @@ public:
 protected:
     void release() override;
 
-    NC_PROPERTY() MeshDesc desc;
+    NC_PROPERTY() MeshDesc _desc;
 
-    RenderService* renderer = nullptr;
+    RenderService* _renderer = nullptr;
 };
 
 /**

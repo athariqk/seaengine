@@ -7,8 +7,8 @@
 
 #include <cstddef>
 
-#include <ncore/core/collection.h>
-#include <ncore/core/typedefs.h>
+#include <ncore/foundation/collection.h>
+#include <ncore/foundation/typedefs.h>
 
 #include "types.h"
 
@@ -314,6 +314,15 @@ struct NCAPI RecordVisitor {
     virtual void class_begin( const RecordInfo* c, int depth ) = 0;
     virtual void class_end( const RecordInfo* c, int depth )   = 0;
     virtual void class_member( const FieldInfo* f, int depth ) = 0;
+
+    /**
+     * @brief Begin/end a nested record value (not the inheritance chain).
+     *
+     * `class_begin`/`class_end` only mark the parent chain; a nested record
+     * field is signalled here so structured formats can open an object.
+     */
+    virtual void record_begin( const RecordInfo* c, int depth );
+    virtual void record_end( const RecordInfo* c, int depth );
 
     /**
      * @param container_type RTTI of the container being walked (RecordInfo /

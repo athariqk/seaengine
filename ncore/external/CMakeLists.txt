@@ -1,3 +1,8 @@
+# Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
+# This file is subject to the license terms in the LICENSE file
+# found in the top-level directory of this distribution.
+# File: ncore/external/CMakeLists.txt
+
 # NCORE engine vendored libraries
 
 # SDL3
@@ -24,26 +29,30 @@ set(MI_OVERRIDE
     OFF
     CACHE BOOL "" FORCE)
 
-# inifile-cpp
-add_library(inifile-cpp INTERFACE inifile-cpp/inicpp.h)
-target_include_directories(inifile-cpp SYSTEM INTERFACE inifile-cpp)
-
-# libzip
+# Vendored libraries build static by default. Diligent's third-party targets
+# read this variable, so it must stay set before add_subdirectory(diligent-core).
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-set(BUILD_TOOLS OFF CACHE BOOL "" FORCE)
-set(BUILD_REGRESS OFF CACHE BOOL "" FORCE)
-set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(BUILD_DOC OFF CACHE BOOL "" FORCE)
-set(BUILD_OSSFUZZ OFF CACHE BOOL "" FORCE)
-set(ENABLE_BZIP2 OFF CACHE BOOL "" FORCE)
-set(ENABLE_LZMA OFF CACHE BOOL "" FORCE)
-set(ENABLE_ZSTD OFF CACHE BOOL "" FORCE)
-set(ENABLE_READLINE OFF CACHE BOOL "" FORCE)
-set(ENABLE_COMMONCRYPTO OFF CACHE BOOL "" FORCE)
-set(ENABLE_GNUTLS OFF CACHE BOOL "" FORCE)
-set(ENABLE_OPENSSL OFF CACHE BOOL "" FORCE)
-set(ENABLE_WINDOWS_CRYPTO OFF CACHE BOOL "" FORCE)
-add_subdirectory(libzip)
+
+# PhysicsFS
+set(PHYSFS_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+set(PHYSFS_BUILD_STATIC ON CACHE BOOL "" FORCE)
+set(PHYSFS_BUILD_TEST OFF CACHE BOOL "" FORCE)
+set(PHYSFS_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+set(PHYSFS_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
+# PhysFS declares cmake_minimum_required(VERSION 3.0), which CMake 4 rejects.
+# Raise the floor just for its configure pass instead of patching the vendored
+# CMakeLists.txt.
+set(_ncore_saved_policy_version_minimum "${CMAKE_POLICY_VERSION_MINIMUM}")
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+add_subdirectory(physfs)
+set(CMAKE_POLICY_VERSION_MINIMUM "${_ncore_saved_policy_version_minimum}")
+unset(_ncore_saved_policy_version_minimum)
+if(TARGET physfs-static)
+  # physfs-static only sets PHYSFS_STATIC PRIVATE; consumers on Windows need it
+  # too, otherwise physfs.h declares the API as __declspec(dllexport).
+  target_compile_definitions(physfs-static PUBLIC PHYSFS_STATIC)
+  set_target_properties(physfs-static PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endif()
 
 # Flecs
 set(FLECS_SHARED
@@ -141,6 +150,9 @@ if(NCORE_ENABLE_TRACY)
   target_link_libraries(ncore PRIVATE TracyClient)
 endif()
 
+# nflibs
+add_subdirectory(nflibs)
+
 # Tests
 add_subdirectory(catch2 EXCLUDE_FROM_ALL)
 
@@ -148,9 +160,9 @@ target_link_libraries(
   ncore
   PRIVATE mimalloc-static
           ${SDL_TARGET}
-          inifile-cpp
-          libzip::zip
+          physfs-static
           flecs::flecs_static
+		  nflibs
           Diligent-Common
           Diligent-GraphicsEngineVk${DILIGENT_VK_SUFFIX}
           Diligent-GraphicsEngineVkInterface
@@ -162,10 +174,7 @@ target_include_directories(
   ncore SYSTEM
   PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/sdl/include"
-    "${CMAKE_CURRENT_SOURCE_DIR}/inifile-cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/flecs/include"
-    "${CMAKE_CURRENT_SOURCE_DIR}/libzip/lib"
-    "${CMAKE_CURRENT_BINARY_DIR}/libzip"
     "${CMAKE_CURRENT_SOURCE_DIR}/diligent-core/ThirdParty/Vulkan-Headers/include"
 )
 

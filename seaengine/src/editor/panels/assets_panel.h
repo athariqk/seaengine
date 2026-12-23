@@ -9,15 +9,20 @@
 
 namespace sea::editor {
 
+class ResourcePipeline;
+
 /**
  * @brief Asset browser for asset previews, reload, and reimport.
  */
-class AssetsPanel final : public EditorPanel {
+class ResourceBrowserPanel final : public EditorPanel {
 public:
-    AssetsPanel();
-    ~AssetsPanel() override = default;
+    explicit ResourceBrowserPanel( ResourcePipeline& p_pipeline );
+    ~ResourceBrowserPanel() override = default;
 
     void draw_contents( nc::Scene& p_scene ) override;
+
+private:
+    ResourcePipeline& _pipeline;
 };
 
 } // namespace sea::editor

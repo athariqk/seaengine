@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include <ncore/core/collection.h>
+#include <ncore/foundation/collection.h>
 #include <ncore/services/video/gfx_types.h>
 #include <ncore/types/typedb.h>
 
