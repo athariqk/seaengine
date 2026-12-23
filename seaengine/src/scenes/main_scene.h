@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/runtime/resources/cubemap.h>
+#include <ncore/runtime/resources/environment_map.h>
 #include <ncore/runtime/scene.h>
 
 #include <water/wave_generator.h>
@@ -39,7 +39,7 @@ private:
     ResourceLoader* _loader  = nullptr;
     RenderService* _renderer = nullptr;
 
-    nc::Ref<nc::CubeMap> skybox_cubemap;
+    nc::Ref<nc::EnvironmentMap> environment_map;
     WaveGenerator wave_gen;
 };
 

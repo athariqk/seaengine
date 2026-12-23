@@ -79,7 +79,7 @@ Rules:
 - Relative `compile_dependencies` resolve against the source root; dependencies are normalized,
   deduplicated, and cycle-checked.
 - `color_space` (`AUTO` inspects PNG metadata, `SRGB` treats samples as sRGB, `LINEAR` encodes
-  linear light to sRGB) and `flip_y` are compiler options read by image/cubemap importers.
+  linear light to sRGB) and `flip_y` are compiler options read by image/environment-map importers.
 - `install_dependencies` travel into the compiled artifact header, not the DB.
 - Extra top-level members are merged into options for forward-compatible import settings.
 - Malformed text, a wrong field type, or a missing `type` fails with a diagnostic. The incremental
@@ -116,7 +116,7 @@ Positive:
 
 - Import settings and dependency lists become authored data with no tool rebuild.
 - Descriptor, source, and include edits recompile exactly the affected resource through the graph.
-- The same mechanism covers images, cubemaps, shaders, material shaders, and fonts.
+- The same mechanism covers images, environment maps, shaders, material shaders, and fonts.
 - The runtime loader and `Ref<T>` boundary are untouched.
 
 Negative / costs:
@@ -133,10 +133,11 @@ Negative / costs:
   tree, output derivation, descriptor/type validation.
 - `ncore/tools/common/include/ncore_tools/resources/compiler.h` + registry — up-to-date check,
   compile wrapper, `save_resource()`.
-- `ncore/tools/common/src/resources/compilers/` — `StbImageCompiler`, `StbCubemapCompiler`,
+- `ncore/tools/common/src/resources/compilers/` — `StbImageCompiler`, `EnvironmentMapCompiler`,
   `ShaderCompiler`, `MaterialShaderCompiler`, `TrueTypeFontCompiler`.
 - `seaengine/data/**/<source>.descriptor` — sidecars for all 17 compilable sources;
-  `shaders/compute/water_common.slang` is include-only and sidecar-less.
+  `shaders/compute/water_common.slang` and `shaders/materials/environment_common.slang` are
+  include-only and sidecar-less.
 - `ncore/tools/resource_compiler/` (`ncore-resourcec`), `ncore/tools/resource_server/`
   (`ncore-resourced`), and `seaengine/src/editor/io/asset_pipeline.*`.
 

@@ -19,7 +19,7 @@ target_sources(ncore-tools
 			"ncore_tools/resources/compilers/material_shader_compiler.h"
 			"ncore_tools/resources/compilers/stb_image_compiler.h"
 			"ncore_tools/resources/compilers/stb_image_load.h"
-			"ncore_tools/resources/compilers/stb_cubemap_compiler.h"
+			"ncore_tools/resources/compilers/environment_map_compiler.h"
 			"ncore_tools/resources/compilers/truetype_font_compiler.h"
 			"ncore_tools/export.h"
 )

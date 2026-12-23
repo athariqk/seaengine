@@ -32,9 +32,16 @@ struct NCAPI Texture2DDesc {
  * `faces`
  */
 struct NCAPI TextureCubeDesc {
-    uint32_t face_size        = 0;
-    gfx::TextureFormat format = gfx::TextureFormat::RGBA8_UNORM;
-    /// Holds 6 contiguous faces, +X -X +Y -Y +Z -Z, each `face_size * face_size * 4` bytes of RGBA8.
+    uint32_t face_size           = 0;
+    uint32_t mip_count           = 1;
+    gfx::TextureFormat format    = gfx::TextureFormat::RGBA8_UNORM;
+    /**
+     * Packed cube data laid out face-major: for each face in +X, -X, +Y, -Y, +Z, -Z
+     * order, the face's mip levels from largest (mip 0) to smallest. Each mip level
+     * holds `mip_size * mip_size` texels where `mip_size = max(1, face_size >> mip)`,
+     * stored row-major and tightly packed. This matches Diligent's
+     * `ArraySlice * MipLevels + MipSlice` subresource order.
+     */
     Span<const std::byte> faces;
     StringView debug_name;
 };

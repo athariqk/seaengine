@@ -349,7 +349,7 @@ public:
 
         // Every reference-counted class also needs its Ref<T> handle type
         // registered, even when no NC_PROPERTY field ever spells Ref<T>
-        // (e.g. a Ref<CubeMap> that is only boxed into a TypedVar).
+        // (e.g. a Ref<EnvironmentMap> that is only boxed into a TypedVar).
         if (const auto* crd = dyn_cast<CXXRecordDecl>( rd )) {
             if (inherits_from_refcounted( crd ))
                 register_ref_class_type( crd );

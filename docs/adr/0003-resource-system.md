@@ -153,8 +153,9 @@ writes physical files via `IResourceCompiler::save_resource()` (`serialize_resou
 - `ncore-resourcec` is the single-file CLI and persistent `--worker` process; `ncore-resourced` is
   the watcher daemon and `--ipc` editor server. Old names (`ncore-assetc`, `ncore-assetd`) are
   retired.
-- Compilers: `StbImageCompiler` (`Image`), `StbCubemapCompiler` (`CubeMap`), `ShaderCompiler`
-  (`Shader`), `MaterialShaderCompiler` (`MaterialShader`), `TrueTypeFontCompiler` (`Font`).
+- Compilers: `StbImageCompiler` (`Image`), `EnvironmentMapCompiler` (`EnvironmentMap`),
+  `ShaderCompiler` (`Shader`), `MaterialShaderCompiler` (`MaterialShader`), `TrueTypeFontCompiler`
+  (`Font`).
 - Dependencies = descriptor `compile_dependencies` + compiler-reported
   `get_additional_dependencies()` (Slang `#include` scan). Both become direct SQLite edges; the
   dependency builder deduplicates and detects cycles with the chain reported. Nested dependencies
@@ -213,7 +214,7 @@ packs return.
   install-dependency ordering, `LoadMode::REPLACE`/`REFRESH`, and events. The separate
   `ResourceSystem`/`IResourceProvider` split was not added; reads go through loose `FileSystem`.
 - **M3 — Async load:** deferred.
-- **M4 — Compiler registry + descriptor rollout:** done for Image, CubeMap, Shader, MaterialShader,
+- **M4 — Compiler registry + descriptor rollout:** done for Image, EnvironmentMap, Shader, MaterialShader,
   and Font; mesh import remains deferred. Cycles are reported, not hung. The INI parser is gone.
 - **M5 — Packaging + editor view:** deferred for packaging/descriptor inspection; the editor
   instead gained the out-of-process `ncore-resourced --ipc` `AssetPipeline` and live in-place
@@ -228,7 +229,7 @@ packs return.
   expose a narrow API.
 - **Packaging gap.** Runtime is loose-only; `bundler` is untouched and excluded from the build.
 - **Hot-reload limits.** Only resources already cached in `ResourceLoader` are refreshed; derived
-  resources (e.g. a `CubeMap` built from an `Image`) are not recursively rebuilt, and shaders are
+  derived resources are not recursively rebuilt, and shaders are the fully
   the fully supported case.
 - **Slang search paths.** Slang search paths are baked as `materials` and `compute`; reuse
   `default_search_paths[]` if the registry grows.

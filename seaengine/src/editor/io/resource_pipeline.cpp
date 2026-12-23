@@ -133,7 +133,7 @@ struct ResourcePipeline::Impl {
     int workers             = 2;
     double debounce_seconds = 0.15;
 
-    bool enabled = false;
+    bool enabled = true;
 
     subprocess_s process{};
     bool process_active = false;
@@ -166,7 +166,7 @@ struct ResourcePipeline::Impl {
             return false;
 
         const nc::Ref<nc::ConfigFile>& cfg = app->config;
-        const bool enabled_value           = cfg->get_bool( "Resources.enabled", false );
+        const bool enabled_value           = cfg->get_bool( "Resources.enabled", true );
         source_root                        = cfg->get_string( "Resources.source_root", source_root );
         output_root                        = cfg->get_string( "Resources.output_root", output_root );
         compiler_path                      = cfg->get_string( "Resources.compiler_path", compiler_path );

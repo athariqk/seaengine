@@ -21,7 +21,7 @@
 #include <ncore/runtime/ecs/ecs_world.h>
 #include <ncore/runtime/node.h>
 #include <ncore/runtime/resources/audio_clip.h>
-#include <ncore/runtime/resources/cubemap.h>
+#include <ncore/runtime/resources/environment_map.h>
 #include <ncore/runtime/resources/font.h>
 #include <ncore/runtime/resources/image.h>
 #include <ncore/runtime/resources/material.h>

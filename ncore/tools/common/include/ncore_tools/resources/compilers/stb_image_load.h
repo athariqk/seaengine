@@ -79,4 +79,25 @@ Error load_image_rgba8_srgb(
     const std::filesystem::path& p_path, DecodedImage& p_out, const ImageImportOptions& p_options = {}
 );
 
+/**
+ * @brief RGBA32F image data in linear light.
+ */
+struct DecodedImageF32 {
+    int width  = 0;
+    int height = 0;
+    /// `width * height * 4` floats (`width * height * 16` bytes), straight alpha.
+    Blob rgba;
+};
+
+/**
+ * @brief Decodes an image to linear-light RGBA32F for HDR environment processing.
+ *
+ * Radiance `.hdr` sources are decoded with `stbi_loadf` and kept as-is. Every
+ * other supported image goes through the sRGB RGBA8 path and is decoded to
+ * linear float, so LDR panoramas can seed an environment map as well.
+ */
+NCTOOLS_API Error load_image_rgba_linear_f32(
+    const std::filesystem::path& p_path, DecodedImageF32& p_out, const ImageImportOptions& p_options = {}
+);
+
 } // namespace nc::tools

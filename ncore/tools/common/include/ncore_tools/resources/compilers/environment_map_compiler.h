@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
-// File: ncore_tools/resources/compilers/stb_cubemap_compiler.h
+// File: environment_map_compiler.h
 
 #pragma once
 
@@ -10,13 +10,14 @@
 namespace nc::tools {
 
 /**
- * @brief Compiles an equirectangular panorama into a CubeMap resource.
+ * @brief Compiles an equirectangular HDR panorama into an EnvironmentMap resource.
  *
- * The expensive equirect -> 6-face conversion runs offline here, so the runtime only
- * deserializes and uploads the precomputed faces.
+ * Does all heavy lifting offline on the CPU: linear-float decode, radiance cube
+ * resampling, SH9 irradiance projection, and a GGX-prefiltered specular mip chain.
+ * Optional sidecar options: `face_size`, `prefilter_face_size`, `prefilter_samples`.
  */
-class StbCubemapCompiler : public IResourceCompiler {
-    NCLASS( StbCubemapCompiler, IResourceCompiler )
+class EnvironmentMapCompiler : public IResourceCompiler {
+    NCLASS( EnvironmentMapCompiler, IResourceCompiler )
 
 public:
     StringView get_resource_name() const override;

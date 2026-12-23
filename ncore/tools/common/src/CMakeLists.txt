@@ -14,6 +14,6 @@ target_sources(ncore-tools
 		"resources/compilers/stb_image_compiler.cpp"
 		"resources/compilers/stb_image_load.cpp"
 		"resources/compilers/stb_image_impl.cpp"
-		"resources/compilers/stb_cubemap_compiler.cpp"
+		"resources/compilers/environment_map_compiler.cpp"
 		"resources/compilers/truetype_font_compiler.cpp"
 )

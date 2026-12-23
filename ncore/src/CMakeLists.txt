@@ -23,7 +23,7 @@ target_sources(
           "runtime/ecs/ecs_query.cpp"
           "runtime/ecs/ecs_entity_builder.cpp"
           "runtime/resources/audio_clip.cpp"
-          "runtime/resources/cubemap.cpp"
+          "runtime/resources/environment_map.cpp"
           "runtime/resources/font.cpp"
           "runtime/resources/image.cpp"
           "runtime/resources/material.cpp"

@@ -195,6 +195,27 @@ uint8_t unorm16_to_unorm8( uint16_t p_value )
     return static_cast<uint8_t>( ( static_cast<uint32_t>( p_value ) + 128u ) / 257u );
 }
 
+float srgb_to_linear( uint8_t p_value )
+{
+    const float c = static_cast<float>( p_value ) / 255.0f;
+    return c <= 0.04045f ? c / 12.92f : std::pow( ( c + 0.055f ) / 1.055f, 2.4f );
+}
+
+void flip_rows_f32( float* p_pixels, int p_width, int p_height )
+{
+    const size_t row_floats = static_cast<size_t>( p_width ) * 4;
+    std::vector<float> scratch( row_floats );
+
+    for (int y = 0; y < p_height / 2; ++y) {
+        float* top    = p_pixels + static_cast<size_t>( y ) * row_floats;
+        float* bottom = p_pixels + static_cast<size_t>( p_height - 1 - y ) * row_floats;
+
+        std::memcpy( scratch.data(), top, row_floats * sizeof( float ) );
+        std::memcpy( top, bottom, row_floats * sizeof( float ) );
+        std::memcpy( bottom, scratch.data(), row_floats * sizeof( float ) );
+    }
+}
+
 void flip_rows( uint8_t* p_pixels, int p_width, int p_height )
 {
     const size_t row_bytes = static_cast<size_t>( p_width ) * 4;
@@ -371,6 +392,56 @@ Error load_image_rgba8_srgb( const std::filesystem::path& p_path, DecodedImage& 
         log::IO, "Image '{}': {} {} source -> sRGB RGBA8 ({}x{})", p_path.string(), is_16_bit ? "16-bit" : "8-bit",
         transfer == Transfer::LINEAR ? "linear" : "sRGB", width, height
     );
+
+    return Error::OK;
+}
+
+Error load_image_rgba_linear_f32(
+    const std::filesystem::path& p_path, DecodedImageF32& p_out, const ImageImportOptions& p_options
+)
+{
+    p_out = {};
+
+    if (stbi_is_hdr( p_path.string().c_str() ) != 0) {
+        int width    = 0;
+        int height   = 0;
+        int channels = 0;
+        float* src   = stbi_loadf( p_path.string().c_str(), &width, &height, &channels, 4 );
+        if (!src || width <= 0 || height <= 0) {
+            NC_LOG_ERROR_C(
+                log::IO, "Failed decoding HDR '{}', reason: {}", p_path.string(), stbi_failure_reason()
+            );
+            if (src)
+                stbi_image_free( src );
+            return Error::FAIL;
+        }
+
+        p_out.width  = width;
+        p_out.height = height;
+        p_out.rgba.resize( static_cast<size_t>( width ) * static_cast<size_t>( height ) * 16 );
+        std::memcpy( p_out.rgba.data(), src, p_out.rgba.size() );
+        stbi_image_free( src );
+
+        if (p_options.flip_y)
+            flip_rows_f32( reinterpret_cast<float*>( p_out.rgba.data() ), width, height );
+
+        NC_LOG_INFO_C( log::IO, "HDR '{}': linear float32 RGBA ({}x{})", p_path.string(), width, height );
+        return Error::OK;
+    }
+
+    DecodedImage srgb;
+    if (Error err = load_image_rgba8_srgb( p_path, srgb, p_options ); NC_FAILED( err ))
+        return err;
+
+    const size_t count = static_cast<size_t>( srgb.width ) * static_cast<size_t>( srgb.height ) * 4;
+    p_out.width        = srgb.width;
+    p_out.height       = srgb.height;
+    p_out.rgba.resize( count * sizeof( float ) );
+
+    const auto* src = reinterpret_cast<const uint8_t*>( srgb.rgba.data() );
+    auto* dst       = reinterpret_cast<float*>( p_out.rgba.data() );
+    for (size_t i = 0; i < count; ++i)
+        dst[i] = srgb_to_linear( src[i] );
 
     return Error::OK;
 }

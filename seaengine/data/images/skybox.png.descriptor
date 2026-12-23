@@ -1,2 +1,2 @@
-type = "CubeMap"
+type = "EnvironmentMap"
 version = 1

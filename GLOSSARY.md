@@ -44,7 +44,7 @@ Markers: **(engine)** = `ncore`, **(tools)** = `ncore/tools`, **(app)** = `seaen
 
 | Term | Meaning |
 |---|---|
-| **IResource** | Base of `Mesh`, `Image`, `CubeMap`, `Material`, `Shader`/`MaterialShader`, `AudioClip`, `Font`. Owns CPU data **and** drives its live representation via `prepare(Scene&)` / `release()` (pull model). |
+| **IResource** | Base of `Mesh`, `Image`, `EnvironmentMap`, `Material`, `Shader`/`MaterialShader`, `AudioClip`, `Font`. Owns CPU data **and** drives its live representation via `prepare(Scene&)` / `release()` (pull model). |
 | **prepare()** | Idempotent, main-thread materialization of a resource's backend representation; returns its `RID` (or invalid). Consumers call it at first use; `get_revision()` bumps on rebuild. |
 | **ResourceLoader** | `IService` registered at startup. Owns records (`path → header/state/handle`), the RID cache, and reverse handles. `load(path, LoadMode, type)` / `load<T>(path)`, `find(path)`, `find_handle(resource)`, `get(rid)`, `unload_resource`, `unload_all`. Load modes: `CACHED` (reuse), `REPLACE` (new slot, old RID retired), `REFRESH` (in place via `refresh_from()` + `mark_reloaded()`, emits `ReloadEvent`, keeps `READY` on failure). Resolves install dependencies before `READY` and reads loose files through `FileSystem`. |
 | **FileSystem** | Process-global PhysicsFS wrapper (`ncore/filesystem/`). `Application::init()` mounts `./data` at `data/` and the user dir (`AppDesc.user_dir` or `SDL_GetPrefPath`) at `user/`; only `user/` is writable. Loose-only: no packs/manifests yet. Read-only; not a resource type. |
@@ -64,7 +64,7 @@ Markers: **(engine)** = `ncore`, **(tools)** = `ncore/tools`, **(app)** = `seaen
 |---|---|
 | **ResourceCompileContext** | Per-compile context: path normalization, required descriptor load, recursive dependency/hash tree, combined hash, and physical output derivation (`<output_root>/<relative>.<format>`). |
 | **ResourceCompileDescriptor** | Parser/validator for `<source>.descriptor` SJSON (`type` required; missing/invalid/unregistered fails; missing `type` asserts). |
-| **IResourceCompiler / ResourceCompilerRegistry** | Compiler interface (`perform_up_to_date_check`, `compile`, `save_resource`, `get_additional_dependencies`) and type-name registry. Implementations: `StbImageCompiler`, `StbCubemapCompiler`, `ShaderCompiler`, `MaterialShaderCompiler`, `TrueTypeFontCompiler`. |
+| **IResourceCompiler / ResourceCompilerRegistry** | Compiler interface (`perform_up_to_date_check`, `compile`, `save_resource`, `get_additional_dependencies`) and type-name registry. Implementations: `StbImageCompiler`, `EnvironmentMapCompiler`, `ShaderCompiler`, `MaterialShaderCompiler`, `TrueTypeFontCompiler`. |
 | **ResourceCompileDatabase** | SQLite cache: `compiled_resource(resource, output, source_hash)`, `compile_dependency(resource, path)`, `meta(key, value)`. Validates `schema_version` and `compiler_fingerprint` (clears records on change). |
 | **combined hash** | `ResourceCompileInfo::calculate_combined_hash()`: node-kind marker, `compiler_version`, descriptor version, raw descriptor bytes, source hash, and dependency hashes. `ResourceCompileContext::get_resource_hash()` returns it. |
 | **raw dependency** | Sidecar-less include-only file (e.g. `water_common.slang`) hashed directly as a dependency node with marker `0`; no artifact produced, used only by roots that include it. |

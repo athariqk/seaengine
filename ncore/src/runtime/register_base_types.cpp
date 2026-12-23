@@ -6,7 +6,7 @@
 #include <ncore/object/object_info.h>
 #include <ncore/runtime/register_base_types.h>
 #include <ncore/runtime/resources/audio_clip.h>
-#include <ncore/runtime/resources/cubemap.h>
+#include <ncore/runtime/resources/environment_map.h>
 #include <ncore/runtime/resources/font.h>
 #include <ncore/runtime/resources/image.h>
 #include <ncore/runtime/resources/material.h>
@@ -53,7 +53,9 @@ Ref<IResource> create_instance()
 void NCAPI register_resource_types()
 {
     ResourceFactory::get()->register_type( AudioClip::get_static_resource_type(), &create_instance<AudioClip> );
-    ResourceFactory::get()->register_type( CubeMap::get_static_resource_type(), &create_instance<CubeMap> );
+    ResourceFactory::get()->register_type(
+        EnvironmentMap::get_static_resource_type(), &create_instance<EnvironmentMap>
+    );
     ResourceFactory::get()->register_type( Font::get_static_resource_type(), &create_instance<Font> );
     ResourceFactory::get()->register_type( Image::get_static_resource_type(), &create_instance<Image> );
     ResourceFactory::get()->register_type( Mesh::get_static_resource_type(), &create_instance<Mesh> );

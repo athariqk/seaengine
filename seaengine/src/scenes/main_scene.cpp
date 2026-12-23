@@ -12,6 +12,7 @@
 #include <ncore/runtime/components.h>
 #include <ncore/runtime/ecs/ecs_events.h>
 #include <ncore/runtime/ecs/ecs_system.h>
+#include <ncore/runtime/resources/environment_map.h>
 #include <ncore/runtime/resources/material.h>
 #include <ncore/runtime/resources/mesh.h>
 #include <ncore/runtime/resources/shader.h>
@@ -216,14 +217,17 @@ void MainScene::create_environment()
 {
     auto& app_cfg = get_app_ctx()->config;
 
-    skybox_cubemap = _loader->load<CubeMap>( "data/images/kloppenheim_01_puresky_4k.png" );
-    NC_FAIL_MSG_RET( skybox_cubemap, "Failed to load skybox cubemap" );
-    skybox_cubemap->install( *get_app_ctx() );
+    environment_map = _loader->load<EnvironmentMap>( "data/images/kloppenheim_01_puresky_4k.hdr" );
+    NC_FAIL_MSG_RET( environment_map, "Failed to load environment map" );
+    environment_map->install( *get_app_ctx() );
 
     auto shader   = _loader->load<MaterialShader>( "data/shaders/materials/skybox.slang" );
     auto material = Ref<Material>::create();
     material->set_shader( shader );
-    material->set_param( "cubemap", skybox_cubemap );
+    material->set_param( "sky_radiance", environment_map->get_radiance_rid() );
+    auto sh = environment_map->get_irradiance_sh();
+    material->set_param( "sky_sh", TypedVar::from_array( TypeDB::get()->find<Vec3f>(), sh.data(), sh.size() ) );
+    material->set_param( "sky_exposure", app_cfg->get_float( "Water.sky_exposure", 1.0f ) );
     material->set_param( "fog_sky_height", app_cfg->get_float( "Water.fog_sky_height", 0.12f ) );
 
     constexpr Array<Vertex3D, 8> box_verts    = { Vertex3D{ -1.0f, -1.0f, -1.0f }, Vertex3D{ -1.0f, 1.0f, -1.0f },
@@ -314,7 +318,7 @@ static void apply_cascade_params( const WaterSimComponent& p_sim, nc::Ref<nc::Ma
 void MainScene::create_water( nc::Node* p_camera )
 {
     NC_VERIFY( p_camera );
-    NC_FAIL_MSG_RET( skybox_cubemap, "Skybox cubemap must be created before water" );
+    NC_FAIL_MSG_RET( environment_map, "Environment map must be created before water" );
 
     get_ecs()
         .observer( "WaterSim_OnSet" )
@@ -425,7 +429,18 @@ void MainScene::create_water( nc::Node* p_camera )
     material->set_shader( shader );
     material->set_param( "displacement_map", wave_gen.get_displacement_map() );
     material->set_param( "normal_map", wave_gen.get_normal_map() );
-    material->set_param( "sky_map", skybox_cubemap );
+    material->set_param( "sky_prefiltered", environment_map->get_prefiltered_rid() );
+    material->set_param(
+        "sky_prefilter_max_mip",
+        static_cast<float>(
+            environment_map->get_prefiltered_mip_count() > 0 ? environment_map->get_prefiltered_mip_count() - 1 : 0
+        )
+    );
+    auto water_sh = environment_map->get_irradiance_sh();
+    material->set_param(
+        "sky_sh", TypedVar::from_array( TypeDB::get()->find<Vec3f>(), water_sh.data(), water_sh.size() )
+    );
+    material->set_param( "sky_exposure", app_cfg->get_float( "Water.sky_exposure", 1.0f ) );
     material->set_param( "water_color", app_cfg->get_color( "Water.water_color" ) );
     material->set_param( "foam_color", app_cfg->get_color( "Water.foam_color" ) );
     material->set_param( "roughness", app_cfg->get_float( "Water.roughness", 0.4f ) );
@@ -433,7 +448,7 @@ void MainScene::create_water( nc::Node* p_camera )
     material->set_param( "env_strength", app_cfg->get_float( "Water.env_strength", 0.5f ) );
     material->set_param( "map_size", static_cast<float>( wave_gen.get_map_size() ) );
     material->set_param( "absorption", app_cfg->get_vec3( "Water.absorption" ) );
-    material->set_param( "fog_density", app_cfg->get_float( "Water.fog_density", 5.0e-4f ) );
+    material->set_param( "fog_density", app_cfg->get_float( "Water.fog_density", 6.0e-5f ) );
     material->set_param( "fog_falloff", app_cfg->get_float( "Water.fog_falloff", 5.0e-4f ) );
     material->set_param( "morph_transition_width", app_cfg->get_float( "Water.morph_transition_width", 0.1f ) );
     water_sim->material = material;

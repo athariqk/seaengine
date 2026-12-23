@@ -47,7 +47,7 @@ ncore/                              Engine library (nc::), shared: ncore.dll / n
       scene.h, node.h, components.h
       ecs/                         ecs_world, ecs_system, ecs_query, ecs_entity,
                                    ecs_component, ecs_events
-      resources/                   audio_clip, cubemap, font, image, material, mesh, shader
+      resources/                   audio_clip, environment_map, font, image, material, mesh, shader
     services/
       service.h, servicedb.h
       audio/ events/ input/ io/ physics/ video/{renderer/, window/}
@@ -70,7 +70,7 @@ ncore/tools/                       Toolchain (ncore-tools + CLI executables)
       filesystem/path.h, hashing/hash.h, resources/…, export.h
       resources/                   compiler, compiler_context, compiler_registry, compile_descriptor,
                                    compile_database, worker_protocol, server_protocol (header-only),
-                                   compilers/{stb_image, stb_cubemap, shader, material_shader,
+                                   compilers/{stb_image, environment_map, shader, material_shader,
                                    truetype_font, slang_compiler_base, stb_image_load}
     src/                           filesystem/watcher, hashing/hash, resources/… (+ compilers/)
     external/                      Vendored: sqlite3, stb, libzip; subprocess header
@@ -184,7 +184,7 @@ ResourceLoader::load<T>(path)          IService; resolves through FileSystem (lo
   → IResource::prepare(Scene&)         build neutral descriptor, call RenderService
       Mesh            → MeshUploadDesc
       Image           → Texture2DDesc
-      CubeMap         → TextureCubeDesc
+      EnvironmentMap  → TextureCubeDesc (radiance + prefiltered specular cubes) + SH9
       Shader          → shader_program_create(ShaderProgramDesc)
       Material        → material_create(MaterialCreateDesc) + set_param/texture
       AudioClip/Font  → no prepared representation
@@ -199,7 +199,7 @@ ResourceLoader::load<T>(path)          IService; resolves through FileSystem (lo
 - Compiled artifacts live under `data/` with the source filename preserved and the compiled format
   appended: `shaders/compute/fft_compute.slang.nshd`,
   `shaders/materials/water.slang.nmts`, `images/water.png.nimg`,
-  `images/kloppenheim_01_puresky_4k.png.ncbm`, `fonts/SpaceGrotesk-SemiBold.ttf.nfnt`.
+  `images/kloppenheim_01_puresky_4k.hdr.ncem`, `fonts/SpaceGrotesk-SemiBold.ttf.nfnt`.
   `fs::Path` lowercases paths. There is no sub-resource `_` flattening path in the current runtime.
 - `ResourceLoader::resolve_path()` accepts the source path used at call sites (e.g.
   `data/shaders/materials/water.slang`): it tries the exact path first if it already carries a
@@ -231,18 +231,30 @@ ResourceLoader::load<T>(path)          IService; resolves through FileSystem (lo
 
 ### Texture colour space
 
-Every uploaded texture is **sRGB-encoded LDR RGBA8**: `Image::prepare()` and `CubeMap::prepare()`
-use `RGBA8_UNORM_SRGB`, so the GPU decodes samples to linear when a shader reads them and the
-`RGBA8_UNORM_SRGB` camera target encodes them again on write. That round trip is the identity, which
-means the *source* must already be sRGB-encoded.
+Uploaded `Image` textures are **sRGB-encoded LDR RGBA8**: `Image::prepare()` uses
+`RGBA8_UNORM_SRGB`, so the GPU decodes samples to linear when a shader reads them and the
+`RGBA8_UNORM_SRGB` camera target encodes them again on write. That round trip is the identity,
+which means the *source* must already be sRGB-encoded.
 
 `ncore-resourcec` enforces this at import: `load_image_rgba8_srgb()`
 (`ncore/tools/common/src/resources/compilers/stb_image_load.*`) decodes 16-bit sources at full
 precision, reads PNG `sRGB`/`gAMA`/`iCCP` metadata, and applies linear→sRGB for linear-light sources
-before storing `Image`/`CubeMap` data. Poly Haven's 16-bit PNGs carry a "Linear sRGB" ICC profile
-with a gamma-1.0 TRC; uploading those samples as sRGB makes a correct sky render 2–3× too dark.
-Import options in `<source>.descriptor` (`flip_y`, `color_space = "AUTO" | "SRGB" | "LINEAR"`) can
+before storing `Image` data. Poly Haven's 16-bit PNGs carry a "Linear sRGB" ICC profile with a
+gamma-1.0 TRC; uploading those samples as sRGB makes a correct sky render 2–3× too dark. Import
+options in `<source>.descriptor` (`flip_y`, `color_space = "AUTO" | "SRGB" | "LINEAR"`) can
 override this. Anything constructing an `Image` outside the compilers must encode to sRGB itself.
+
+`EnvironmentMap` is the linear HDR exception. `EnvironmentMapCompiler` decodes its equirect
+source to linear RGBA32F with `load_image_rgba_linear_f32()` (`.hdr` through `stbi_loadf`, every
+other image through the sRGB RGBA8 path converted to linear) and bakes:
+- an `RGBA16F` radiance cube (`face_size`, default 512);
+- a GGX-prefiltered `RGBA16F` specular cube (`prefilter_face_size`, default 128) with one mip per
+  roughness step;
+- 9 real SH irradiance/pi coefficients (`sky_sh`).
+The runtime uploads both cubes as immutable mip-mapped `TextureCubeDesc`s; shaders sample them in
+linear HDR, apply `sky_exposure` and `aces_tonemap()` (`environment_common.slang`), and rely on the
+sRGB target for the final encode. Radiance/prefilter faces are packed face-major (+X, -X, +Y, -Y,
++Z, -Z), mip-ascending per face, with explicit row pitches.
 
 ## Offline resource toolchain
 
@@ -256,7 +268,7 @@ ncore-tools (shared library, ncore/tools/common)
   IResourceCompiler             up-to-date check, compile wrapper, save_resource()
   ResourceCompilerRegistry      resource type name -> compiler lookup
   ResourceCompileDatabase       SQLite cache: compiled_resource, compile_dependency, meta
-  compilers/                    StbImageCompiler (Image), StbCubemapCompiler (CubeMap),
+  compilers/                    StbImageCompiler (Image), EnvironmentMapCompiler (EnvironmentMap),
                                 ShaderCompiler (Shader), MaterialShaderCompiler (MaterialShader),
                                 TrueTypeFontCompiler (Font)
   hashing/hash.*                Fnv1a64 RAII/OOP content hasher
@@ -288,9 +300,9 @@ options = { flip_y = false }               // optional object; compiler-specific
 ```
 
 All current sources in `seaengine/data` under `shaders/`, `images/`, and `fonts/` have sidecars
-(e.g. `type = "Shader"`, `"MaterialShader"`, `"Image"`, `"CubeMap"`, `"Font"`).
-`shaders/compute/water_common.slang` is include-only and intentionally has no sidecar; it is never a
-compile root.
+(e.g. `type = "Shader"`, `"MaterialShader"`, `"Image"`, `"EnvironmentMap"`, `"Font"`).
+`shaders/compute/water_common.slang` and `shaders/materials/environment_common.slang` are
+include-only and intentionally have no sidecar; they are never compile roots.
 
 ### Dependencies and hashing
 
@@ -381,9 +393,8 @@ The Assets panel (`seaengine/src/editor/panels/assets_panel.*`) lists source key
 top-level directory, shows real source/output roots, watch toggle, recompile-all, per-key compile,
 status, and compiled entry.
 
-Known limits: only resources already cached in `ResourceLoader` are reloaded; derived resources
-(e.g. a `CubeMap` built from an `Image`) are not recursively rebuilt, and shaders are the fully
-supported hot-reload case. Asset compilation is not a CMake build target: run `ncore-resourced` /
+Known limits: only resources already cached in `ResourceLoader` are reloaded; derived resources are
+not recursively rebuilt, and shaders are the fully supported hot-reload case. Asset compilation is not a CMake build target: run `ncore-resourced` /
 `ncore-resourcec` manually or enable `Assets.enabled` in the editor config to produce loose
 `data/` artifacts.
 

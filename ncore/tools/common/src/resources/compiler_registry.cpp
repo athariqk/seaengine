@@ -6,9 +6,9 @@
 #include <ncore/utils/assert.h>
 #include <ncore/utils/log.h>
 #include <ncore_tools/resources/compiler_registry.h>
+#include <ncore_tools/resources/compilers/environment_map_compiler.h>
 #include <ncore_tools/resources/compilers/material_shader_compiler.h>
 #include <ncore_tools/resources/compilers/shader_compiler.h>
-#include <ncore_tools/resources/compilers/stb_cubemap_compiler.h>
 #include <ncore_tools/resources/compilers/stb_image_compiler.h>
 #include <ncore_tools/resources/compilers/truetype_font_compiler.h>
 
@@ -23,7 +23,7 @@ ResourceCompilerRegistry::ResourceCompilerRegistry()
         compiler = nullptr;
 
     register_compiler<StbImageCompiler>();
-    register_compiler<StbCubemapCompiler>();
+    register_compiler<EnvironmentMapCompiler>();
     register_compiler<ShaderCompiler>();
     register_compiler<MaterialShaderCompiler>();
     register_compiler<TrueTypeFontCompiler>();

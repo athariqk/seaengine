@@ -740,10 +740,12 @@ RID DiligentGfxImpl::texture_create( const gfx::TextureDesc& desc )
     }
 
     DynamicArray<Diligent::TextureSubResData> subres;
+    const uint32_t bytes_per_texel = gfx::bytes_per_texel( desc.format );
+    const uint32_t default_pitch   = desc.width * bytes_per_texel;
     for (auto& res : desc.subresources) {
         auto& it  = subres.emplace_back();
         it.pData  = res.pixels;
-        it.Stride = static_cast<Diligent::Uint64>( desc.width ) * 4;
+        it.Stride = res.row_pitch != 0 ? res.row_pitch : default_pitch;
     }
 
     if (subres.empty()) {

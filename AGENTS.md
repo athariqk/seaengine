@@ -249,7 +249,7 @@ Resource → renderer:
 
 Texture colour space:
 
-- Uploaded textures are **sRGB-encoded LDR RGBA8** (`RGBA8_UNORM_SRGB`). The camera target is also
+- Uploaded `Image` textures are **sRGB-encoded LDR RGBA8** (`RGBA8_UNORM_SRGB`). The camera target is also
   `RGBA8_UNORM_SRGB`, so decode-on-sample + encode-on-write is an identity round trip: the source
   bytes must already be sRGB.
 - `ncore-resourcec` normalizes at import (`load_image_rgba8_srgb`,
@@ -257,6 +257,11 @@ Texture colour space:
   full precision and linear-light PNGs (ICC/gAMA, e.g. Poly Haven's "Linear sRGB" profiles) are
   encoded to sRGB. Descriptor `color_space` / `flip_y` options can override the default. Anything
   constructing an `Image` outside the compilers must encode.
+- `EnvironmentMap` is the linear HDR exception: `EnvironmentMapCompiler` decodes the equirect
+  source to linear float (`load_image_rgba_linear_f32`; `.hdr` through `stbi_loadf`, other images
+  via the sRGB path decoded to linear), then bakes an RGBA16F radiance cube, a GGX-prefiltered
+  RGBA16F specular mip chain, and 9 SH irradiance/pi coefficients. Shaders apply exposure and
+  ACES tone mapping themselves (`environment_common.slang`) before writing to the sRGB target.
 
 ## Editor module
 
@@ -312,14 +317,15 @@ options = { flip_y = false }               // optional object merged into compil
 ```
 
 Reserved keys: `type`, `version`, `compile_dependencies`, `install_dependencies`, `options`.
-All 17 compilable assets under `seaengine/data` have sidecars. `shaders/compute/water_common.slang`
-is include-only and intentionally has no sidecar; it is never compiled as a root.
+All 17 compilable assets under `seaengine/data` have sidecars.
+`shaders/compute/water_common.slang` and `shaders/materials/environment_common.slang` are include-only
+and intentionally have no sidecar; they are never compiled as roots.
 
 ### Compiler pipeline (`ncore-tools` / `ncore-resourcec`)
 
 - Classes: `IResourceCompiler`, `ResourceCompileContext`, `ResourceCompileDescriptor`,
   `ResourceCompileDatabase`, `ResourceCompileRegistry`. Compilers: `StbImageCompiler` (`Image`),
-  `StbCubemapCompiler` (`CubeMap`), `ShaderCompiler` (`Shader`), `MaterialShaderCompiler`
+  `EnvironmentMapCompiler` (`EnvironmentMap`), `ShaderCompiler` (`Shader`), `MaterialShaderCompiler`
   (`MaterialShader`), `TrueTypeFontCompiler` (`Font`). Register new kinds in
   `ResourceCompilerRegistry` and `ncore/tools/common/src/CMakeLists.txt`.
 - `ResourceCompileContext` owns path normalization, descriptor loading, dependency/hash tree
@@ -327,7 +333,7 @@ is include-only and intentionally has no sidecar; it is never compiled as a root
   physical output `<output_root>/<relative>.<format>`. `fs::Path` lowercases paths. Source filename
   and extension are preserved and the compiled extension is appended:
   `shaders/compute/fft_compute.slang.nshd`, `shaders/materials/water.slang.nmts`,
-  `images/water.png.nimg`, `images/foo.png.ncbm`, `fonts/foo.ttf.nfnt`.
+  `images/water.png.nimg`, `images/foo.hdr.ncem`, `fonts/foo.ttf.nfnt`.
 - Combined hash (`ResourceCompileInfo::calculate_combined_hash()`): node-kind marker,
   `compiler_version`, descriptor version, raw `<source>.descriptor` bytes, source hash, and
   dependency hashes. `ResourceCompileContext::get_resource_hash()` returns it.

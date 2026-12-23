@@ -3,6 +3,8 @@
 // found in the top-level directory of this distribution.
 // File: render_service.cpp
 
+#include <algorithm>
+
 #include <backends/diligent/gfx_diligent.h>
 
 #include <ncore/services/video/render_service.h>
@@ -154,6 +156,9 @@ void RenderService::texture_data_update(
 
 RID RenderService::texture_cube_create( const TextureCubeDesc& p_desc )
 {
+    const uint32_t mip_count    = p_desc.mip_count > 0 ? p_desc.mip_count : 1u;
+    const uint32_t bytes_texel  = gfx::bytes_per_texel( p_desc.format );
+
     gfx::TextureDesc desc{};
     desc.debug_name = String( p_desc.debug_name );
     desc.format     = p_desc.format;
@@ -162,13 +167,22 @@ RID RenderService::texture_cube_create( const TextureCubeDesc& p_desc )
     desc.width      = p_desc.face_size;
     desc.height     = p_desc.face_size;
     desc.array_size = 6;
+    desc.mip_levels = mip_count;
 
-    const size_t face_bytes = static_cast<size_t>( p_desc.face_size ) * p_desc.face_size * 4;
+    size_t offset = 0;
     for (uint32_t face = 0; face < 6; ++face) {
-        if (p_desc.faces.size() >= face_bytes * 6)
-            desc.subresources.emplace_back( p_desc.faces.data() + face * face_bytes );
-        else
-            desc.subresources.emplace_back( nullptr );
+        for (uint32_t mip = 0; mip < mip_count; ++mip) {
+            const uint32_t mip_size   = std::max( 1u, p_desc.face_size >> mip );
+            const size_t face_bytes   = static_cast<size_t>( mip_size ) * mip_size * bytes_texel;
+            const bool has_data       = bytes_texel > 0 && offset + face_bytes <= p_desc.faces.size();
+            gfx::TextureDataDesc subres{};
+            if (has_data) {
+                subres.pixels    = p_desc.faces.data() + offset;
+                subres.row_pitch = static_cast<uint32_t>( mip_size ) * bytes_texel;
+            }
+            desc.subresources.emplace_back( subres );
+            offset += face_bytes;
+        }
     }
     return gfx_api->texture_create( desc );
 }

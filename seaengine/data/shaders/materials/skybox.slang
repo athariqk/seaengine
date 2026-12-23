@@ -4,12 +4,17 @@
 // File: skybox.slang
 
 import spatial;
+#include "environment_common.slang"
 
 [CullMode(1), DepthTest(1), DepthWrite(1), Blend(0)]
 public struct SkyboxMaterial : ISpatialMaterial {
-    TextureCube cubemap;
+    TextureCube sky_radiance;
     SamplerState sampler;
 
+    // Linear HDR radiance cube produced by an EnvironmentMap resource.
+    uniform float sky_exposure;
+    // SH9 irradiance/pi coefficients of the sky (9 * float3).
+    uniform float3 sky_sh[9];
     uniform float fog_sky_height;
 
     void vertex(inout SpatialGeometry g) {
@@ -23,26 +28,19 @@ public struct SkyboxMaterial : ISpatialMaterial {
         g.WorldPos = get_camera_position() + dir * (get_z_far() * 0.98);
     }
 
-    // Horizon color at this azimuth, lightly averaged over ±8° so the cubemap's
-    // vertical streaks don't carry into the fog.
+    // Horizon ambient radiance from the SH irradiance coefficients.
     float3 fog_color(float3 dir) {
         float2 h = dir.xz / max(length(dir.xz), 1e-4);
-        float3 sum = 0;
-        [unroll] for (int i = -2; i <= 2; ++i) {
-            float a = float(i) * 0.07;
-            float c = cos(a), s = sin(a);
-            float2 r = float2(h.x * c - h.y * s, h.x * s + h.y * c);
-            sum += cubemap.Sample(sampler, float3(r.x, 0.0, r.y)).rgb;
-        }
-        return sum / 5.0;
+        return sh_irradiance(float3(h.x, 0.0, h.y), sky_sh);
     }
 
     SurfaceOutput fragment(SpatialGeometry g) {
         SurfaceOutput o;
         float3 dir = normalize(g.Normal);
-        float3 sky = cubemap.Sample(sampler, dir).rgb;
+        float3 sky = sky_radiance.SampleLevel(sampler, dir, 0.0).rgb;
         float k = 1.0 - smoothstep(0.0, max(fog_sky_height, 1e-4), dir.y);
-        o.Emission = lerp(sky, fog_color(dir), k);
+        float3 radiance = lerp(sky, fog_color(dir), k);
+        o.Emission = aces_tonemap(radiance * sky_exposure);
         o.Albedo = float3(0.0, 0.0, 0.0);
         o.Alpha = 1.0f;
         o.Vertex = g;

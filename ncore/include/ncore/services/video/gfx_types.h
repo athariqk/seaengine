@@ -126,6 +126,7 @@ enum class TextureFormat {
     UNKNOWN = 0, // Can also mean no texture.
     RGBA8_UNORM,
     RGBA8_UNORM_SRGB,
+    RGBA16F,
     R32_FLOAT,
     RG32_FLOAT,
     RGBA32_FLOAT,
@@ -133,10 +134,34 @@ enum class TextureFormat {
 };
 NENUM(
     TextureFormat, NENUM_ELEMENT( TextureFormat, UNKNOWN ), NENUM_ELEMENT( TextureFormat, RGBA8_UNORM ),
-    NENUM_ELEMENT( TextureFormat, RGBA8_UNORM_SRGB ), NENUM_ELEMENT( TextureFormat, R32_FLOAT ),
-    NENUM_ELEMENT( TextureFormat, RG32_FLOAT ), NENUM_ELEMENT( TextureFormat, RGBA32_FLOAT ),
-    NENUM_ELEMENT( TextureFormat, D32_FLOAT )
+    NENUM_ELEMENT( TextureFormat, RGBA8_UNORM_SRGB ), NENUM_ELEMENT( TextureFormat, RGBA16F ),
+    NENUM_ELEMENT( TextureFormat, R32_FLOAT ), NENUM_ELEMENT( TextureFormat, RG32_FLOAT ),
+    NENUM_ELEMENT( TextureFormat, RGBA32_FLOAT ), NENUM_ELEMENT( TextureFormat, D32_FLOAT )
 )
+
+/**
+ * @brief Bytes per texel for a texture format.
+ *
+ * @return 0 for UNKNOWN.
+ */
+constexpr uint32_t bytes_per_texel( TextureFormat p_format ) noexcept
+{
+    switch (p_format) {
+        case TextureFormat::RGBA8_UNORM:
+        case TextureFormat::RGBA8_UNORM_SRGB:
+        case TextureFormat::R32_FLOAT:
+        case TextureFormat::D32_FLOAT:
+            return 4;
+        case TextureFormat::RG32_FLOAT:
+            return 8;
+        case TextureFormat::RGBA16F:
+            return 8;
+        case TextureFormat::RGBA32_FLOAT:
+            return 16;
+        default:
+            return 0;
+    }
+}
 
 enum class ResourceDimension {
     DIM_1D,
@@ -522,6 +547,7 @@ struct BufferDesc {
 
 struct TextureDataDesc {
     const void* pixels = nullptr;
+    uint32_t row_pitch = 0; ///< Bytes between two rows. 0 means tightly packed (`width * bytes_per_texel(format)`).
 };
 
 struct TextureDesc {

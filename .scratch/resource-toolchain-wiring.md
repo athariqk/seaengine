@@ -16,7 +16,7 @@ ncore-tools (shared library, ncore/tools/common/)
   resources/compiler.*               IResourceCompiler up-to-date check / compile / save
   resources/compiler_registry.*      resource-name -> compiler lookup
   resources/compile_database.*       SQLite cache + reverse dependency edges
-  resources/compilers/               Image, CubeMap, Shader, MaterialShader, Font
+  resources/compilers/               Image, EnvironmentMap, Shader, MaterialShader, Font
   resources/worker_protocol.*        NCA1 frames between server and compiler worker
   resources/server_protocol.h        header-only NCD1 frames between editor and server
   hashing/hash.*                     Fnv1a64 RAII/OOP hasher
@@ -74,7 +74,7 @@ appended:
 - `shaders/compute/fft_compute.slang` -> `shaders/compute/fft_compute.slang.nshd`
 - `shaders/materials/water.slang` -> `shaders/materials/water.slang.nmts`
 - `images/water.png` -> `images/water.png.nimg`
-- `images/kloppenheim_01_puresky_4k.png` -> `images/kloppenheim_01_puresky_4k.png.ncbm`
+- `images/kloppenheim_01_puresky_4k.hdr` -> `images/kloppenheim_01_puresky_4k.hdr.ncem`
 - `fonts/SpaceGrotesk-SemiBold.ttf` -> `fonts/SpaceGrotesk-SemiBold.ttf.nfnt`
 
 `ResourceLoader::resolve_path()` accepts the raw source path used at call sites
@@ -102,8 +102,8 @@ Relative `compile_dependencies` resolve against the source root. Compilers read 
 import options (e.g. `flip_y`, `color_space`) and copy `install_dependencies` into the artifact
 header.
 
-All 17 compilable assets in `seaengine/data` have `.descriptor` sidecars. `water_common.slang` is
-include-only and intentionally has none; it is never a compile root.
+All 17 compilable assets in `seaengine/data` have `.descriptor` sidecars. `water_common.slang` and
+`environment_common.slang` are include-only and intentionally have none; they are never compile roots.
 
 ## Compile pipeline
 
@@ -253,7 +253,7 @@ compiled count/reloaded count, per-key compile buttons, a recompile-all button, 
 - Runtime is loose-only. Packs/manifests/bundler are deferred; `bundler.h/.cpp` are excluded from the
   library build and not touched.
 - Only resources already cached in `ResourceLoader` are hot-reloaded. Derived resources (e.g. a
-  `CubeMap` built from an `Image`) are not recursively rebuilt; shaders are the fully supported case.
+  resource data are not recursively rebuilt; shaders are the fully supported case.
 - The editor links no tools library; future editor descriptor authoring/inspection must either stay
   on the IPC protocol or add a narrow API.
 - Asset compilation is not a CMake build target. Run `ncore-resourced`/`ncore-resourcec` manually or

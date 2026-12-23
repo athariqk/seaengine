@@ -11,6 +11,8 @@ Diligent::TEXTURE_FORMAT DiligentTypeHelpers::translate_tex_format( gfx::Texture
             return Diligent::TEX_FORMAT_RGBA8_UNORM;
         case gfx::TextureFormat::RGBA8_UNORM_SRGB:
             return Diligent::TEX_FORMAT_RGBA8_UNORM_SRGB;
+        case gfx::TextureFormat::RGBA16F:
+            return Diligent::TEX_FORMAT_RGBA16_FLOAT;
         case gfx::TextureFormat::R32_FLOAT:
             return Diligent::TEX_FORMAT_R32_FLOAT;
         case gfx::TextureFormat::RG32_FLOAT:

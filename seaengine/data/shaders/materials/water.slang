@@ -6,6 +6,8 @@
 
 import spatial;
 
+#include "environment_common.slang"
+
 #define MAX_CASCADES 8
 static const float REFLECTANCE = 0.02;
 static const float PI = 3.14159265359;
@@ -40,8 +42,14 @@ struct WaterBRDF : IBRDF {
 public struct WaterMaterial : ISpatialMaterial {
     Texture2DArray<float4> displacement_map;
     Texture2DArray<float4> normal_map;
-    TextureCube sky_map;
+    TextureCube sky_prefiltered;
     SamplerState sampler;
+
+    // GGX-prefiltered HDR sky radiance cube: one mip per roughness step.
+    uniform float sky_prefilter_max_mip;
+    // SH9 irradiance/pi coefficients of the sky (9 * float3).
+    uniform float3 sky_sh[9];
+    uniform float sky_exposure;
 
     [Color]
 	uniform float4 water_color;
@@ -156,16 +164,14 @@ public struct WaterMaterial : ISpatialMaterial {
 			lerp(tex.Sample(s, float3(h.yz, uvw.z)), tex.Sample(s, float3(h.xz, uvw.z)), w.x), w.y);
     }
 
+    // Ambient sky radiance in a direction from the SH irradiance coefficients.
+    float3 sky_ambient(float3 dir) {
+        return sh_irradiance(dir, sky_sh);
+    }
+
     float3 fog_color(float3 dir) {
         float2 h = dir.xz / max(length(dir.xz), 1e-4);
-        float3 sum = 0;
-        [unroll] for (int i = -2; i <= 2; ++i) {
-            float a = float(i) * 0.07;
-            float c = cos(a), s = sin(a);
-            float2 r = float2(h.x * c - h.y * s, h.x * s + h.y * c);
-            sum += sky_map.Sample(sampler, float3(r.x, 0.0, r.y)).rgb;
-        }
-        return sum / 5.0;
+        return sky_ambient(float3(h.x, 0.0, h.y));
     }
 
     SurfaceOutput fragment(SpatialGeometry g) {
@@ -209,7 +215,9 @@ public struct WaterMaterial : ISpatialMaterial {
 		float alt    = fc < 1e-3 ? 1.0 : (1.0 - exp(-fc)) / fc;
 		float haze   = 1.0 - exp(-fog_density * dist_3d * alt);
 
-        float3 reflection = sky_map.Sample(sampler, reflect(-V, N)).rgb * fresnel * env_strength;
+        // Prefiltered sky reflection: pick the GGX mip for this material roughness.
+        float refl_mip = saturate(roughness) * max(sky_prefilter_max_mip, 0.0);
+        float3 reflection = sky_prefiltered.SampleLevel(sampler, reflect(-V, N), refl_mip).rgb * fresnel * env_strength;
         float3 fog_col = lerp(fog_ambient.rgb, fog_color(float3(-V.x, 0.0, -V.z)), haze * haze);
 
         SurfaceOutput o;
@@ -217,7 +225,7 @@ public struct WaterMaterial : ISpatialMaterial {
         o.Alpha = 1.0;
         o.Metallic = 0.0;
         o.Roughness = (1.0 - fresnel) * foam_factor + 0.4; // Roughness is proportional to foam/fog amount and fresnel.
-        o.Emission = lerp(reflection, fog_col, haze);
+        o.Emission = aces_tonemap(lerp(reflection, fog_col, haze) * sky_exposure);
         o.Vertex = g;
         o.Vertex.Normal = N;
         o.Vertex.Custom.y = fresnel;

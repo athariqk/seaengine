@@ -35,7 +35,7 @@ target_sources(
          "ncore/runtime/ecs/ecs_query.h"
          "ncore/runtime/ecs/ecs_world.h"
          "ncore/runtime/resources/audio_clip.h"
-         "ncore/runtime/resources/cubemap.h"
+         "ncore/runtime/resources/environment_map.h"
          "ncore/runtime/resources/font.h"
          "ncore/runtime/resources/image.h"
          "ncore/runtime/resources/material.h"
