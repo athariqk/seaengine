@@ -149,7 +149,7 @@ public:
      * frame is cheap and is also the safe way to survive a resize. Returns an
      * invalid WindowSurface if the window can't do software rendering.
      *
-     * Main thread only, and don't mix this with the 3D renderer on the same
+     * Main thread only, and don't mix this with the 3D _renderer on the same
      * window, the windowing backend explicitly forbids that.
      */
     WindowSurface window_surface_get( WinID p_window_id ) const;

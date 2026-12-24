@@ -15,12 +15,19 @@ namespace nc {
 
 /**
  * @brief Description of a 2D texture upload.
+ *
+ * `data` may hold a packed mip chain: mip 0 (`width` x `height`) followed by
+ * each smaller level, where mip `m` has dimensions
+ * `max(1, width >> m) x max(1, height >> m)`. Each level is stored row-major,
+ * tightly packed. Empty data creates an uninitialized (or later-updated)
+ * texture.
  */
 struct NCAPI Texture2DDesc {
     uint32_t width            = 0;
     uint32_t height           = 0;
+    uint32_t mip_count        = 1;
     gfx::TextureFormat format = gfx::TextureFormat::RGBA8_UNORM;
-    /// May be empty for an uninitialized (or later-updated) texture.
+    /// Packed mip chain as described above; may be empty for an uninitialized texture.
     Span<const std::byte> data;
     bool updatable = false;
     StringView debug_name;

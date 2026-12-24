@@ -249,8 +249,8 @@ public:
     /**
      * @brief Compose one view into the described target.
      *
-     * Resolves the target once, then invokes the spatial renderer (if a camera is
-     * given) followed by the canvas renderer (if draw_canvas is set).
+     * Resolves the target once, then invokes the spatial _renderer (if a camera is
+     * given) followed by the canvas _renderer (if draw_canvas is set).
      */
     void render_view( const RenderViewDesc& p_desc );
 

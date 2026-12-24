@@ -58,6 +58,7 @@ void NCAPI register_resource_types()
     );
     ResourceFactory::get()->register_type( Font::get_static_resource_type(), &create_instance<Font> );
     ResourceFactory::get()->register_type( Image::get_static_resource_type(), &create_instance<Image> );
+    ResourceFactory::get()->register_type( Texture2d::get_static_resource_type(), &create_instance<Texture2d> );
     ResourceFactory::get()->register_type( Mesh::get_static_resource_type(), &create_instance<Mesh> );
     ResourceFactory::get()->register_type( Shader::get_static_resource_type(), &create_instance<Shader> );
     ResourceFactory::get()->register_type( Material::get_static_resource_type(), &create_instance<Material> );

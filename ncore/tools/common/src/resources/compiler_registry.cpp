@@ -10,6 +10,7 @@
 #include <ncore_tools/resources/compilers/material_shader_compiler.h>
 #include <ncore_tools/resources/compilers/shader_compiler.h>
 #include <ncore_tools/resources/compilers/stb_image_compiler.h>
+#include <ncore_tools/resources/compilers/texture2d_compiler.h>
 #include <ncore_tools/resources/compilers/truetype_font_compiler.h>
 
 namespace nc::tools {
@@ -27,6 +28,7 @@ ResourceCompilerRegistry::ResourceCompilerRegistry()
     register_compiler<ShaderCompiler>();
     register_compiler<MaterialShaderCompiler>();
     register_compiler<TrueTypeFontCompiler>();
+    register_compiler<Texture2dCompiler>();
 }
 
 void ResourceCompilerRegistry::register_compiler( const Ref<IResourceCompiler>& p_compiler )

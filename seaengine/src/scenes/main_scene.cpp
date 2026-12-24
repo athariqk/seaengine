@@ -219,7 +219,6 @@ void MainScene::create_environment()
 
     environment_map = _loader->load<EnvironmentMap>( "data/images/kloppenheim_01_puresky_4k.hdr" );
     NC_FAIL_MSG_RET( environment_map, "Failed to load environment map" );
-    environment_map->install( *get_app_ctx() );
 
     auto shader   = _loader->load<MaterialShader>( "data/shaders/materials/skybox.slang" );
     auto material = Ref<Material>::create();
@@ -446,6 +445,15 @@ void MainScene::create_water( nc::Node* p_camera )
     material->set_param( "roughness", app_cfg->get_float( "Water.roughness", 0.4f ) );
     material->set_param( "normal_strength", app_cfg->get_float( "Water.normal_strength", 1.0f ) );
     material->set_param( "env_strength", app_cfg->get_float( "Water.env_strength", 0.5f ) );
+    foam_texture = _loader->load<Texture2d>( "data/images/sea_foam.png" );
+    material->set_param( "foam_texture", foam_texture );
+    material->set_param(
+        "foam_tile_size", std::max( app_cfg->get_float( "Water.foam_tile_size", 24.0f ), 1.0e-3f )
+    );
+    material->set_param(
+        "foam_detail_strength",
+        std::clamp( app_cfg->get_float( "Water.foam_detail_strength", 0.85f ), 0.0f, 1.0f )
+    );
     material->set_param( "map_size", static_cast<float>( wave_gen.get_map_size() ) );
     material->set_param( "absorption", app_cfg->get_vec3( "Water.absorption" ) );
     material->set_param( "fog_density", app_cfg->get_float( "Water.fog_density", 6.0e-5f ) );

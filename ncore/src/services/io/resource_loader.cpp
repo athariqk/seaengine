@@ -50,8 +50,12 @@ RID ResourceLoader::load( const fs::Path& p_path, LoadMode p_mode, const Resourc
     if (!op.handle.is_valid())
         return RID();
 
-    const auto resource          = get( op.handle );
+    auto resource                = get( op.handle );
     const ResourceTypeId type_id = resource ? resource->get_resource_type() : ResourceTypeId();
+
+    // Best-effort re-install on CACHED
+    if (resource && p_mode == LoadMode::CACHED)
+        try_install( *resource );
 
     if (op.refreshed) {
         ReloadEvent e;
@@ -331,8 +335,9 @@ ResourceLoader::Operation ResourceLoader::load_new( const fs::Path& p_path, Reco
         return op;
     }
 
-    p_record.state = ResourceState::READY;
     resource->on_loaded();
+    try_install( *resource );
+    p_record.state = ResourceState::READY;
 
     op.handle = handle;
     NC_LOG_DEBUG_C( log::IO, "Loaded {} from '{}', RID={}", resource->get_class_name(), p_path, handle.value );
@@ -365,11 +370,18 @@ ResourceLoader::refresh_live( const fs::Path& p_path, Record& p_record, Ref<IRes
     load_install_deps( p_record, false );
 
     p_live->mark_reloaded();
+    try_install( *p_live );
 
     op.handle    = p_record.handle;
     op.refreshed = true;
     NC_LOG_INFO_C( log::IO, "Reloaded '{}' in place (RID={})", p_path, op.handle.value );
     return op;
+}
+
+void ResourceLoader::try_install( IResource& p_resource )
+{
+    if (_app_ctx)
+        p_resource.install( *_app_ctx );
 }
 
 bool ResourceLoader::load_install_deps( Record& p_record, bool p_fatal )

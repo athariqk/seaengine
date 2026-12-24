@@ -157,7 +157,7 @@ void WaveGenerator::create_pipelines( RenderService& p_renderer, Scene& p_scene 
     auto load_shader = [&]( const char* p_path ) -> RID {
         auto* loader = p_scene.get_app_ctx()->services.resolve<ResourceLoader>();
         auto res     = loader ? loader->load<Shader>( p_path ) : Ref<Shader>();
-        return res ? res->install( *p_scene.get_app_ctx() ) : RID();
+        return res ? res->get_rid() : RID();
     };
 
     const RID sh_spectrum  = load_shader( "data/shaders/compute/spectrum_compute.slang" );

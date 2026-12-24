@@ -375,7 +375,7 @@ Error GameApplication::on_register()
     Application::on_register();
 
     _events = _context.services.provide<EventBus>();
-    _context.services.provide<ResourceLoader>();
+    _context.services.provide<ResourceLoader>( &_context );
     _context.services.provide<ResourceSaver>();
     _input    = _context.services.provide<InputService>();
     _renderer = _context.services.provide<RenderService>();

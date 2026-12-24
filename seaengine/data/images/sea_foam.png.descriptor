@@ -1,0 +1,5 @@
+type = "Texture2d"
+version = 1
+options = {
+	color_space = "linear"
+}

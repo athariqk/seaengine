@@ -97,7 +97,7 @@ RID Material::install( AppContext& p_app_ctx )
         }
 
         if (!param.texture_rid || param.texture_rid == param.bound_texture_rid)
-            continue; // the renderer keeps its fallback texture bound
+            continue; // the _renderer keeps its fallback texture bound
 
         renderer_now->material_set_texture( _installed_rid, param.name, param.texture_rid );
         param.bound_texture_rid = param.texture_rid;
@@ -312,7 +312,7 @@ void Material::rebuild_layout()
             continue;
         }
 
-        // Samplers and the rest of the binding are renderer-owned: there is no
+        // Samplers and the rest of the binding are _renderer-owned: there is no
         // user-settable value behind them.
         if (!is_texture_param( desc.resource_type ))
             continue;

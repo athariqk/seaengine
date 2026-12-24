@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Ahmad Ghalib Athariq <alib.athariq@gmail.com>
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
-// File: renderer.h
+// File: _renderer.h
 
 #pragma once
 
@@ -20,7 +20,7 @@ class IRenderer : public Object {
 
 public:
     /**
-     * @brief Describes the surface a renderer draws into.
+     * @brief Describes the surface a _renderer draws into.
      */
     struct RenderTarget {
         /// Color render texture view.
@@ -51,13 +51,13 @@ public:
     /// Can be used for per-frame clean-up.
     virtual void end_frame() = 0;
 
-    /// Release renderer-owned GPU/pool resources.
+    /// Release _renderer-owned GPU/pool resources.
     virtual void shutdown() = 0;
 
-    /// Release a RID owned by this renderer.
+    /// Release a RID owned by this _renderer.
     virtual bool free( RID p_rid );
 
-    /// Whether this renderer owns a RID.
+    /// Whether this _renderer owns a RID.
     virtual bool owns( RID p_rid ) const = 0;
 
 protected:

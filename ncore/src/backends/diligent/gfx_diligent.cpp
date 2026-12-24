@@ -415,6 +415,7 @@ RID DiligentGfxImpl::shader_create( const gfx::ShaderCreateDesc& desc )
     const ShaderBcKey bc_key{ h, desc.bytecode.size_bytes(), desc.stage };
     if (auto it = shader_bytecode_cache.find( bc_key ); it != shader_bytecode_cache.end()) {
         NC_LOG_TRACE_C( log::GRAPHICS, "shader_create: dedup hit for '{}'", desc.name );
+        ++shader_use_counts[it->second];
         return it->second;
     }
 
@@ -432,6 +433,7 @@ RID DiligentGfxImpl::shader_create( const gfx::ShaderCreateDesc& desc )
     device->CreateShader( ci, &*shader );
 
     shader_bytecode_cache.emplace( bc_key, handle );
+    shader_use_counts[handle] = 1;
     return handle;
 }
 
@@ -1278,7 +1280,15 @@ bool DiligentGfxImpl::free( RID rid )
         return true;
     if (pipelines.release( rid ))
         return true;
-    if (shaders.release( rid )) {
+    if (shaders.contains( rid )) {
+        auto ref_it = shader_use_counts.find( rid );
+        if (ref_it != shader_use_counts.end() && ref_it->second > 1) {
+            --ref_it->second;
+            return true;
+        }
+        if (ref_it != shader_use_counts.end())
+            shader_use_counts.erase( ref_it );
+        shaders.release( rid );
         // small map (bounded by unique shader permutations) — linear erase is fine
         for (auto it = shader_bytecode_cache.begin(); it != shader_bytecode_cache.end(); ++it) {
             if (it->second == rid) {

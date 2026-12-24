@@ -136,6 +136,8 @@ private:
     // shader_create is called once per material from get_pso_key with the same
     // precompiled bytecode — dedup so materials (and their texture variants) share
     // IShader objects, which in turn lets pso_cache share whole PSOs.
+    // shader_use_counts tracks the ownership count so releasing one program does
+    // not destroy a shader stage still referenced by another (e.g. hot reload).
     struct ShaderBcKey {
         uint64_t hash;
         uint64_t size_bytes;
@@ -201,6 +203,7 @@ private:
     RIDPool<Diligent::RefCntAutoPtr<Diligent::IShader>> shaders;
 
     HashMap<ShaderBcKey, RID, ShaderBcKeyHasher> shader_bytecode_cache;
+    HashMap<RID, uint32_t> shader_use_counts;
     RIDPool<Diligent::RefCntAutoPtr<Diligent::IPipelineState>> pipelines;
     RIDPool<Diligent::RefCntAutoPtr<Diligent::ITexture>> textures;
     RIDPool<Diligent::RefCntAutoPtr<Diligent::IBuffer>> buffers;

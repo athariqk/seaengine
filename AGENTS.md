@@ -235,28 +235,36 @@ Resource → renderer:
   source path unless an exact artifact path already exists. There are no packs/manifests yet.
 - Compiled artifacts use the `NCRS` container: `"NCRS"`, container version `1`, format id, resource
   version, source hash, install dependency list, payload to end-of-stream. No v1 read fallback.
-- `IResource::prepare(Scene&)` is a pull: it builds a neutral descriptor (`MeshUploadDesc`,
-  `Texture2DDesc`, `TextureCubeDesc`, `MaterialCreateDesc`, `ShaderProgramDesc`) and calls
-  `RenderService`. The renderer never sees resource types.
+- `IResource::install(AppContext&)` materializes the live representation (neutral descriptors such as
+  `MeshUploadDesc`, `Texture2DDesc`, `TextureCubeDesc`, `MaterialCreateDesc`, `ShaderProgramDesc`
+  passed to `RenderService`). `ResourceLoader` is given the `AppContext*` and runs `install()` as
+  the final load/reload stage (best effort). The renderer never sees resource types.
 - Components hold `Ref<T>` resources; `Ref<T>` fields persist as path/RID tags, never pointer bytes.
-- `get_revision()` bumps on rebuild; `prepare()` is idempotent and main-thread only.
-- `LoadMode::CACHED` returns an existing handle; `REPLACE` loads a new slot and retires the old RID;
-  `REFRESH` reloads in place with `refresh_from()` + `mark_reloaded()` and emits `ReloadEvent`.
-  Install dependencies resolve before a record reaches `READY`.
+- `get_revision()` bumps on rebuild; `install()` is idempotent and main-thread only. Consumers still
+  call it for in-memory resources, device-reset recovery, and dependency/revision propagation.
+- `LoadMode::CACHED` returns an existing handle and attempts an ensure-install; `REPLACE` loads a new
+  slot and retires the old RID; `REFRESH` reloads in place with `refresh_from()` + `mark_reloaded()`,
+  re-runs `install()`, and emits `ReloadEvent`. Install dependencies resolve before `READY`.
 - `ResourceSaver` is an `IService` (not constructed per use); `save()` is non-static. The binary
   saver builds bytes via public `serialize_resource()`; offline compilers write physical files with
   `std::ofstream` via `IResourceCompiler::save_resource()`.
 
 Texture colour space:
 
-- Uploaded `Image` textures are **sRGB-encoded LDR RGBA8** (`RGBA8_UNORM_SRGB`). The camera target is also
-  `RGBA8_UNORM_SRGB`, so decode-on-sample + encode-on-write is an identity round trip: the source
-  bytes must already be sRGB.
+- `Image` is the CPU-only RGBA8 pixel container (no GPU upload). Uploaded `Texture2d` textures are
+  **sRGB-encoded LDR RGBA8** (`RGBA8_UNORM_SRGB`). The camera target is also `RGBA8_UNORM_SRGB`, so
+  decode-on-sample + encode-on-write is an identity round trip: the source bytes must already be sRGB.
 - `ncore-resourcec` normalizes at import (`load_image_rgba8_srgb`,
   `ncore/tools/common/src/resources/compilers/stb_image_load.*`): 16-bit sources are decoded at
   full precision and linear-light PNGs (ICC/gAMA, e.g. Poly Haven's "Linear sRGB" profiles) are
   encoded to sRGB. Descriptor `color_space` / `flip_y` options can override the default. Anything
-  constructing an `Image` outside the compilers must encode.
+  constructing a `Texture2d` outside the compilers must encode to sRGB.
+- `Texture2d` (`ntex`) derives from `Image` and additionally stores `mip_count`; its inherited
+  `pixels` blob holds the packed chain (mip 0 first, each level `max(1, w >> m) x max(1, h >> m)`).
+  `Texture2dCompiler` generates the full chain down to 1×1 at compile time via
+  `generate_mip_chain_rgba8_srgb()` (RGB box-filtered in linear light, alpha averaged linearly);
+  options `mipmaps = false` opts out to a single level. `Texture2DDesc.mip_count` + packed `data`
+  upload one immutable texture with per-mip subresources.
 - `EnvironmentMap` is the linear HDR exception: `EnvironmentMapCompiler` decodes the equirect
   source to linear float (`load_image_rgba_linear_f32`; `.hdr` through `stbi_loadf`, other images
   via the sRGB path decoded to linear), then bakes an RGBA16F radiance cube, a GGX-prefiltered
@@ -325,15 +333,15 @@ and intentionally have no sidecar; they are never compiled as roots.
 
 - Classes: `IResourceCompiler`, `ResourceCompileContext`, `ResourceCompileDescriptor`,
   `ResourceCompileDatabase`, `ResourceCompileRegistry`. Compilers: `StbImageCompiler` (`Image`),
-  `EnvironmentMapCompiler` (`EnvironmentMap`), `ShaderCompiler` (`Shader`), `MaterialShaderCompiler`
-  (`MaterialShader`), `TrueTypeFontCompiler` (`Font`). Register new kinds in
-  `ResourceCompilerRegistry` and `ncore/tools/common/src/CMakeLists.txt`.
+  `Texture2dCompiler` (`Texture2d`), `EnvironmentMapCompiler` (`EnvironmentMap`), `ShaderCompiler`
+  (`Shader`), `MaterialShaderCompiler` (`MaterialShader`), `TrueTypeFontCompiler` (`Font`).
+  Register new kinds in `ResourceCompilerRegistry` and `ncore/tools/common/src/CMakeLists.txt`.
 - `ResourceCompileContext` owns path normalization, descriptor loading, dependency/hash tree
   construction, and physical output derivation: logical output `data/<relative>.<format>`;
   physical output `<output_root>/<relative>.<format>`. `fs::Path` lowercases paths. Source filename
   and extension are preserved and the compiled extension is appended:
   `shaders/compute/fft_compute.slang.nshd`, `shaders/materials/water.slang.nmts`,
-  `images/water.png.nimg`, `images/foo.hdr.ncem`, `fonts/foo.ttf.nfnt`.
+  `images/water.png.nimg`, `images/sea_foam.png.ntex`, `images/foo.hdr.ncem`, `fonts/foo.ttf.nfnt`.
 - Combined hash (`ResourceCompileInfo::calculate_combined_hash()`): node-kind marker,
   `compiler_version`, descriptor version, raw `<source>.descriptor` bytes, source hash, and
   dependency hashes. `ResourceCompileContext::get_resource_hash()` returns it.

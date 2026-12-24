@@ -6,8 +6,6 @@
 
 import spatial;
 
-#include "environment_common.slang"
-
 #define MAX_CASCADES 8
 static const float REFLECTANCE = 0.02;
 static const float PI = 3.14159265359;
@@ -19,6 +17,7 @@ struct WaterBRDF : IBRDF {
     float fresnel;
     float foam;
     float wave_height;
+    float haze;
 
     float smith_masking_shadowing(float cos_theta, float alpha) {
         float a = cos_theta / (alpha * sqrt(1.0 - cos_theta * cos_theta));
@@ -33,8 +32,29 @@ struct WaterBRDF : IBRDF {
     }
 
     float3 evaluate(float3 wo, float3 wi, float3 N) {
-		// TODO: review this implementation.
-        return albedo;
+        float3 H = normalize(wo + wi);
+        float NdotL = saturate(dot(N, wi));
+        float NdotV = max(dot(N, wo), 1e-4);
+        float NdotH = saturate(dot(N, H));
+        float alpha = clamp(roughness, 0.02, 1.0);
+
+        // Sun glint: GGX + Smith + Schlick
+        float F = 0.02 + 0.98 * pow(1.0 - saturate(dot(wo, H)), 5.0);
+        float D = ggx_distribution(NdotH, alpha);
+        float G = 1.0 / (1.0 + smith_masking_shadowing(NdotV, alpha)
+                         + smith_masking_shadowing(max(NdotL, 1e-4), alpha));
+        float spec = NdotL > 0.0 ? F * D * G / (4.0 * NdotV) : 0.0; // includes NdotL
+
+        // Subsurface: backlit crests, plus a soft view-dependent term
+        float crest = max(wave_height + 2.5, 0.0)
+                * pow(saturate(dot(wi, -wo)), 4.0)
+                * pow(saturate(0.5 - 0.5 * dot(wi, N)), 3.0);
+        float view_scatter = 0.5 * NdotV * NdotV;
+        float3 sss = albedo * float3(0.9, 1.15, 0.85) * (crest + view_scatter);
+
+        float3 water = (sss + albedo * 0.5 * NdotL) * (1.0 - F) + spec * (1.0 - foam) * (1.0 - haze);
+        float3 froth = albedo * NdotL;
+        return lerp(water, froth, foam);
     }
 };
 
@@ -42,6 +62,7 @@ struct WaterBRDF : IBRDF {
 public struct WaterMaterial : ISpatialMaterial {
     Texture2DArray<float4> displacement_map;
     Texture2DArray<float4> normal_map;
+    Texture2D foam_texture;
     TextureCube sky_prefiltered;
     SamplerState sampler;
 
@@ -65,6 +86,11 @@ public struct WaterMaterial : ISpatialMaterial {
 
     [Range(0.0, 2.0)]
 	uniform float env_strength;
+
+    [Range(0.0, 1.0)]
+    uniform float foam_detail_strength;
+
+    uniform float foam_tile_size; // foam texture tile size in world metres
 
     [Range(0.0, 0.5)]
 	uniform float3 absorption; // per-channel Beer-Lambert extinction (1/m)
@@ -208,7 +234,15 @@ public struct WaterMaterial : ISpatialMaterial {
         gradient *= normal_strength;
         float3 N = normalize(float3(-gradient.x, 1.0, -gradient.y));
 
-        float foam_factor = smoothstep(0.0, 1.0, gradient.z * 0.75);
+        float foam_mask = smoothstep(0.0, 1.0, gradient.z * 0.75);
+
+        // Break up the FFT foam mask with a world-space tiling foam texture.
+        // Texture2d carries mipmaps, so minification is filtered without an
+        // explicit footprint fade.
+        float2 foam_uv = g.UV / max(foam_tile_size, 1.0e-3);
+        float foam_pattern = saturate(foam_texture.Sample(sampler, foam_uv).r * 2.0);
+        float foam_detail = lerp(1.0, foam_pattern, saturate(foam_detail_strength));
+        float foam_factor = saturate(foam_mask * foam_detail);
         float fresnel = lerp(pow(saturate(1.0 - dot(V, N)), 5.0 * exp(-2.69 * roughness)) / (1.0 + 22.7 * pow(roughness, 1.5)), 1.0, REFLECTANCE);
 
 		float fc     = fog_falloff * cam_h;
@@ -224,12 +258,14 @@ public struct WaterMaterial : ISpatialMaterial {
         o.Albedo = lerp(water_color, foam_color, foam_factor).rgb * (1.0 - haze);
         o.Alpha = 1.0;
         o.Metallic = 0.0;
-        o.Roughness = (1.0 - fresnel) * foam_factor + 0.4; // Roughness is proportional to foam/fog amount and fresnel.
-        o.Emission = aces_tonemap(lerp(reflection, fog_col, haze) * sky_exposure);
+        o.Roughness = lerp(roughness, 1.0, foam_factor);
+        o.Emission = lerp(reflection, fog_col, haze) * sky_exposure;
+        o.Emission += sky_ambient(N) * foam_color.rgb * foam_factor * (1.0 - haze) * sky_exposure;
         o.Vertex = g;
         o.Vertex.Normal = N;
         o.Vertex.Custom.y = fresnel;
         o.Vertex.Custom.z = foam_factor;
+        o.Vertex.Custom.w = haze;
 
         return o;
     }
@@ -244,6 +280,7 @@ public struct WaterMaterial : ISpatialMaterial {
         brdf.fresnel = s.Vertex.Custom.y;
         brdf.foam = s.Vertex.Custom.z;
         brdf.wave_height = s.Vertex.Custom.x; // interpolated displacement.y from the vertex stage
+        brdf.haze = s.Vertex.Custom.w;
         return brdf;
 	}
 };

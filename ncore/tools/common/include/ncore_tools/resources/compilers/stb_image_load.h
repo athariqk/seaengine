@@ -80,6 +80,18 @@ Error load_image_rgba8_srgb(
 );
 
 /**
+ * @brief Generate a full mip chain from sRGB-encoded base RGBA8 pixels.
+ *
+ * `p_out_rgba` receives mip 0 (`p_width` x `p_height`) followed by each smaller
+ * level down to 1x1, tightly packed. Colour channels are box-filtered in linear
+ * light (decoded from sRGB and re-encoded) while alpha is averaged linearly.
+ * Returns the number of levels generated, or 0 on invalid input.
+ */
+NCTOOLS_API uint32_t generate_mip_chain_rgba8_srgb(
+    int p_width, int p_height, const void* p_rgba_pixels, Blob& p_out_rgba
+);
+
+/**
  * @brief RGBA32F image data in linear light.
  */
 struct DecodedImageF32 {

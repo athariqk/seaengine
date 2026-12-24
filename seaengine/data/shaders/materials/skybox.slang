@@ -4,7 +4,6 @@
 // File: skybox.slang
 
 import spatial;
-#include "environment_common.slang"
 
 [CullMode(1), DepthTest(1), DepthWrite(1), Blend(0)]
 public struct SkyboxMaterial : ISpatialMaterial {
@@ -40,7 +39,7 @@ public struct SkyboxMaterial : ISpatialMaterial {
         float3 sky = sky_radiance.SampleLevel(sampler, dir, 0.0).rgb;
         float k = 1.0 - smoothstep(0.0, max(fog_sky_height, 1e-4), dir.y);
         float3 radiance = lerp(sky, fog_color(dir), k);
-        o.Emission = aces_tonemap(radiance * sky_exposure);
+        o.Emission = radiance * sky_exposure;
         o.Albedo = float3(0.0, 0.0, 0.0);
         o.Alpha = 1.0f;
         o.Vertex = g;

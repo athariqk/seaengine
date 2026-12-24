@@ -12,7 +12,7 @@ namespace nc {
 struct RenderStats {
     static constexpr int MAX_PASS_TIMESTAMPS = 8;
 
-    // Per-frame render-pass durations (one entry per renderer pass) in ms.
+    // Per-frame render-pass durations (one entry per _renderer pass) in ms.
     // Only pass_count entries are valid.
     uint32_t pass_count                          = 0;
     const char* pass_name[MAX_PASS_TIMESTAMPS]   = {};

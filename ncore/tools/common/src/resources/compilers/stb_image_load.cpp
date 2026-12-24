@@ -396,6 +396,79 @@ Error load_image_rgba8_srgb( const std::filesystem::path& p_path, DecodedImage& 
     return Error::OK;
 }
 
+uint32_t generate_mip_chain_rgba8_srgb(
+    int p_width, int p_height, const void* p_rgba_pixels, Blob& p_out_rgba
+)
+{
+    p_out_rgba.clear();
+    if (p_width <= 0 || p_height <= 0 || !p_rgba_pixels)
+        return 0;
+
+    const uint32_t base_width  = static_cast<uint32_t>( p_width );
+    const uint32_t base_height = static_cast<uint32_t>( p_height );
+
+    uint32_t mip_count = 1;
+    for (uint32_t w = base_width, h = base_height; w > 1 || h > 1; ++mip_count) {
+        w = std::max( 1u, w >> 1 );
+        h = std::max( 1u, h >> 1 );
+    }
+
+    size_t total_bytes = 0;
+    for (uint32_t mip = 0, w = base_width, h = base_height; mip < mip_count; ++mip) {
+        total_bytes += static_cast<size_t>( w ) * h * 4;
+        w = std::max( 1u, w >> 1 );
+        h = std::max( 1u, h >> 1 );
+    }
+
+    p_out_rgba.resize( total_bytes );
+    auto* base = reinterpret_cast<uint8_t*>( p_out_rgba.data() );
+    const size_t base_bytes = static_cast<size_t>( base_width ) * base_height * 4;
+    std::memcpy( base, p_rgba_pixels, base_bytes );
+
+    uint32_t src_width  = base_width;
+    uint32_t src_height = base_height;
+    size_t src_offset   = 0;
+    size_t dst_offset   = base_bytes;
+
+    while (src_width > 1 || src_height > 1) {
+        const uint32_t dst_width  = std::max( 1u, src_width >> 1 );
+        const uint32_t dst_height = std::max( 1u, src_height >> 1 );
+        const uint8_t* src        = base + src_offset;
+        uint8_t* dst              = base + dst_offset;
+
+        for (uint32_t y = 0; y < dst_height; ++y) {
+            const uint32_t sy0 = std::min( y * 2, src_height - 1 );
+            const uint32_t sy1 = std::min( y * 2 + 1, src_height - 1 );
+            for (uint32_t x = 0; x < dst_width; ++x) {
+                const uint32_t sx0 = std::min( x * 2, src_width - 1 );
+                const uint32_t sx1 = std::min( x * 2 + 1, src_width - 1 );
+
+                const uint8_t* p00 = src + ( static_cast<size_t>( sy0 ) * src_width + sx0 ) * 4;
+                const uint8_t* p10 = src + ( static_cast<size_t>( sy0 ) * src_width + sx1 ) * 4;
+                const uint8_t* p01 = src + ( static_cast<size_t>( sy1 ) * src_width + sx0 ) * 4;
+                const uint8_t* p11 = src + ( static_cast<size_t>( sy1 ) * src_width + sx1 ) * 4;
+
+                uint8_t* out = dst + ( static_cast<size_t>( y ) * dst_width + x ) * 4;
+                for (int c = 0; c < 3; ++c) {
+                    const float linear = 0.25f * ( srgb_to_linear( p00[c] ) + srgb_to_linear( p10[c] ) +
+                                                  srgb_to_linear( p01[c] ) + srgb_to_linear( p11[c] ) );
+                    out[c]             = encode_linear_to_srgb( linear );
+                }
+                out[3] = static_cast<uint8_t>(
+                    std::lround( ( static_cast<int>( p00[3] ) + p10[3] + p01[3] + p11[3] ) * 0.25f )
+                );
+            }
+        }
+
+        src_offset = dst_offset;
+        src_width  = dst_width;
+        src_height = dst_height;
+        dst_offset += static_cast<size_t>( dst_width ) * dst_height * 4;
+    }
+
+    return mip_count;
+}
+
 Error load_image_rgba_linear_f32(
     const std::filesystem::path& p_path, DecodedImageF32& p_out, const ImageImportOptions& p_options
 )

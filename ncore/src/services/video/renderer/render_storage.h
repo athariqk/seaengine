@@ -168,7 +168,7 @@ public:
     /**
      * @brief Whether a material's shader declares a non-opaque blend preset.
      *
-     * Used by the renderer to classify draw calls into the opaque and transparent
+     * Used by the _renderer to classify draw calls into the opaque and transparent
      * passes.
      */
     bool material_is_transparent( RID p_material );

@@ -181,14 +181,16 @@ ResourceLoader::load<T>(path)          IService; resolves through FileSystem (lo
   → ResourceFormatLoaderBinary         parses NCRS header, ResourceFactory creates concrete class
   → IResource (CPU data + Ref<T> deps)
   → install dependencies              resolved and marked READY before on_loaded()
-  → IResource::prepare(Scene&)         build neutral descriptor, call RenderService
-      Mesh            → MeshUploadDesc
-      Image           → Texture2DDesc
-      EnvironmentMap  → TextureCubeDesc (radiance + prefiltered specular cubes) + SH9
-      Shader          → shader_program_create(ShaderProgramDesc)
-      Material        → material_create(MaterialCreateDesc) + set_param/texture
-      AudioClip/Font  → no prepared representation
-  → RID                                stored on the resource, consumed by components/systems
+  → on_loaded()                       derived CPU state (shader configs, material layout)
+  → IResource::install(AppContext&)    build neutral descriptor, call RenderService
+      Mesh             → MeshUploadDesc
+      Image            → CPU-only (no GPU upload; base pixels for Texture2d)
+      Texture2d        → Texture2DDesc (base level + packed mip chain)
+      EnvironmentMap   → TextureCubeDesc (radiance + prefiltered specular cubes) + SH9
+      Shader           → shader_program_create(ShaderProgramDesc)
+      Material         → material_create(MaterialCreateDesc) + set_param/texture
+      AudioClip/Font   → no installed representation
+  → READY                              RID stored on the resource, consumed by components/systems
 ```
 
 - Reads/writes go through `FileSystem` (`ncore/filesystem`), a process-global PhysicsFS wrapper.
@@ -198,8 +200,9 @@ ResourceLoader::load<T>(path)          IService; resolves through FileSystem (lo
   (`PackManifest`, `VirtualFileSystem`, and `prefer_loose` no longer exist).
 - Compiled artifacts live under `data/` with the source filename preserved and the compiled format
   appended: `shaders/compute/fft_compute.slang.nshd`,
-  `shaders/materials/water.slang.nmts`, `images/water.png.nimg`,
-  `images/kloppenheim_01_puresky_4k.hdr.ncem`, `fonts/SpaceGrotesk-SemiBold.ttf.nfnt`.
+  `shaders/materials/water.slang.nmts`, `images/sea_foam.png.ntex` (mip-mapped texture),
+  `images/water.png.nimg` (CPU-only image), `images/kloppenheim_01_puresky_4k.hdr.ncem`,
+  `fonts/SpaceGrotesk-SemiBold.ttf.nfnt`.
   `fs::Path` lowercases paths. There is no sub-resource `_` flattening path in the current runtime.
 - `ResourceLoader::resolve_path()` accepts the source path used at call sites (e.g.
   `data/shaders/materials/water.slang`): it tries the exact path first if it already carries a
@@ -213,36 +216,51 @@ ResourceLoader::load<T>(path)          IService; resolves through FileSystem (lo
   payload-size field and no legacy read path; change the format and rebuild artifacts.
 - `ResourceLoader` owns records (`path → header/state/handle`), the `RIDPool` cache, and reverse
   handles. `ResourceState` is `UNLOADED → QUEUED → LOADING → WAITING_INSTALL → READY`, or `FAILED`.
-  A record reaches `READY` only after every install dependency is `READY`. `LoadMode::CACHED`
-  returns an existing handle, `REPLACE` retires the old slot and loads a new object, and `REFRESH`
-  reloads in place via `IResource::refresh_from()` + `mark_reloaded()`. `REFRESH` keeps the record
-  `READY` if the read fails. Loads emit `LoadEvent` and in-place refreshes emit `ReloadEvent`.
+  A record reaches `READY` only after every install dependency is `READY` and its own
+  `IResource::install()` has been attempted. `LoadMode::CACHED` returns an existing handle,
+  `REPLACE` retires the old slot and loads a new object, and `REFRESH` reloads in place via
+  `IResource::refresh_from()` + `mark_reloaded()` and re-runs `install()`. `REFRESH` keeps the
+  record `READY` if the read fails. Loads emit `LoadEvent` and in-place refreshes emit `ReloadEvent`.
+- `IResource::install(AppContext&)` builds a neutral descriptor (`MeshUploadDesc`, …) and calls
+  `RenderService`; the renderer never sees resource types. `ResourceLoader` injects the
+  `AppContext` and runs `install()` as the final load/reload stage (best effort — non-GPU resources
+  may have no installed representation, and the renderer may not be ready yet).
+- `install()` is **idempotent and main-thread only**. Consumers still call it for in-memory
+  resources, device-reset recovery, and dependency/revision propagation (e.g. material pulls its
+  shader, scene plugins re-check meshes/materials per frame).
+- `get_revision()` bumps on rebuild; consumers compare revisions to detect a new installed
+  representation.
+- The renderer never sees resource types — only descriptors and RIDs. Keep it that way.
+- `register_video_plugin()` is a pure consumer: it installs/pulls component resources and hands RIDs
+  to `RenderService` spatial items.
 - `ResourceSaver` is an `IService` registered at startup; `save(resource, path, meta)` is non-static
   and dispatches to the saver for the resource's format id. `ResourceFormatSaverBinary` exposes
   `serialize_resource(resource, meta, Blob&)` to build `NCRS` bytes in memory; its `save()` writes
   through PhysicsFS (`user/` only). Offline compilation writes physical output files itself via
   `IResourceCompiler::save_resource()`, using `serialize_resource()` + `std::ofstream`; there is no
   `save_physical` method.
-- `prepare()` is a **pull**: consumers call it at first use.
-- `get_revision()` bumps on rebuild; consumers compare revisions to avoid re-preparing.
-- The renderer never sees resource types — only descriptors and RIDs. Keep it that way.
-- `register_video_plugin()` is a pure consumer: it prepares component resources and hands RIDs to
-  `RenderService` spatial items.
 
 ### Texture colour space
 
-Uploaded `Image` textures are **sRGB-encoded LDR RGBA8**: `Image::prepare()` uses
+Uploaded `Texture2d` textures are **sRGB-encoded LDR RGBA8**: `Texture2d::install()` uses
 `RGBA8_UNORM_SRGB`, so the GPU decodes samples to linear when a shader reads them and the
 `RGBA8_UNORM_SRGB` camera target encodes them again on write. That round trip is the identity,
-which means the *source* must already be sRGB-encoded.
+which means the *source* must already be sRGB-encoded. `Image` is the CPU-only RGBA8 pixel
+container (`pixels` blob) shared as `Texture2d`'s base class; it does not upload to the GPU.
 
-`ncore-resourcec` enforces this at import: `load_image_rgba8_srgb()`
+`ncore-resourcec` enforces sRGB storage at import: `load_image_rgba8_srgb()`
 (`ncore/tools/common/src/resources/compilers/stb_image_load.*`) decodes 16-bit sources at full
 precision, reads PNG `sRGB`/`gAMA`/`iCCP` metadata, and applies linear→sRGB for linear-light sources
-before storing `Image` data. Poly Haven's 16-bit PNGs carry a "Linear sRGB" ICC profile with a
+before storing pixel bytes. Poly Haven's 16-bit PNGs carry a "Linear sRGB" ICC profile with a
 gamma-1.0 TRC; uploading those samples as sRGB makes a correct sky render 2–3× too dark. Import
 options in `<source>.descriptor` (`flip_y`, `color_space = "AUTO" | "SRGB" | "LINEAR"`) can
-override this. Anything constructing an `Image` outside the compilers must encode to sRGB itself.
+override this. `StbImageCompiler` emits single-level `Image` (`nimg`);
+`Texture2dCompiler` emits `Texture2d` (`ntex`) and, by default, generates the full mip chain down
+to 1×1 during compilation with `generate_mip_chain_rgba8_srgb()` (RGB averaged in linear light:
+sRGB decode → box filter → sRGB encode; alpha averaged linearly). The packed chain is stored in the
+inherited `pixels` blob with `mip_count` and uploaded as one immutable texture. Descriptor
+`mipmaps = false` opts out to a single level. Anything constructing a `Texture2d` outside the
+compilers must encode to sRGB and pack its levels itself.
 
 `EnvironmentMap` is the linear HDR exception. `EnvironmentMapCompiler` decodes its equirect
 source to linear RGBA32F with `load_image_rgba_linear_f32()` (`.hdr` through `stbi_loadf`, every
@@ -268,9 +286,9 @@ ncore-tools (shared library, ncore/tools/common)
   IResourceCompiler             up-to-date check, compile wrapper, save_resource()
   ResourceCompilerRegistry      resource type name -> compiler lookup
   ResourceCompileDatabase       SQLite cache: compiled_resource, compile_dependency, meta
-  compilers/                    StbImageCompiler (Image), EnvironmentMapCompiler (EnvironmentMap),
-                                ShaderCompiler (Shader), MaterialShaderCompiler (MaterialShader),
-                                TrueTypeFontCompiler (Font)
+  compilers/                    StbImageCompiler (Image), Texture2dCompiler (Texture2d),
+                                EnvironmentMapCompiler (EnvironmentMap), ShaderCompiler (Shader),
+                                MaterialShaderCompiler (MaterialShader), TrueTypeFontCompiler (Font)
   hashing/hash.*                Fnv1a64 RAII/OOP content hasher
   filesystem/path.*, watcher.*  platform path helpers, filesystem watcher
   worker_protocol.*             NCA1 frames (server <-> compiler worker)
@@ -300,7 +318,7 @@ options = { flip_y = false }               // optional object; compiler-specific
 ```
 
 All current sources in `seaengine/data` under `shaders/`, `images/`, and `fonts/` have sidecars
-(e.g. `type = "Shader"`, `"MaterialShader"`, `"Image"`, `"EnvironmentMap"`, `"Font"`).
+(e.g. `type = "Shader"`, `"MaterialShader"`, `"Image"`, `"Texture2d"`, `"EnvironmentMap"`, `"Font"`).
 `shaders/compute/water_common.slang` and `shaders/materials/environment_common.slang` are
 include-only and intentionally have no sidecar; they are never compile roots.
 
@@ -406,8 +424,8 @@ Water + Water.Cascade* in settings.cfg
   → WaveGenerator::init_gpu()          allocates spectrum/FFT textures + compute PSOs
   → WaveGenerator::update(dt)          per frame: JONSWAP spectrum → modulate → Stockham FFT
                                        → unpack → displacement + normal maps
-  → water.slang material               binds displacementMap, normalMap, envMap (skybox),
-                                       waterColor/foam/roughness/fog
+  → water.slang material               binds displacementMap, normalMap, sea foam detail
+                                       texture, envMap (skybox), waterColor/foam/roughness/fog
   → create_water_clipmap(desc)         camera-centred LOD grid (base_spacing, cells, levels,
                                        chunk_cells, horizon); XZ-follow, Y-locked
   → Morph transition + fog             hide LOD seams and the far clip

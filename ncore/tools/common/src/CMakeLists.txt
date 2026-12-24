@@ -12,6 +12,7 @@ target_sources(ncore-tools
 		"resources/compilers/shader_compiler.cpp"
 		"resources/compilers/material_shader_compiler.cpp"
 		"resources/compilers/stb_image_compiler.cpp"
+		"resources/compilers/texture2d_compiler.cpp"
 		"resources/compilers/stb_image_load.cpp"
 		"resources/compilers/stb_image_impl.cpp"
 		"resources/compilers/environment_map_compiler.cpp"

@@ -19,7 +19,7 @@ void hello_world_compute_shader( nc::Scene& scene )
 
     auto hello_world_shd = resources->load<Shader>( "data/shaders/compute/hello_world.slang" );
     NC_VERIFY( scene.get_app_ctx() );
-    const RID hello_world_rid = hello_world_shd ? hello_world_shd->install( *scene.get_app_ctx() ) : RID();
+    const RID hello_world_rid = hello_world_shd ? hello_world_shd->get_rid() : RID();
 
     float x_floats[16] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
     float y_floats[16] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32 };

@@ -67,7 +67,7 @@ protected:
 
 private:
     struct Session {
-        Error status;
+        Error status = Error::ERR_NOT_CONFIGURED;
         HashMap<StringView, slang::IModule*> lib_modules;
         Slang::ComPtr<slang::ISession> slang_session;
 

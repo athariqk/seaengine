@@ -1226,6 +1226,8 @@ SlangCompilerBase::Session::Session( const PlatformPath& p_source_path )
         }
         lib_modules[lib.name] = module;
     }
+
+	status = Error::OK;
 }
 
 bool SlangCompilerBase::Session::is_valid() const

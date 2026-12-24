@@ -3,9 +3,12 @@
 
 import argparse
 import importlib.util
+import json
+import os
 from pathlib import Path
 import re
 import sys
+import time
 import traceback
 import buildlog
 
@@ -55,35 +58,49 @@ def _stamp_file(target: Path) -> Path:
     return target.with_name(target.name + ".stamp")
 
 
-def _input_signature(inputs: list[Path]) -> str | None:
-    """Content-independent signature of the inputs; None if any input is missing."""
-    parts: list[str] = []
-    for p in sorted(inputs):
-        if not p.is_file():
-            return None
-        parts.append(f"{p}:{p.stat().st_mtime_ns}")
-    return "\n".join(parts)
+def _tool_inputs() -> list[Path]:
+    """The driver, its logger and the compiler: changing any of them invalidates."""
+    paths = [Path(__file__), Path(buildlog.__file__)]
+    if slangc := os.environ.get("SLANGC"):
+        paths.append(Path(slangc))
+    return [p.resolve() for p in paths]
+
+
+def _signature(paths) -> dict[str, int | None]:
+    """Map each path to its mtime, or None if it is not a file."""
+    result: dict[str, int | None] = {}
+    for p in paths:
+        path = Path(p)
+        result[str(p)] = path.stat().st_mtime_ns if path.is_file() else None
+    return result
 
 
 def _is_stale(target: Path, inputs: list[Path]) -> bool:
     if not target.is_file():
         return True
-    stamp = _stamp_file(target)
-    if not stamp.is_file():
-        return True
-    signature = _input_signature(inputs)
-    if signature is None:
-        return True
     try:
-        return stamp.read_text(encoding="utf-8") != signature
-    except OSError:
+        saved = json.loads(_stamp_file(target).read_text(encoding="utf-8"))
+        return saved["declared"] != _signature(inputs) or saved["found"] != _signature(
+            saved["found"]
+        )
+    except (OSError, ValueError, KeyError, TypeError):
         return True
 
 
-def _write_stamp(target: Path, inputs: list[Path]) -> None:
-    signature = _input_signature(inputs)
-    if signature is not None:
-        _stamp_file(target).write_text(signature, encoding="utf-8", newline="\n")
+def _write_stamp(
+    target: Path, declared: dict[str, int | None], deps: list[Path], started: int
+) -> None:
+    """`declared` must be taken before the build, so mid-build edits are caught."""
+    found = {
+        # -1 never matches a real signature, so it forces the next rebuild
+        p: -1 if m is not None and m >= started else m
+        for p, m in _signature(deps).items()
+    }
+    _stamp_file(target).write_text(
+        json.dumps({"declared": declared, "found": found}),
+        encoding="utf-8",
+        newline="\n",
+    )
 
 
 def recipe_for(root: Path, build_path: str) -> Path:
@@ -101,6 +118,22 @@ def iter_sources(recipe_path: Path):
     recipe = load_recipe(recipe_path)
     for src in getattr(recipe, "SOURCE_FILES", None) or []:
         yield (recipe_path.parent / src).resolve()
+
+
+def check_collisions(root: Path, outdir: Path, build_paths: list[str]) -> None:
+    """Fail if two sources would write the same header."""
+    seen: dict[Path, Path] = {}
+    for b in build_paths:
+        recipe = recipe_for(root, b)
+        if not recipe.is_file():
+            continue  # reported by the caller
+        for src_path in iter_sources(recipe):
+            target = target_for(root, src_path, outdir)
+            if target in seen:
+                raise ValueError(
+                    f"{seen[target]} and {src_path} both generate {target.name}"
+                )
+            seen[target] = src_path
 
 
 def run_recipe(root: Path, recipe_path: Path, generated_dir: Path) -> tuple[int, int]:
@@ -122,7 +155,7 @@ def run_recipe(root: Path, recipe_path: Path, generated_dir: Path) -> tuple[int,
         target_file = target_for(root, src_path, generated_dir)
         target_dir = target_file.parent
 
-        inputs = [src_path, recipe_path]
+        inputs = [src_path, recipe_path, *_tool_inputs()]
         for pattern in getattr(recipe, "DEPEND_FILES", None) or []:
             inputs.extend(recipe_path.parent.glob(pattern))
 
@@ -133,18 +166,25 @@ def run_recipe(root: Path, recipe_path: Path, generated_dir: Path) -> tuple[int,
         buildlog.info(f"Building resource: {src_path}")
         target_dir.mkdir(parents=True, exist_ok=True)
 
-        data = (
+        declared = _signature(inputs)
+        started = time.time_ns()
+
+        result = (
             build(src_path, target_file) if callable(build) else src_path.read_bytes()
         )
+        # build() returns bytes, or (bytes, deps) to report what it actually read
+        data, deps = result if isinstance(result, tuple) else (result, [])
         if not isinstance(data, (bytes, bytearray)):
             raise TypeError(
                 f"{recipe_path}: build() must return bytes, got {type(data).__name__}"
             )
+        deps = [(recipe_path.parent / d).resolve() for d in deps]
+
         name = re.sub(r"[^a-zA-Z0-9]", "_", src_path.name)
         changed = make_binary_header(bytes(data), name, root, src_path, target_file)
         # the stamp, not the header mtime, records that this build is current;
         # an unchanged header is left untouched so it does not dirty the C++ build
-        _write_stamp(target_file, inputs)
+        _write_stamp(target_file, declared, deps, started)
 
         built += 1
         rel = src_path.relative_to(root).as_posix()
@@ -156,6 +196,7 @@ def run_recipe(root: Path, recipe_path: Path, generated_dir: Path) -> tuple[int,
 
 
 def cmd_build(root: Path, outdir: Path, build_paths: list[str]) -> int:
+    check_collisions(root, outdir, build_paths)
     built = 0
     up_to_date = 0
     for b in build_paths:
@@ -169,9 +210,9 @@ def cmd_build(root: Path, outdir: Path, build_paths: list[str]) -> int:
 
     total = built + up_to_date
     if total == 0:
-        buildlog.info("no resources found, nothing to build")
+        buildlog.info("no embeddable resources found, nothing to build")
     elif built == 0:
-        buildlog.info(f"all {up_to_date} resource(s) up to date")
+        buildlog.info(f"all {up_to_date} embeddable resource(s) up to date")
     else:
         buildlog.info(f"{built} built, {up_to_date} up to date, {total} total")
 
@@ -179,6 +220,7 @@ def cmd_build(root: Path, outdir: Path, build_paths: list[str]) -> int:
 
 
 def cmd_list_outputs(root: Path, outdir: Path, build_paths: list[str]) -> int:
+    check_collisions(root, outdir, build_paths)
     for b in build_paths:
         recipe = recipe_for(root, b)
         if not recipe.is_file():

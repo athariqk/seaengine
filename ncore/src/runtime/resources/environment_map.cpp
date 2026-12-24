@@ -6,7 +6,6 @@
 #include <cstring>
 
 #include <ncore/runtime/resources/environment_map.h>
-#include <ncore/runtime/scene.h>
 #include <ncore/services/servicedb.h>
 #include <ncore/services/video/render_service.h>
 

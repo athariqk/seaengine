@@ -6,6 +6,7 @@
 #pragma once
 
 #include <ncore/runtime/resources/environment_map.h>
+#include <ncore/runtime/resources/image.h>
 #include <ncore/runtime/scene.h>
 
 #include <water/wave_generator.h>
@@ -40,6 +41,7 @@ private:
     RenderService* _renderer = nullptr;
 
     nc::Ref<nc::EnvironmentMap> environment_map;
+    nc::Ref<nc::Texture2d> foam_texture;
     WaveGenerator wave_gen;
 };
 

@@ -119,8 +119,8 @@ an `IService` provided at startup and directly owns:
 - the load/reload event queue.
 
 `ResourceState` is `UNLOADED → QUEUED → LOADING → WAITING_INSTALL → READY`, or `FAILED`. A record
-reaches `READY` only after every install dependency is `READY`. Failure is recorded and logged,
-never thrown.
+reaches `READY` only after every install dependency is `READY` and its own `IResource::install()`
+has been attempted. Failure is recorded and logged, never thrown.
 
 `ResourceLoader::load(path, LoadMode, type)` / `load<T>(path)` blocks until load and install
 dependencies complete:
@@ -129,11 +129,18 @@ dependencies complete:
 - `REPLACE` — load a fresh object into a new slot; the old RID is retired and a `LoadEvent` carries
   it in `replaced` (if the load fails, the previous resource is kept);
 - `REFRESH` — reload fresh data into the live object via `refresh_from()` + `mark_reloaded()`,
-  keeping the RID valid and emitting `ReloadEvent`; a failed refresh keeps the record `READY`.
+  re-runs `install()`, keeping the RID valid and emitting `ReloadEvent`; a failed refresh keeps the
+  record `READY`.
+
+`ResourceLoader` is injected with the `AppContext*` and runs `IResource::install()` as the final
+load/reload stage (best effort: non-GPU resources may have no installed representation, and the
+renderer may not be ready yet). `install()` stays idempotent and main-thread only; consumers still
+call it for in-memory resources, device-reset recovery, and dependency/revision propagation.
+A `CACHED` `load()` also attempts an ensure-install so a resource loaded before the renderer was
+ready can materialize later.
 
 `find(path)` resolves a cached RID without emitting an event; `find_handle(resource)`,
-`get(rid)`, `unload_resource(rid)`, and `unload_all()` round out the API. `prepare(Scene&)` stays
-consumer-driven and main-thread only — it is not part of load/install. `ResourceLoader` reads
+`get(rid)`, `unload_resource(rid)`, and `unload_all()` round out the API. `ResourceLoader` reads
 through the process-global `FileSystem` (PhysicsFS wrapper): `Application::init()` mounts `./data`
 at `data/` and the user dir at `user/` (only `user/` writable). There are no packs, manifests, or
 `prefer_loose` in the runtime yet.
@@ -153,9 +160,9 @@ writes physical files via `IResourceCompiler::save_resource()` (`serialize_resou
 - `ncore-resourcec` is the single-file CLI and persistent `--worker` process; `ncore-resourced` is
   the watcher daemon and `--ipc` editor server. Old names (`ncore-assetc`, `ncore-assetd`) are
   retired.
-- Compilers: `StbImageCompiler` (`Image`), `EnvironmentMapCompiler` (`EnvironmentMap`),
-  `ShaderCompiler` (`Shader`), `MaterialShaderCompiler` (`MaterialShader`), `TrueTypeFontCompiler`
-  (`Font`).
+- Compilers: `StbImageCompiler` (`Image`), `Texture2dCompiler` (`Texture2d`),
+  `EnvironmentMapCompiler` (`EnvironmentMap`), `ShaderCompiler` (`Shader`),
+  `MaterialShaderCompiler` (`MaterialShader`), `TrueTypeFontCompiler` (`Font`).
 - Dependencies = descriptor `compile_dependencies` + compiler-reported
   `get_additional_dependencies()` (Slang `#include` scan). Both become direct SQLite edges; the
   dependency builder deduplicates and detects cycles with the chain reported. Nested dependencies
@@ -194,6 +201,7 @@ packs return.
 | Install deps | descriptor + header | descriptor + `NCRS` header | **Implemented** (packaging validation deferred) |
 | Artifact header | version/type/hash/deps | `NCRS` v1, payload-to-EOS | **Implemented** — no legacy read path |
 | Runtime cache | records + providers + requests | `ResourceLoader` service with records + RID cache | **Adapted** — provider/system split deferred |
+| Install stage | loader `Install()` after deps | loader calls `IResource::install(AppContext&)` after deps; pullable for in-memory resources/reset | **Adapted** |
 | Ownership | `TResourcePtr` | `Ref<T>` | **Kept** |
 | Async | staged requests | synchronous/blocking | Deferred |
 | Providers | local + network | loose `FileSystem` only | Packs/network deferred |
@@ -241,7 +249,7 @@ packs return.
 - Packs, manifests, bundler integration, and install-dependency validation at pack time.
 - `ResourceSystem`/`IResourceProvider` split under `ResourceLoader`.
 - XML / `IDataFile` parity and hot-reload upgrades of old descriptor versions.
-- Rendering-side changes: `prepare()` pragmatics and the renderer descriptor boundary stay as-is.
+- Rendering-side changes: `install()` pragmatics and the renderer descriptor boundary stay as-is.
 - Editor write support for descriptors.
 
 ## Verification

@@ -68,7 +68,7 @@ private:
     /**
      * @brief CPU-side attributes of a spatial camera.
      *
-     * Private to the renderer: callers mutate it only through the camera_* setters.
+     * Private to the _renderer: callers mutate it only through the camera_* setters.
      * The projection cache is recomputed when one of the projection inputs changes.
      */
     struct CameraAttribs {

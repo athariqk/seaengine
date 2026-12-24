@@ -51,8 +51,9 @@ public:
  * @brief Lifecycle of a resource record.
  *
  * `QUEUED -> LOADING -> WAITING_INSTALL -> READY`, or `FAILED` at any step. A
- * record only reaches `READY` once every install dependency is `READY`, so a
- * consumer never observes a half-installed resource.
+ * record only reaches `READY` once every install dependency is `READY` and the
+ * resource's install step has been attempted, so a consumer never observes a
+ * half-installed resource.
  */
 enum class ResourceState : uint8_t {
     UNLOADED = 0,
@@ -106,6 +107,9 @@ public:
     static constexpr int MAX_LOADERS = 64;
 
 public:
+    ResourceLoader() = default;
+    explicit ResourceLoader( AppContext* p_app_ctx ) : _app_ctx( p_app_ctx ) {}
+
     Error init( const Ref<ConfigFile>& p_cfg_file ) override;
     void shutdown() override;
 
@@ -113,8 +117,8 @@ public:
      * @brief Loads a resource format from disk at given path and
      * caches the result in memory by filepath. Standard stuff.
      *
-     * Blocks execution of the calling thread until load and install
-     * dependencies complete.
+     * Blocks execution of the calling thread until load, install dependencies,
+     * and the resource's install step complete.
      *
      * @param p_path The source path to resource on-disk.
      * @param p_mode How to treat an already-loaded resource. See LoadMode. If a REPLACE fails,
@@ -178,8 +182,8 @@ public:
      * @brief Loads a resource format from disk at given path and
      * caches the result in memory by filepath. Standard stuff.
      *
-     * Blocks execution of the calling thread until load and install
-     * dependencies complete.
+     * Blocks execution of the calling thread until load, install dependencies,
+     * and the resource's install step complete.
      *
      * This is equivalent to load( p_path, T::get_static_resource_type(), p_mode )
      * and then calling get(RID) on the returned RID.
@@ -250,9 +254,12 @@ private:
     Operation load_new( const fs::Path& p_path, Record& p_record, LoadMode p_mode ); // was load_missing
     Operation refresh_live( const fs::Path& p_path, Record& p_record, Ref<IResource>& p_live );
     bool load_install_deps( Record& p_record, bool p_fatal );
+    void try_install( IResource& p_resource );
     void drop_slot( RID p_rid );
 
 private:
+    AppContext* _app_ctx = nullptr;
+
     RingBuffer<Event> _events;
 
     Array<Ref<IResourceFormatLoader>, MAX_LOADERS> _loaders;

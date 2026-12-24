@@ -36,3 +36,20 @@ public float get_z_near() { return g_Scene.ZNear; }
 public float get_z_far() { return g_Scene.ZFar; }
 public float4x4 get_camera_matrix() { return g_Scene.CameraMatrix; }
 public float4x4 get_view_matrix() { return g_Scene.ViewMatrix; }
+
+// Evaluate L2 real spherical-harmonic irradiance/pi coefficients along direction n.
+public float3 sh_irradiance(float3 n, float3 sh[9]) {
+    float x = n.x;
+    float y = n.y;
+    float z = n.z;
+    float3 e = sh[0] * 0.28209479177387814
+             + sh[1] * (0.4886025119029199 * y)
+             + sh[2] * (0.4886025119029199 * z)
+             + sh[3] * (0.4886025119029199 * x)
+             + sh[4] * (1.0925484305920792 * x * y)
+             + sh[5] * (1.0925484305920792 * y * z)
+             + sh[6] * (0.31539156525252005 * (3.0 * z * z - 1.0))
+             + sh[7] * (1.0925484305920792 * x * z)
+             + sh[8] * (0.5462742152960396 * (x * x - y * y));
+    return max(e, float3(0.0));
+}

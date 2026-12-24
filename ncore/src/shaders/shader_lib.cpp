@@ -3,11 +3,11 @@
 // found in the top-level directory of this distribution.
 // File: shader_lib.cpp
 
-#include <generated/shaders/canvas.gen.h>
-#include <generated/shaders/common.gen.h>
-#include <generated/shaders/ncore.gen.h>
-#include <generated/shaders/spatial.gen.h>
-#include <generated/shaders/utils.gen.h>
+#include <generated/include/shaders/canvas.gen.h>
+#include <generated/include/shaders/common.gen.h>
+#include <generated/include/shaders/ncore.gen.h>
+#include <generated/include/shaders/spatial.gen.h>
+#include <generated/include/shaders/utils.gen.h>
 
 #include <ncore/shaders/shader_lib.h>
 

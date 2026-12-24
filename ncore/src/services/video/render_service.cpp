@@ -132,7 +132,9 @@ RID RenderService::shader_program_create( const ShaderProgramDesc& p_desc )
 
 RID RenderService::texture_2d_create( const Texture2DDesc& p_desc, bool p_updatable )
 {
-    const bool updatable = p_updatable || p_desc.updatable;
+    const bool updatable       = p_updatable || p_desc.updatable;
+    const uint32_t mip_count   = p_desc.mip_count > 0 ? p_desc.mip_count : 1u;
+    const uint32_t bytes_texel = gfx::bytes_per_texel( p_desc.format );
 
     gfx::TextureDesc desc{};
     desc.debug_name      = String( p_desc.debug_name );
@@ -142,8 +144,26 @@ RID RenderService::texture_2d_create( const Texture2DDesc& p_desc, bool p_updata
     desc.cpu_access_mask = updatable ? gfx::ResourceCpuAccessFlags::WRITE : gfx::ResourceCpuAccessFlags::NONE;
     desc.width           = p_desc.width;
     desc.height          = p_desc.height;
-    if (!p_desc.data.empty())
-        desc.subresources.emplace_back( p_desc.data.data() );
+    desc.mip_levels      = mip_count;
+    desc.array_size      = 1;
+
+    if (!p_desc.data.empty()) {
+        uint32_t mip_width  = p_desc.width;
+        uint32_t mip_height = p_desc.height;
+        size_t offset       = 0;
+        for (uint32_t mip = 0; mip < mip_count; ++mip) {
+            const size_t mip_bytes = static_cast<size_t>( mip_width ) * mip_height * bytes_texel;
+            gfx::TextureDataDesc subres{};
+            if (bytes_texel > 0 && offset + mip_bytes <= p_desc.data.size()) {
+                subres.pixels    = p_desc.data.data() + offset;
+                subres.row_pitch = mip_width * bytes_texel;
+            }
+            desc.subresources.emplace_back( subres );
+            offset += mip_bytes;
+            mip_width  = std::max( 1u, mip_width >> 1 );
+            mip_height = std::max( 1u, mip_height >> 1 );
+        }
+    }
     return gfx_api->texture_create( desc );
 }
 

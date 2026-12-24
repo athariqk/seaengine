@@ -48,8 +48,9 @@ struct NCAPI ResourceTypeId {
  * Resources are data containers owned by the world that loaded them.
  *
  * A resource owns its live representation (e.g. a GPU buffer/texture).
- * Consumers pull that representation with `IResource::install()` at
- * the point of use.
+ * `ResourceLoader` runs `IResource::install()` after loading or reloading a
+ * file-backed resource. Consumers can still pull `install()` at the point of
+ * use for in-memory resources, device resets, and dependency changes.
  */
 class NCAPI IResource : public RefCounted {
     NCLASS( IResource, RefCounted )
@@ -89,11 +90,15 @@ public:
      * Idempotent and main-thread only. Pulls dependencies first, so call order
      * does not matter. Also flushes pending CPU->backend updates (e.g. a dirty
      * material parameter block). Returns get_rid().
+     *
+     * `ResourceLoader` calls this after load and in-place reload; callers may
+     * still invoke it directly (in-memory resources, device reset recovery).
      */
     virtual RID install( AppContext& p_app_ctx );
 
     /**
-     * @brief Called by the resource loader after this resource has been loaded.
+     * @brief Called by the resource loader after CPU data is loaded or refreshed,
+     * before install().
      */
     virtual void on_loaded() {}
 
