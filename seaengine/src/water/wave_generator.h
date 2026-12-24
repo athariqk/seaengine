@@ -32,7 +32,7 @@ public:
     static constexpr float GRAVITY             = 9.81f;
     static constexpr float DEPTH               = 4000.0f; // in meters (m)
     static constexpr uint32_t NUM_SPECTRA      = 4;
-    static constexpr uint32_t DEFAULT_MAP_SIZE = 512;
+    static constexpr uint32_t DEFAULT_MAP_SIZE = 256;
 
     static constexpr uint32_t WAVE_GEN_TS_SLOT       = GfxInterface::MAX_TIMESTAMP_SLOTS - 1;
     static constexpr uint32_t WAVE_MODULATE_TS_SLOT  = WAVE_GEN_TS_SLOT - 1;

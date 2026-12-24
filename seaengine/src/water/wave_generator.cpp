@@ -120,23 +120,26 @@ void WaveGenerator::create_resources( RenderService& p_renderer )
 {
     auto* gfx = p_renderer.get_graphics_api();
 
-    auto make_array = [&]( const char* name ) -> RID {
+    auto make_array = [&]( const char* name, uint32_t mip_levels = 1 ) -> RID {
         gfx::TextureDesc desc;
-        desc.debug_name = name;
-        desc.format     = gfx::TextureFormat::RGBA32_FLOAT;
-        desc.dimension  = gfx::ResourceDimension::DIM_2D_ARRAY;
-        desc.usage      = gfx::ResourceUsage::DEFAULT;
-        desc.bind_mask  = gfx::ResourceBindFlags::SHADER_RESOURCE | gfx::ResourceBindFlags::UNORDERED_ACCESS;
-        desc.width      = map_size;
-        desc.height     = map_size;
-        desc.array_size = num_cascades;
-        desc.mip_levels = 1;
+        desc.debug_name    = name;
+        desc.format        = gfx::TextureFormat::RGBA32_FLOAT;
+        desc.dimension     = gfx::ResourceDimension::DIM_2D_ARRAY;
+        desc.usage         = gfx::ResourceUsage::DEFAULT;
+        desc.bind_mask     = gfx::ResourceBindFlags::SHADER_RESOURCE | gfx::ResourceBindFlags::UNORDERED_ACCESS;
+        desc.width         = map_size;
+        desc.height        = map_size;
+        desc.array_size    = num_cascades;
+        desc.mip_levels    = mip_levels;
+        desc.generate_mips = mip_levels != 1;
+        if (desc.generate_mips)
+            desc.bind_mask |= gfx::ResourceBindFlags::RENDER_TARGET;
         return gfx->texture_create( desc );
     };
 
     spectrum         = make_array( "wave_spectrum" );
     displacement_map = make_array( "wave_displacement" );
-    normal_map       = make_array( "wave_normal" );
+    normal_map       = make_array( "wave_normal", num_fft_stages + 1 ); // 9 mipmap levels at 256
 
     const size_t fft_bytes = size_t( num_cascades ) * map_size * map_size * NUM_SPECTRA * 2ull * sizeof( float ) * 2ull;
     fft_buffer             = p_renderer.buffer_create(
@@ -337,6 +340,9 @@ void WaveGenerator::dispatch_cascade(
         p_renderer.compute_dispatch( map_size / 16, map_size / 16, 1 );
         gfx->timestamp_end( WAVE_UNPACK_TS_SLOT );
     }
+
+    gfx->set_queue( GpuQueue::GRAPHICS );
+    gfx->texture_generate_mips( normal_map );
 }
 
 } // namespace sea

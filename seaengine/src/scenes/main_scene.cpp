@@ -400,7 +400,7 @@ void MainScene::create_water( nc::Node* p_camera )
 
 #ifdef DEBUG
     // SAVE PERFORMANCE DURING DEBUGGING
-    water_sim->cascade_count = 1;
+    water_sim->cascade_count = 2;
 #endif
 
     node->notify_changed<WaterSimComponent>();

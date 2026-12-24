@@ -732,7 +732,7 @@ RID DiligentGfxImpl::texture_create( const gfx::TextureDesc& desc )
     ddesc.Usage          = static_cast<Diligent::USAGE>( desc.usage );
     ddesc.BindFlags      = static_cast<Diligent::BIND_FLAGS>( desc.bind_mask );
     ddesc.CPUAccessFlags = static_cast<Diligent::CPU_ACCESS_FLAGS>( desc.cpu_access_mask );
-    ddesc.MiscFlags      = Diligent::MISC_TEXTURE_FLAG_NONE;
+    ddesc.MiscFlags = desc.generate_mips ? Diligent::MISC_TEXTURE_FLAG_GENERATE_MIPS : Diligent::MISC_TEXTURE_FLAG_NONE;
 
     Diligent::RefCntAutoPtr<Diligent::ITexture> texture;
 
@@ -844,6 +844,13 @@ void DiligentGfxImpl::texture_binding_update(
     NC_VERIFY( view );
     auto view_ptr = reinterpret_cast<Diligent::ITextureView*>( view );
     var->Set( view_ptr, Diligent::SET_SHADER_RESOURCE_FLAG_ALLOW_OVERWRITE );
+}
+
+void DiligentGfxImpl::texture_generate_mips( RID texture )
+{
+    NC_ASSERT( active_queue == GpuQueue::GRAPHICS );
+    auto tex = textures.get_or_fail( texture );
+    get_active_ctx_()->GenerateMips( ( *tex )->GetDefaultView( Diligent::TEXTURE_VIEW_SHADER_RESOURCE ) );
 }
 
 void DiligentGfxImpl::texture_blit( RID texture_src, RID texture_dest, bool to_swapchain )

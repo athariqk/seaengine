@@ -1,4 +1,4 @@
-static const uint MAX_MAP_SIZE = 512; // must match WaveGenerator map_size
+static const uint MAX_MAP_SIZE = 256; // must match WaveGenerator map_size
 static const uint NUM_SPECTRA = 4;
 
 struct CascadeIndex {

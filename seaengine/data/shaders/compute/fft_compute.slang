@@ -11,9 +11,9 @@
 
 #include "water_common.slang"
 
-static const uint LOG2N          = 9;                    // log2(MAX_MAP_SIZE); must be ODD
+static const uint LOG2N          = 8;                    // log2(MAX_MAP_SIZE); must be ODD
 static const uint NUM_THREADS    = MAX_MAP_SIZE / 4;     // one radix-4 butterfly per thread
-static const uint NUM_R4_PASSES  = (LOG2N - 1) / 2;
+static const uint NUM_R4_PASSES  = (LOG2N - 2) / 2;
 static const float TWO_PI        = 6.283185307179586;
 
 RWStructuredBuffer<float2> fft_buffer;
@@ -66,15 +66,19 @@ void CSMain(uint3 group_id : SV_GroupID, uint3 group_thread_id : SV_GroupThreadI
     float2 in2 = fft_buffer[in_base + t + 2 * NUM_THREADS];
     float2 in3 = fft_buffer[in_base + t + 3 * NUM_THREADS];
 
-    row_shared[2 * t]                     = in0 + in2;   // butterfly i = t
-    row_shared[2 * t + 1]                 = in0 - in2;
-    row_shared[2 * (t + NUM_THREADS)]     = in1 + in3;   // butterfly i = t + N/4
-    row_shared[2 * (t + NUM_THREADS) + 1] = in1 - in3;
+    float2 a = in0 + in2, b = in0 - in2;
+    float2 c = in1 + in3, d = in1 - in3;
+    float2 id = float2(-d.y, d.x); // i * d
+
+    row_shared[4 * t]     = a + c;   // butterfly i = t
+    row_shared[4 * t + 1] = b + id;
+    row_shared[4 * t + 2] = a - c;   // butterfly i = t + N/4
+    row_shared[4 * t + 3] = b - id;
 
     // Radix-4 passes cover the remaining stages in pairs: (1,2), (3,4), (5,6), (7,8).
     [unroll]
     for (uint q = 0; q < NUM_R4_PASSES; ++q) {
-        const uint ls = 1 + 2 * q;           // log2 of the stride s of the pair's first stage
+        const uint ls = 2 + 2 * q;           // log2 of the stride s of the pair's first stage
         const uint s  = 1u << ls;
         const uint rd = (q & 1) * MAX_MAP_SIZE;
         const uint wr = ((q + 1) & 1) * MAX_MAP_SIZE;

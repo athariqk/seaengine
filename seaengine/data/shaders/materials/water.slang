@@ -141,7 +141,7 @@ public struct WaterMaterial : ISpatialMaterial {
         g.WorldPos.xz = origin_l + morphed;
         float2 uv = g.WorldPos.xz;
         float3 displacement = 0;
-        float cam_dist = length(uv - get_camera_position().xz);
+        float cam_dist = length(float3(uv.x - get_camera_position().x, get_camera_position().y, uv.y - get_camera_position().z));
         float fade_end = max(cascade_fade_end, cascade_fade_start + 1e-3);
 
         uint cascade_count = min(num_cascades, (uint)MAX_CASCADES);
@@ -153,7 +153,7 @@ public struct WaterMaterial : ISpatialMaterial {
             float eff_sp = sp * (1.0 + morph_alpha); // continuous across levels
             float sp_fade = 1.0 - smoothstep(tile / 128.0, tile / 32.0, eff_sp);
             float3 sample = displacement_map.SampleLevel(sampler, float3(uv * scales.xy, float(i)), 0.0).xyz;
-            displacement += sample * scales.z * fade;
+            displacement += sample * scales.z * fade * sp_fade;
         }
 
         g.WorldPos += displacement;
@@ -215,16 +215,20 @@ public struct WaterMaterial : ISpatialMaterial {
             float4 scales = map_scales[i];
             float3 coords = float3(g.UV * scales.xy, float(i));
             float tile = 1.0 / max(min(scales.x, scales.y), 1e-6);
-            float fade = 1.0 - smoothstep(cascade_fade_start, fade_end, dist / tile);
+            float fade = 1.0 - smoothstep(cascade_fade_start, fade_end, dist_3d / tile);
 
-            // footprint is in texels per pixel. alias_fade is 1 when the map is
-            // magnified (near) and 0 when it is heavily minified (far), so use
-            // bicubic near the camera and bilinear far away.
-            float footprint = max(length(ddx(coords.xy)), length(ddy(coords.xy))) * map_size;
-            float alias_fade = 1.0 - smoothstep(1.0, 3.0, footprint);
-            float linear_mix = saturate(1.0 - alias_fade);
+            float2 dx = ddx(coords.xy), dy = ddy(coords.xy);
+            float footprint = max(length(dx), length(dy)) * map_size; // texels per pixel
+            float linear_mix = smoothstep(0.5, 1.0, footprint);
 
-            float3 grad = lerp(texture_bicubic(normal_map, sampler, coords), normal_map.Sample(sampler, coords), linear_mix).xyw;
+            float4 s = 0;
+            if (linear_mix > 0.0) // mip-filtered, 1 sample call
+                s = normal_map.SampleGrad(sampler, coords, dx, dy) * linear_mix;
+            if (linear_mix < 1.0) // magnified, 4 taps at mip 0
+                s += texture_bicubic(normal_map, sampler, coords) * (1.0 - linear_mix);
+
+            float3 grad = s.xyw;
+
             gradient += grad * float3(scales.ww, 1.0) * fade;
         }
 

@@ -562,6 +562,7 @@ struct TextureDesc {
     uint32_t array_size                    = 1;
     uint32_t mip_levels                    = 1;
     uint32_t sample_count                  = 1;
+    bool generate_mips                     = false;
     DynamicArray<TextureDataDesc> subresources;
 };
 

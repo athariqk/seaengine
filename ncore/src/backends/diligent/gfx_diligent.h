@@ -75,6 +75,7 @@ public:
         RID p_texture, RID p_binding, gfx::ShaderStage p_shader_type, gfx::TextureViewType p_view_type,
         StringView p_name
     ) override;
+    void texture_generate_mips( RID texture ) override;
     void texture_blit( RID texture_src, RID texture_dest, bool to_swapchain ) override;
 
     RID sampler_create( const gfx::SamplerDesc& desc ) override;

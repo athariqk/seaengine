@@ -138,7 +138,8 @@ public:
     virtual void texture_binding_update(
         RID p_texture, RID p_binding, gfx::ShaderStage p_shader_type, gfx::TextureViewType p_view_type,
         StringView p_name
-    ) = 0;
+    )                                                 = 0;
+    virtual void texture_generate_mips( RID texture ) = 0;
     /**
      * @brief Copy data from one texture to another.
      * @param texture_src RID handle of source tex.
