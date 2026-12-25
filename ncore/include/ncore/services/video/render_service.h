@@ -255,8 +255,15 @@ public:
      */
     void render_view( const RenderViewDesc& p_desc );
 
+    /// Replace the post-process effect chain owned by the renderer.
+    void post_set_effects( Span<const PostEffectDesc> p_effects );
+    /// Append one effect to the owned chain.
+    void post_add_effect( const PostEffectDesc& p_effect );
+    /// Clear the owned effect chain.
+    void post_clear_effects();
+
     /**
-     * @brief Run a post-process chain after render_view().
+     * @brief Run the owned post-process chain after render_view().
      *
      * Samples scene_color (and optional scene_depth), runs each effect fullscreen,
      * and writes the last effect to final_target (0 = primary swapchain).

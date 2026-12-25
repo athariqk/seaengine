@@ -2,8 +2,6 @@
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
 // File: post_renderer.h
-//
-// Drop into: ncore/src/services/video/renderer/post_renderer.h
 
 #pragma once
 
@@ -16,9 +14,12 @@ namespace nc {
 /**
  * @brief Fullscreen post-process renderer.
  *
- * Owns no persistent draw list. Each render() call executes the effects in
- * PostProcessDesc in order, drawing a 3-vertex fullscreen triangle per effect.
- * Does not bind a depth attachment.
+ * Owns the ordered effect chain. Each render() call executes that chain,
+ * drawing a 3-vertex fullscreen triangle per effect. Does not bind a depth
+ * attachment.
+ *
+ * Materials and output textures are owned by RenderStorage / the caller;
+ * this renderer owns only the list of PostEffectDesc.
  */
 class PostProcessRenderer : public IRenderer {
     NCLASS( PostProcessRenderer, IRenderer )
@@ -28,12 +29,19 @@ public:
         IRenderer( p_gfx_api, p_storage, p_stats )
     {}
 
+    /// Replace the entire effect chain.
+    void set_effects( Span<const PostEffectDesc> p_effects );
+    /// Append one effect.
+    void add_effect( const PostEffectDesc& p_effect );
+    /// Remove all effects.
+    void clear_effects();
+    /// Current chain (owned).
+    Span<const PostEffectDesc> get_effects() const;
+
     /**
-     * @brief Run the post-process chain into the described targets.
+     * @brief Run the owned effect chain.
      *
-     * The caller resolves final_target (and any intermediate effect.output)
-     * into RTVs and passes them via `p_final_rtv` / `p_output_rtvs`.
-     * `p_output_rtvs` must have one entry per effect; a null entry means
+     * `p_output_rtvs` must have one entry per owned effect; a null entry means
      * "use p_final_rtv".
      */
     void render(
@@ -46,12 +54,8 @@ public:
     bool free( RID p_rid ) override;
     bool owns( RID p_rid ) const override;
 
-    /// Optional default tonemap material used when effects is empty.
-    void set_default_tonemap( RID p_material );
-    RID get_default_tonemap() const;
-
 private:
-    RID default_tonemap;
+    DynamicArray<PostEffectDesc> effects;
 };
 
 } // namespace nc

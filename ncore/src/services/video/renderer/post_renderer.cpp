@@ -2,8 +2,6 @@
 // This file is subject to the license terms in the LICENSE file
 // found in the top-level directory of this distribution.
 // File: post_renderer.cpp
-//
-// Drop into: ncore/src/services/video/renderer/post_renderer.cpp
 
 #include "post_renderer.h"
 
@@ -13,14 +11,27 @@
 
 namespace nc {
 
-void PostProcessRenderer::set_default_tonemap( RID p_material )
+void PostProcessRenderer::set_effects( Span<const PostEffectDesc> p_effects )
 {
-    default_tonemap = p_material;
+    effects.clear();
+    effects.reserve( p_effects.size() );
+    for (const PostEffectDesc& e : p_effects)
+        effects.push_back( e );
 }
 
-RID PostProcessRenderer::get_default_tonemap() const
+void PostProcessRenderer::add_effect( const PostEffectDesc& p_effect )
 {
-    return default_tonemap;
+    effects.push_back( p_effect );
+}
+
+void PostProcessRenderer::clear_effects()
+{
+    effects.clear();
+}
+
+Span<const PostEffectDesc> PostProcessRenderer::get_effects() const
+{
+    return effects;
 }
 
 void PostProcessRenderer::render(
@@ -41,29 +52,20 @@ void PostProcessRenderer::render(
         NC_LOG_ERROR_C( log::GRAPHICS, "post render: target size is zero" );
         return;
     }
-
-    gfx_api->set_queue( GpuQueue::GRAPHICS );
-    gfx_api->set_context_state( false );
-
-    // Build effective effect list. Empty → single default tonemap if present.
-    DynamicArray<PostEffectDesc> local;
-    Span<const PostEffectDesc> effects = p_desc.effects;
-    if (effects.empty() && default_tonemap) {
-        local.push_back( PostEffectDesc{ .material = default_tonemap, .output = RID() } );
-        effects = local;
-    }
     if (effects.empty()) {
-        // Nothing to do; caller can fall back to texture_blit.
-        NC_LOG_TRACE_C( log::GRAPHICS, "post render: no effects and no default tonemap, skipped" );
+        NC_LOG_TRACE_C( log::GRAPHICS, "post render: no owned effects, skipped" );
         return;
     }
     if (p_output_rtvs.size() != effects.size()) {
         NC_LOG_ERROR_C(
-            log::GRAPHICS, "post render: output RTV span size {} != effect count {}", p_output_rtvs.size(),
+            log::GRAPHICS, "post render: output RTV span size {} != owned effect count {}", p_output_rtvs.size(),
             effects.size()
         );
         return;
     }
+
+    gfx_api->set_queue( GpuQueue::GRAPHICS );
+    gfx_api->set_context_state( false );
 
     RID current_color = p_desc.scene_color;
     const Rect2i full_rect( 0, 0, p_desc.size.x, p_desc.size.y );
@@ -82,25 +84,20 @@ void PostProcessRenderer::render(
 
         void* rtv = p_output_rtvs[i] ? p_output_rtvs[i] : p_final_rtv;
 
-        // Bind automatic inputs. Callers may override before render() via
-        // material_set_texture; we re-bind every frame so the chain is correct.
         if (!p_desc.color_param.empty())
             storage->material_set_texture( effect.material, p_desc.color_param, current_color );
         if (p_desc.scene_depth && !p_desc.depth_param.empty())
             storage->material_set_texture( effect.material, p_desc.depth_param, p_desc.scene_depth );
 
         const void* rtvs[] = { rtv };
-        gfx_api->render_target_bind( rtvs, nullptr ); // no depth for post
+        gfx_api->render_target_bind( rtvs, nullptr );
         gfx_api->render_target_set_scissor_rect( { &full_rect, 1 } );
         gfx_api->render_target_set_viewport( { &vp, 1 } );
 
-        // pass_has_depth = false → uses the material's flat (no-depth) PSO.
         storage->material_bind( effect.material, /*pass_has_depth=*/false );
 
-        // Fullscreen triangle from SV_VertexID. No VB/IB.
         gfx_api->draw( /*vertex_count=*/3, /*start_vertex=*/0, /*instance_count=*/1 );
 
-        // Advance the color input for the next effect.
         if (i + 1 < effects.size()) {
             if (effect.output)
                 current_color = effect.output;
@@ -116,17 +113,16 @@ void PostProcessRenderer::render(
 
 void PostProcessRenderer::end_frame()
 {
-    // No per-frame draw list to clear.
 }
 
 void PostProcessRenderer::shutdown()
 {
-    default_tonemap = RID();
+    effects.clear();
 }
 
 bool PostProcessRenderer::free( RID /*p_rid*/ )
 {
-    // Effects and materials are owned by the caller (or RenderStorage).
+    // Materials and RTs are owned by RenderStorage / the caller.
     return false;
 }
 

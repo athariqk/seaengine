@@ -12,10 +12,13 @@
 namespace nc {
 
 /**
- * @brief One fullscreen post-process effect.
+ * @brief One fullscreen post-process effect owned by PostProcessRenderer.
  *
  * `material` must be a RenderType::POST material (SV_VertexID triangle, no VB).
  * `output` is the color RT this pass writes. RID 0 means write to the final target.
+ *
+ * The material RID itself is owned by RenderStorage; the renderer owns only the
+ * ordered list of these descriptors.
  */
 struct PostEffectDesc {
     RID material;
@@ -23,14 +26,15 @@ struct PostEffectDesc {
 };
 
 /**
- * @brief Describes a post-process chain run after render_view().
+ * @brief Per-frame inputs for a post-process pass.
+ *
+ * The effect chain is owned by PostProcessRenderer and is not part of this desc.
  */
 struct PostProcessDesc {
     RID scene_color;              // Required. HDR or LDR color from the scene view.
     RID scene_depth;              // Optional.
     RID final_target;             // 0 = primary swapchain.
     Vec2i size;                   // Target dimensions. Must be > 0.
-    Span<const PostEffectDesc> effects;
     StringView color_param = "Color";
     StringView depth_param = "Depth";
 };

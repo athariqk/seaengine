@@ -544,6 +544,21 @@ void RenderService::render_view( const RenderViewDesc& p_desc )
 }
 
 
+void RenderService::post_set_effects( Span<const PostEffectDesc> p_effects )
+{
+    pImpl->post_rd.set_effects( p_effects );
+}
+
+void RenderService::post_add_effect( const PostEffectDesc& p_effect )
+{
+    pImpl->post_rd.add_effect( p_effect );
+}
+
+void RenderService::post_clear_effects()
+{
+    pImpl->post_rd.clear_effects();
+}
+
 void RenderService::render_post( const PostProcessDesc& p_desc )
 {
     NC_ZONE_NAMED( "RenderService::render_post" )
@@ -573,10 +588,11 @@ void RenderService::render_post( const PostProcessDesc& p_desc )
         return;
     }
 
+    auto effects = pImpl->post_rd.get_effects();
     DynamicArray<void*> output_rtvs;
-    output_rtvs.resize( p_desc.effects.size() );
-    for (size_t i = 0; i < p_desc.effects.size(); ++i) {
-        RID out = p_desc.effects[i].output;
+    output_rtvs.resize( effects.size() );
+    for (size_t i = 0; i < effects.size(); ++i) {
+        RID out = effects[i].output;
         if (!out)
             output_rtvs[i] = nullptr;
         else if (gfx_api->owns( out ))
