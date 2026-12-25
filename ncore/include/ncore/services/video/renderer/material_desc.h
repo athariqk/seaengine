@@ -22,6 +22,9 @@ struct NCAPI MaterialStateDesc {
     NC_PROPERTY() gfx::BlendPreset blend                = gfx::BlendPreset::ALPHA_BLEND;
     NC_PROPERTY() gfx::MultisampleStateDesc multisample = { 1, 0 };
     NC_PROPERTY() gfx::FillMode fill_mode               = gfx::FillMode::SOLID;
+    // Encoded into the PSO key. POST materials use UNKNOWN depth (no DSV).
+    NC_PROPERTY() gfx::TextureFormat color_format = gfx::TextureFormat::RGBA8_UNORM_SRGB;
+    NC_PROPERTY() gfx::TextureFormat depth_format = gfx::TextureFormat::D32_FLOAT;
 };
 
 /**

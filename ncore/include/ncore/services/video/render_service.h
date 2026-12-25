@@ -22,6 +22,7 @@
 #include "renderer/shader_program_desc.h"
 #include "renderer/texture_desc.h"
 #include "renderer/vertex_format.h"
+#include "renderer/post_process.h"
 
 namespace nc {
 
@@ -253,6 +254,15 @@ public:
      * given) followed by the canvas _renderer (if draw_canvas is set).
      */
     void render_view( const RenderViewDesc& p_desc );
+
+    /**
+     * @brief Run a post-process chain after render_view().
+     *
+     * Samples scene_color (and optional scene_depth), runs each effect fullscreen,
+     * and writes the last effect to final_target (0 = primary swapchain).
+     * Call order: prepare_frame → render_view* → render_post* → present.
+     */
+    void render_post( const PostProcessDesc& p_desc );
 
     /**
      * @brief Present and end the frame. Must be called after all render_view() calls.

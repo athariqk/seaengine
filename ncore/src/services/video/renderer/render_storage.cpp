@@ -953,22 +953,25 @@ RenderStorage::PSOKey RenderStorage::get_pso_key( RID p_shader, const MaterialSt
 
     auto ms = p_state.multisample;
 
+    const uint64_t color_fmt = static_cast<uint64_t>( p_state.color_format );
+    const uint64_t depth_fmt = static_cast<uint64_t>( p_state.depth_format );
+
     key.flags = static_cast<PSOFlags>(
-        ( static_cast<uint64_t>( gfx::TextureFormat::RGBA8_UNORM_SRGB ) << PSO_RT_FMT_SHIFT ) |
+        ( color_fmt << PSO_RT_FMT_SHIFT ) |
         ( static_cast<uint64_t>( p_state.cull_mode ) << PSO_CULL_SHIFT ) |
         ( static_cast<uint64_t>( p_state.fill_mode ) << PSO_FILL_SHIFT ) | ( p_state.depth_test ? PSO_DEPTH_TEST : 0 ) |
         ( p_state.depth_write ? PSO_DEPTH_WRITE : 0 ) | ( static_cast<uint64_t>( p_state.blend ) << PSO_BLEND_SHIFT ) |
         ( static_cast<uint64_t>( ms.count & 0xF ) << PSO_MSAA_COUNT_SHIFT ) |
-        ( static_cast<uint64_t>( ms.quality & 0xF ) << PSO_MSAA_QUALITY_SHIFT ) | PSO_SCISSOR
-    );
-    // The main pass always binds a D32 DSV and Vulkan's dynamic-rendering rules require
-    // the pipeline's declared depthAttachmentFormat to match it — including for pipelines
-    // that never test or write depth (canvas), which would otherwise declare UNDEFINED.
-    key.flags = static_cast<PSOFlags>(
-        key.flags | static_cast<uint64_t>( gfx::TextureFormat::D32_FLOAT ) << PSO_DST_FMT_SHIFT
+        ( static_cast<uint64_t>( ms.quality & 0xF ) << PSO_MSAA_QUALITY_SHIFT ) | PSO_SCISSOR |
+        ( depth_fmt << PSO_DST_FMT_SHIFT )
     );
 
-    key.vertex_layout = program->render_type == RenderType::SPATIAL ? get_vertex3d_layout() : get_vertex2d_layout();
+    if (program->render_type == RenderType::SPATIAL)
+        key.vertex_layout = get_vertex3d_layout();
+    else if (program->render_type == RenderType::CANVAS)
+        key.vertex_layout = get_vertex2d_layout();
+    else
+        key.vertex_layout = {}; // POST: SV_VertexID, no attributes
 
     return key;
 }

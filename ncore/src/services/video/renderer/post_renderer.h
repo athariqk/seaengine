@@ -7,42 +7,11 @@
 
 #pragma once
 
-#include <ncore/foundation/collection.h>
-#include <ncore/structs/rid.h>
-#include <ncore/structs/vector.h>
+#include <ncore/services/video/renderer/post_process.h>
 
 #include "../renderer.h"
 
 namespace nc {
-
-/**
- * @brief One fullscreen post-process effect.
- *
- * `material` must be a RenderType::POST material (SV_VertexID triangle, no VB).
- * `output` is the color RT this pass writes. RID 0 means "write to the final
- * target passed to render()".
- */
-struct PostEffectDesc {
-    RID material;
-    RID output; // 0 → final target
-};
-
-/**
- * @brief Describes a post-process chain.
- *
- * Runs after a spatial (and optional canvas) view has produced scene_color
- * (and optional scene_depth). Each effect samples the previous color (bound
- * as the reflected parameter named by color_param) and writes its output.
- */
-struct PostProcessDesc {
-    RID scene_color;              // Required. HDR or LDR color from the scene view.
-    RID scene_depth;              // Optional. Bound when depth_param is non-empty.
-    RID final_target;             // 0 = primary swapchain (resolved by the caller).
-    Vec2i size;                   // Target dimensions. Must be > 0.
-    Span<const PostEffectDesc> effects;
-    StringView color_param = "Color"; // Reflected texture name for the previous color.
-    StringView depth_param = "Depth"; // Reflected texture name for scene depth (optional).
-};
 
 /**
  * @brief Fullscreen post-process renderer.

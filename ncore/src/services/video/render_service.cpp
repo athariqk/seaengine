@@ -17,6 +17,7 @@
 #include <utils/profiler.h>
 
 #include "renderer/canvas_renderer.h"
+#include "renderer/post_renderer.h"
 #include "renderer/spatial_renderer.h"
 
 namespace nc {
@@ -26,13 +27,15 @@ struct RenderService::Impl {
     RenderStorage storage; // Access to high-level GPU-bound resources.
     SpatialRenderer spatial_rd;
     CanvasRenderer canvas_rd;
+    PostProcessRenderer post_rd;
     float time    = 0.0f;
     float last_dt = 0.0f;
 
     Impl( GfxInterface* p_api ) :
         storage( p_api ),
         spatial_rd( p_api, &storage, &stats ),
-        canvas_rd( p_api, &storage, &stats )
+        canvas_rd( p_api, &storage, &stats ),
+        post_rd( p_api, &storage, &stats )
     {}
 };
 
@@ -64,6 +67,7 @@ void RenderService::shutdown()
     if (pImpl) {
         pImpl->spatial_rd.shutdown();
         pImpl->canvas_rd.shutdown();
+        pImpl->post_rd.shutdown();
         pImpl->storage.shutdown();
     }
 
@@ -539,6 +543,52 @@ void RenderService::render_view( const RenderViewDesc& p_desc )
         pImpl->canvas_rd.render( target, frame );
 }
 
+
+void RenderService::render_post( const PostProcessDesc& p_desc )
+{
+    NC_ZONE_NAMED( "RenderService::render_post" )
+
+    if (!p_desc.scene_color || !gfx_api->owns( p_desc.scene_color )) {
+        NC_LOG_ERROR_C( log::GRAPHICS, "render_post: scene_color is required and must be owned" );
+        return;
+    }
+    if (p_desc.size.x <= 0 || p_desc.size.y <= 0) {
+        NC_LOG_ERROR_C( log::GRAPHICS, "render_post: size must be > 0" );
+        return;
+    }
+
+    void* final_rtv = nullptr;
+    if (!p_desc.final_target) {
+        auto primary = swapchain_get_primary();
+        if (!primary) {
+            NC_LOG_ERROR_C( log::GRAPHICS, "render_post: no primary swapchain" );
+            return;
+        }
+        final_rtv = gfx_api->swapchain_get_view( primary, gfx::TextureViewType::RENDER_TARGET );
+    } else if (gfx_api->owns( p_desc.final_target )) {
+        final_rtv = gfx_api->texture_view_get( p_desc.final_target, gfx::TextureViewType::RENDER_TARGET );
+    }
+    if (!final_rtv) {
+        NC_LOG_ERROR_C( log::GRAPHICS, "render_post: could not resolve final target" );
+        return;
+    }
+
+    DynamicArray<void*> output_rtvs;
+    output_rtvs.resize( p_desc.effects.size() );
+    for (size_t i = 0; i < p_desc.effects.size(); ++i) {
+        RID out = p_desc.effects[i].output;
+        if (!out)
+            output_rtvs[i] = nullptr;
+        else if (gfx_api->owns( out ))
+            output_rtvs[i] = gfx_api->texture_view_get( out, gfx::TextureViewType::RENDER_TARGET );
+        else
+            output_rtvs[i] = nullptr;
+    }
+
+    IRenderer::FrameInfo frame{ .time = pImpl->time, .delta_time = pImpl->last_dt };
+    pImpl->post_rd.render( p_desc, frame, final_rtv, output_rtvs );
+}
+
 void RenderService::present()
 {
     NC_ZONE_COLOR( "RenderService::present", NC_COLOR_RENDER )
@@ -549,6 +599,7 @@ void RenderService::present()
 
     pImpl->spatial_rd.end_frame();
     pImpl->canvas_rd.end_frame();
+    pImpl->post_rd.end_frame();
 }
 
 //------------------------------------------------------------------------------
