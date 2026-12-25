@@ -55,6 +55,8 @@ target_sources(
           "services/video/renderer/render_storage.cpp"
           "services/video/renderer/spatial_renderer.h"
           "services/video/renderer/spatial_renderer.cpp"
+          "services/video/renderer/post_renderer.h"
+          "services/video/renderer/post_renderer.cpp"
           "services/video/renderer/vertex_format.cpp"
           "services/video/renderer.h"
           "services/video/renderer.cpp"
