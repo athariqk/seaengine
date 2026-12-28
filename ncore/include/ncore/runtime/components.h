@@ -6,15 +6,12 @@
 #pragma once
 
 #include <ncore/app_context.h>
-#include <ncore/foundation/collection.h>
+#include <ncore/collection.h>
+#include <ncore/services/operating_system_service.h>
+#include <ncore/os/window_types.h>
 #include <ncore/runtime/ecs/ecs_component.h>
-#include <ncore/services/io/resource_loader.h>
 #include <ncore/runtime/resources/material.h>
 #include <ncore/runtime/resources/mesh.h>
-#include <ncore/services/io/input_service.h>
-#include <ncore/services/video/render_service.h>
-#include <ncore/services/video/window/window_types.h>
-#include <ncore/services/video/window_service.h>
 #include <ncore/structs/color.h>
 #include <ncore/structs/matrix.h>
 #include <ncore/structs/quaternion.h>
@@ -200,38 +197,6 @@ NC_COMPONENT_API( RigidbodyComponent )
 // ----------------------------------------------------------------------------------
 
 /**
- * @brief Convenience component containing video-related
- * services resolved from ServiceDB.
- *
- * May be used from ECS systems to interact with the engine.
- */
-NC_COMPONENT_API( VideoServices )
-{
-    NC_PROPERTY()
-    WindowService* window = nullptr;
-
-    NC_PROPERTY()
-    RenderService* renderer = nullptr;
-};
-
-/**
- * @brief Convenience component containing input/output-related
- * services resolved from ServiceDB.
- *
- * May be used from ECS systems to interact with the engine.
- */
-NC_COMPONENT_API( IoServices )
-{
-    NC_PROPERTY()
-    ResourceLoader* resources = nullptr;
-
-    NC_PROPERTY()
-    InputService* inputs = nullptr;
-};
-
-// ----------------------------------------------------------------------------------
-
-/**
  * @brief Canvas instance of a 2D mesh.
  */
 NC_COMPONENT_API( MeshInstance2DComponent )
@@ -380,13 +345,13 @@ NC_COMPONENT_API( Constraints3DComponent )
 NC_COMPONENT_API( WindowComponent )
 {
     NC_PROPERTY( types::PropertyFlags::HIDDEN )
-    WinID source = INVALID_WIN_ID; // The window ID, from WindowService.
+    WinID source = INVALID_WIN_ID; // The window ID, from OperatingSystemService.
 
     NC_PROPERTY( types::PropertyFlags::HIDDEN )
     RID swapchain;
 
     NC_PROPERTY()
-    StringView title = "NCORE Engine";
+    StringView title = "NCORE framework";
 
     NC_PROPERTY()
     Vec2i resolution = Vec2i();

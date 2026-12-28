@@ -40,7 +40,7 @@
 #include <ncore_tools/resources/compiler_registry.h>
 #include <ncore_tools/resources/worker_protocol.h>
 
-#define TOOL_NAME       "NCORE Engine - Resource Compiler Tool"
+#define TOOL_NAME       "NCORE framework - Resource Compiler Tool"
 #define TOOL_SHORT_NAME "resourcec"
 
 namespace {

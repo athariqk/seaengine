@@ -16,8 +16,8 @@ namespace nc {
 
 class IGameWorld;
 class EventBus;
-class WindowService;
-class RenderService;
+class OperatingSystemService;
+class RenderDevice;
 class InputService;
 
 namespace cfg {
@@ -103,7 +103,7 @@ protected:
     AppContext _context; // Current application state.
     cfg::Log _log_cfg;
     uint32_t _splash;    // ID of a window that is shown for the duration of app init.
-    WindowService* _window = nullptr;
+    OperatingSystemService* _os = nullptr;
 
 private:
     CommandLineParser _parsed_args;
@@ -139,9 +139,8 @@ protected:
 
 protected:
     Ptr<IGameWorld> _game_world; // the current active game world.
-    EventBus* _events        = nullptr;
-    RenderService* _renderer = nullptr;
-    InputService* _input     = nullptr;
+    EventBus* _events    = nullptr;
+    InputService* _input = nullptr;
 };
 
 } // namespace nc
@@ -151,8 +150,9 @@ protected:
  */
 #define APP_RUN( app_object )                                                                                          \
     if (auto e = app_object.init(); NC_FAILED( e )) {                                                                  \
-        auto reason =                                                                                                  \
-            std::format( "Startup failed: {} ({})", nc::get_error_string( e ), nc::TypeDB::get()->get_enum_name( &e ) );      \
+        auto reason = std::format(                                                                                     \
+            "Startup failed: {} ({})", nc::get_error_string( e ), nc::TypeDB::get()->get_enum_name( &e )               \
+        );                                                                                                             \
         nc::log::print_error( reason.c_str() );                                                                        \
         nc::log::flush();                                                                                              \
         app_object.finish();                                                                                           \

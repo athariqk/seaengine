@@ -5,8 +5,8 @@
 
 #include <ncore/runtime/resources/shader.h>
 #include <ncore/runtime/scene.h>
+#include <ncore/services/render_device.h>
 #include <ncore/services/servicedb.h>
-#include <ncore/services/video/render_service.h>
 
 #include "service_helpers.h"
 
@@ -35,14 +35,14 @@ void Shader::on_loaded()
 
 RID Shader::install( AppContext& p_app_ctx )
 {
-    if (is_installed_alive( renderer, _installed_rid, _service_revision ))
+    if (is_installed_alive( _device, _installed_rid, _service_revision ))
         return _installed_rid;
 
     if (stages.empty())
         return _installed_rid;
 
-    RenderService* renderer_now = p_app_ctx.services.resolve<RenderService>();
-    if (!renderer_now)
+    RenderDevice* device = p_app_ctx.services.resolve<RenderDevice>();
+    if (!device)
         return _installed_rid;
 
     // The old handle belongs to a device that is gone; drop it without touching it.
@@ -54,21 +54,21 @@ RID Shader::install( AppContext& p_app_ctx )
     desc.params      = Span<const ShaderParamDesc>( unified_params.data(), unified_params.size() );
     desc.render_type = get_render_type();
 
-    RID rid = renderer_now->shader_program_create( desc );
+    RID rid = device->shader_program_create( desc );
     if (!rid.is_valid())
         return _installed_rid;
 
-    renderer = renderer_now;
-    set_installed( rid, renderer_now->get_device_revision() );
+    _device = device;
+    set_installed( rid, device->get_device_revision() );
     return _installed_rid;
 }
 
 void Shader::release()
 {
-    if (is_installed_alive( renderer, _installed_rid, _service_revision ))
-        renderer->free( _installed_rid );
+    if (is_installed_alive( _device, _installed_rid, _service_revision ))
+        _device->free( _installed_rid );
     _installed_rid = RID::INVALID;
-    renderer       = nullptr;
+    _device        = nullptr;
 }
 
 size_t Shader::get_size_bytes() const

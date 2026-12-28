@@ -11,7 +11,7 @@
 
 #include <ncore/filesystem/filesystem.h>
 #include <ncore/filesystem/path.h>
-#include <ncore/foundation/string.h>
+#include <ncore/string.h>
 
 namespace nc {
 

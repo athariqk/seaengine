@@ -16,7 +16,7 @@
 #include <cstdint>
 #include <filesystem>
 
-#include <ncore/foundation/collection.h>
+#include <ncore/collection.h>
 #include <ncore_tools/external/subprocess/subprocess.h>
 #include <ncore_tools/resources/worker_protocol.h>
 

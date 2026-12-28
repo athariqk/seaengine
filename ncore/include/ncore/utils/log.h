@@ -4,9 +4,9 @@
 #include <format>
 #include <functional>
 
-#include <ncore/foundation/collection.h>
-#include <ncore/foundation/string.h>
-#include <ncore/foundation/typedefs.h>
+#include <ncore/collection.h>
+#include <ncore/string.h>
+#include <ncore/typedefs.h>
 
 #ifndef NC_LOG_CHANNEL_NAME
 #define NC_LOG_CHANNEL_NAME "NCE"

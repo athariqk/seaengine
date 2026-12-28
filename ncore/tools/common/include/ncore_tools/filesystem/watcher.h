@@ -11,8 +11,8 @@
 #include <functional>
 #include <utility>
 
-#include <ncore/foundation/collection.h>
-#include <ncore/foundation/memory.h>
+#include <ncore/collection.h>
+#include <ncore/memory.h>
 
 #include <ncore_tools/export.h>
 

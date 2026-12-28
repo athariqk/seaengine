@@ -3,7 +3,7 @@
 // found in the top-level directory of this distribution.
 // File: typeinfo.cpp
 
-#include <ncore/foundation/memory.h>
+#include <ncore/memory.h>
 #include <ncore/types/typedb.h>
 
 namespace nc::types {
@@ -354,7 +354,7 @@ void RecordInfo::visit( void* instance, RecordVisitor* visitor, PropertyFlags fi
         }
 
         if (!f.has_accessors() || !visitor->writes_values()) {
-            // Reads use the backing storage: for accessor-backed fields the
+            // Reads use the backing _storage: for accessor-backed fields the
             // field is authoritative, so no temporary copy is needed.
             visit_field( f.get_void_ptr( instance ), &f, visitor, filter, static_cast<int>( depth + 1 ) );
             continue;

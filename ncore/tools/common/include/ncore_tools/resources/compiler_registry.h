@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/foundation/collection.h>
+#include <ncore/collection.h>
 #include <ncore/object/object_info.h>
 #include <ncore_tools/export.h>
 

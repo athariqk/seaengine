@@ -5,11 +5,11 @@
 
 #pragma once
 
-#include <ncore/services/io/resource.h>
+#include <ncore/io/resource.h>
 
 namespace nc {
 
-class RenderService;
+class RenderDevice;
 
 /**
  * @brief Image contains RGBA pixel data (CPU-only).
@@ -37,7 +37,7 @@ public:
 
 protected:
     /**
-     * @brief Replace the pixel byte storage without size validation.
+     * @brief Replace the pixel byte _storage without size validation.
      */
     void set_pixel_bytes( const void* p_pixels, size_t p_byte_size );
 
@@ -72,7 +72,7 @@ private:
 
     NC_PROPERTY() uint32_t _mip_count = 1;
 
-    RenderService* _renderer = nullptr;
+    RenderDevice* _device = nullptr;
 };
 
 } // namespace nc

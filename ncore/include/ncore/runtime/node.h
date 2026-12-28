@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/foundation/collection.h>
+#include <ncore/collection.h>
 #include <ncore/object/object_info.h>
 #include <ncore/runtime/ecs/ecs_component.h>
 #include <ncore/runtime/ecs/ecs_entity.h>

@@ -2,7 +2,9 @@
 
 #include <ncore/runtime/components.h>
 
+#include "components.h"
 #include "editor_components.h"
+#include "video_plugin.h"
 
 namespace sea::editor {
 
@@ -115,8 +117,11 @@ void EditorSelection::draw_gizmos( Editor& p_editor )
     if (!selected)
         return;
 
-    auto& scene   = p_editor.get_scene();
-    auto renderer = scene.get_app_ctx()->services.resolve<nc::RenderService>();
+    auto& scene      = p_editor.get_scene();
+    auto* rs         = scene.get_ecs().get_singleton_const_or_null<RenderState>();
+    auto* compositor = rs ? rs->compositor : nullptr;
+    if (!compositor)
+        return;
 
     auto* xform = selected->get_component_or_null<nc::Transform3DComponent>();
     if (!xform)
@@ -140,8 +145,8 @@ void EditorSelection::draw_gizmos( Editor& p_editor )
     if (!cam)
         return;
 
-    auto projection_mat = renderer->camera_get_perspective_proj( cam->source );
-    auto view_mat       = renderer->camera_get_transform( cam->source ).affine_inverse();
+    auto projection_mat = compositor->spatial().camera_get_perspective_proj( cam->source );
+    auto view_mat       = compositor->spatial().camera_get_transform( cam->source ).affine_inverse();
 
     auto* parent            = selected->get_parent();
     auto* parent_xform      = parent ? parent->get_component_or_null<nc::Transform3DComponent>() : nullptr;

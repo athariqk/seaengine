@@ -6,15 +6,57 @@
 #include <ncore/runtime/ecs/ecs_events.h>
 #include <ncore/runtime/resources/font.h>
 #include <ncore/runtime/scene.h>
-#include <ncore/services/io/input_service.h>
-#include <ncore/services/io/resource_loader.h>
-#include <ncore/services/video/render_service.h>
-#include <ncore/services/video/window_service.h>
+#include <ncore/services/input_service.h>
+#include <ncore/services/render_device.h>
+#include <ncore/services/resource_loader.h>
+#include <ncore/services/operating_system_service.h>
 
 #include <editor/backends/imgui/imgui_style.h>
 #include <editor/backends/imgui/imgui_utils.h>
+#include <components.h>
+#include <video_plugin.h>
 
 namespace sea::editor {
+
+namespace {
+
+nc::AppContext* app_ctx_of( nc::EcsIterState& it )
+{
+    auto g = it.world().get_singleton_const_or_null<nc::GlobalState>();
+    return g ? g->app_context : nullptr;
+}
+
+nc::OperatingSystemService* os_of( nc::EcsIterState& it )
+{
+    auto app = app_ctx_of( it );
+    return app ? app->services.resolve<nc::OperatingSystemService>() : nullptr;
+}
+
+nc::InputService* inputs_of( nc::EcsIterState& it )
+{
+    auto app = app_ctx_of( it );
+    return app ? app->services.resolve<nc::InputService>() : nullptr;
+}
+
+nc::ResourceLoader* resources_of( nc::EcsIterState& it )
+{
+    auto app = app_ctx_of( it );
+    return app ? app->services.resolve<nc::ResourceLoader>() : nullptr;
+}
+
+nc::RenderDevice* render_device_of( nc::EcsIterState& it )
+{
+    auto app = app_ctx_of( it );
+    return app ? app->services.resolve<nc::RenderDevice>() : nullptr;
+}
+
+Compositor* compositor_of( nc::EcsIterState& it )
+{
+    auto rs = it.world().get_singleton_const_or_null<RenderState>();
+    return rs ? rs->compositor : nullptr;
+}
+
+} // namespace
 
 void register_gui_plugin( nc::Scene& scene )
 {
@@ -26,9 +68,11 @@ void register_gui_plugin( nc::Scene& scene )
         .in( nc::EcsSystemPhase::INIT )
         .order( 10 )
         .run( [&scene]( nc::EcsIterState& it ) {
-            auto io    = it.world().get_singleton_const_or_null<nc::IoServices>();
-            auto vid   = it.world().get_singleton_const_or_null<nc::VideoServices>();
-            auto state = it.get_component_or_null<EditorGuiComponent>();
+            auto resources  = resources_of( it );
+            auto compositor = compositor_of( it );
+            auto state      = it.get_component_or_null<EditorGuiComponent>();
+            if (!resources || !compositor)
+                return;
 
             IMGUI_CHECKVERSION();
             state->imgui_ctx  = ImGui::CreateContext();
@@ -37,11 +81,11 @@ void register_gui_plugin( nc::Scene& scene )
             imgui_io.BackendFlags |= ImGuiBackendFlags_HasMouseCursors | ImGuiBackendFlags_RendererHasVtxOffset |
                                      ImGuiBackendFlags_RendererHasTextures;
             // Fonts live in assets/fonts/*.ttf.bin, so they can only be handed to
-            // ImGui from memory — the raw TTF no longer ships in the runtime tree.
+            // ImGui from memory - the raw TTF no longer ships in the runtime tree.
             // The buffer must come from IM_ALLOC: ImGui frees it with IM_FREE (free),
             // while Blob allocates through NcAllocator/mimalloc outside ASAN.
             auto load_font = [&]( const char* p_path ) -> ImFont* {
-                auto font = io->resources->load<nc::Font>( p_path );
+                auto font = resources->load<nc::Font>( p_path );
                 if (!font)
                     return nullptr;
                 auto bytes = font->get_data();
@@ -86,14 +130,14 @@ void register_gui_plugin( nc::Scene& scene )
                 col.z       = col.z <= 0.04045f ? col.z / 12.92f : pow( ( col.z + 0.055f ) / 1.055f, 2.4f );
             }
 
-            auto shader = io->resources->load<nc::MaterialShader>( "data/shaders/materials/editor_canvas.slang" );
-            state->canvas_item = vid->renderer->canvas_item_create();
+            auto shader = resources->load<nc::MaterialShader>( "data/shaders/materials/editor_canvas.slang" );
+            state->canvas_item = compositor->canvas().canvas_item_create();
             if (shader) {
                 // The material owns its GPU instance; the component keeps it alive.
                 state->canvas_material = nc::Ref<nc::Material>::create();
                 state->canvas_material->set_shader( shader );
                 NC_VERIFY( scene.get_app_ctx() );
-                vid->renderer->canvas_item_set_material(
+                compositor->canvas().canvas_item_set_material(
                     state->canvas_item, state->canvas_material->install( *scene.get_app_ctx() )
                 );
             }
@@ -103,8 +147,8 @@ void register_gui_plugin( nc::Scene& scene )
         .observer( "GuiPlugin_Cleanup" )
         .on<EditorGuiComponent>( nc::ecs::ON_REMOVE )
         .run( []( nc::EcsIterState& it ) {
-            auto vid   = it.world().get_singleton_const_or_null<nc::VideoServices>();
-            auto state = it.get_component_or_null<EditorGuiComponent>();
+            auto compositor = compositor_of( it );
+            auto state      = it.get_component_or_null<EditorGuiComponent>();
 
             // The editor plugin may have already nulled the current context
             // during its own cleanup, so make the GUI context current again
@@ -116,17 +160,17 @@ void register_gui_plugin( nc::Scene& scene )
 
             ImGuiPlatformIO& io = ImGui::GetPlatformIO();
             for (ImTextureData* tex : io.Textures) {
-                if (tex->BackendUserData) {
+                if (tex->BackendUserData && compositor) {
                     nc::RID rid( static_cast<uint64_t>( reinterpret_cast<uintptr_t>( tex->BackendUserData ) ) );
-                    vid->renderer->free( rid );
+                    compositor->free( rid );
                 }
                 tex->BackendUserData = nullptr;
                 tex->SetTexID( ImTextureID_Invalid );
                 tex->SetStatus( ImTextureStatus_Destroyed );
             }
 
-            if (state->canvas_item)
-                vid->renderer->free( state->canvas_item );
+            if (state->canvas_item && compositor)
+                compositor->free( state->canvas_item );
 
             state->canvas_material = nullptr;
 
@@ -143,21 +187,23 @@ void register_gui_plugin( nc::Scene& scene )
         .in( nc::EcsSystemPhase::PRE_FRAME )
         .with<EditorGuiComponent>()
         .run( []( nc::EcsIterState& it ) {
-            auto io  = it.world().get_singleton_const_or_null<nc::IoServices>();
-            auto vid = it.world().get_singleton_const_or_null<nc::VideoServices>();
+            auto inputs = inputs_of( it );
+            auto os     = os_of( it );
+            if (!inputs || !os)
+                return;
 
-            auto working_window = vid->window->get_main_window_id();
+            auto working_window = os->get_main_window_id();
 
             ImGuiIO& gio  = ImGui::GetIO();
             auto vp       = ImGui::GetMainViewport();
             gio.DeltaTime = static_cast<float>( it.delta_time() );
 
-            const bool accepting_events = !vid->window->window_get_relative_mouse_mode( working_window );
+            const bool accepting_events = !os->window_get_relative_mouse_mode( working_window );
             gio.SetAppAcceptingEvents( accepting_events );
 
             nc::Vec2f latest_mouse( gio.MousePos.x, gio.MousePos.y );
 
-            for (const auto& ev : io->inputs->get_events()) {
+            for (const auto& ev : inputs->get_events()) {
                 std::visit(
                     [&]( auto&& e ) {
                         using T = std::decay_t<decltype( e )>;
@@ -220,7 +266,7 @@ void register_gui_plugin( nc::Scene& scene )
                 if (wp != latest_mouse) {
                     const nc::Vec2f offset( wp.x - latest_mouse.x, wp.y - latest_mouse.y );
 
-                    vid->window->window_set_mouse_position( working_window, wp );
+                    os->window_set_mouse_position( working_window, wp );
 
                     // make the warped position the last queued one, then shift ImGui's history by
                     // the same offset so next frame's MouseDelta is the real motion, not the jump.
@@ -234,7 +280,7 @@ void register_gui_plugin( nc::Scene& scene )
                 }
             }
 
-            for (const auto& ev : vid->window->window_events()) {
+            for (const auto& ev : os->window_events()) {
                 if (auto focus = std::get_if<nc::WindowFocusEvent>( &ev )) {
                     gio.AddFocusEvent( focus->focused );
                 }
@@ -252,9 +298,9 @@ void register_gui_plugin( nc::Scene& scene )
             //}
             // !!!! HACKKKKK
             if (gio.WantTextInput) {
-                vid->window->window_text_input_start( working_window );
+                os->window_text_input_start( working_window );
             } else {
-                vid->window->window_text_input_stop( working_window );
+                os->window_text_input_stop( working_window );
             }
         } );
 
@@ -267,10 +313,12 @@ void register_gui_plugin( nc::Scene& scene )
         // viewport still reports WorkSize=1x1 and docking layouts bake 1px nodes.
         .order( -1000 )
         .each( []( nc::EcsIterState& it ) {
-            auto vid = it.world().get_singleton_const_or_null<nc::VideoServices>();
-            auto win = it.get_component_or_null<nc::WindowComponent>();
+            auto compositor = compositor_of( it );
+            auto win        = it.get_component_or_null<nc::WindowComponent>();
+            if (!compositor)
+                return;
 
-            nc::Vec2i size = vid->renderer->swapchain_get_size( win->swapchain );
+            nc::Vec2i size = compositor->swapchain_get_size( win->swapchain );
 
             ImGuiIO& io      = ImGui::GetIO();
             io.DisplaySize.x = static_cast<float>( size.x );
@@ -284,16 +332,22 @@ void register_gui_plugin( nc::Scene& scene )
         .with<nc::MainWindowTag, nc::WindowComponent>()
         .in( nc::EcsSystemPhase::POST_UPDATE )
         .each( []( nc::EcsIterState& it ) {
-            auto vid   = it.world().get_singleton_const_or_null<nc::VideoServices>();
-            auto state = it.world().get_singleton_const_or_null<EditorGuiComponent>();
+            auto os         = os_of( it );
+            auto compositor = compositor_of( it );
+            auto device     = render_device_of( it );
+            auto state      = it.world().get_singleton_const_or_null<EditorGuiComponent>();
+            if (!state)
+                return;
 
             ImGui::Render();
 
             auto wanted_cursor = state->cursor_map.at( ImGui::GetMouseCursor() );
-            vid->window->cursor_set_type( wanted_cursor );
+            if (os)
+                os->cursor_set_type( wanted_cursor );
 
             ImDrawData* dd = ImGui::GetDrawData();
-            if (!dd || dd->DisplaySize.x <= 0 || dd->DisplaySize.y <= 0 || !state->canvas_item) {
+            if (!dd || dd->DisplaySize.x <= 0 || dd->DisplaySize.y <= 0 || !state->canvas_item || !compositor ||
+                !device) {
                 NC_LOG_TRACE_C(
                     nc::log::GRAPHICS, "GuiPlugin_EndFrame: skip (dd={} disp={:.0f}x{:.0f}", static_cast<void*>( dd ),
                     dd ? dd->DisplaySize.x : 0, dd ? dd->DisplaySize.y : 0
@@ -305,7 +359,7 @@ void register_gui_plugin( nc::Scene& scene )
                 dd->TotalVtxCount
             );
 
-            auto handle_tex = [vid]( ImTextureData* tex ) {
+            auto handle_tex = [compositor, device]( ImTextureData* tex ) {
                 switch (tex->Status) {
                     case ImTextureStatus_WantCreate: {
                         NC_ASSERT_MSG( tex->Format == ImTextureFormat_RGBA32, "ImGui Alpha8 textures are unsupported" );
@@ -323,7 +377,7 @@ void register_gui_plugin( nc::Scene& scene )
                         desc.updatable  = true;
                         desc.debug_name = "imgui_texture";
 
-                        nc::RID rid = vid->renderer->texture_2d_create( desc );
+                        nc::RID rid = device->texture_2d_create( desc );
                         tex->SetTexID( reinterpret_cast<ImTextureID>( static_cast<uintptr_t>( rid.value ) ) );
                         tex->BackendUserData = reinterpret_cast<void*>( static_cast<uintptr_t>( rid.value ) );
                         tex->SetStatus( ImTextureStatus_OK );
@@ -331,7 +385,7 @@ void register_gui_plugin( nc::Scene& scene )
                     }
                     case ImTextureStatus_WantDestroy: {
                         nc::RID rid( reinterpret_cast<uintptr_t>( tex->BackendUserData ) );
-                        vid->renderer->free( rid );
+                        compositor->free( rid );
                         tex->BackendUserData = nullptr;
                         tex->SetTexID( ImTextureID_Invalid );
                         tex->SetStatus( ImTextureStatus_Destroyed );
@@ -340,16 +394,17 @@ void register_gui_plugin( nc::Scene& scene )
                     case ImTextureStatus_WantUpdates: {
                         nc::RID rid( reinterpret_cast<uintptr_t>( tex->BackendUserData ) );
                         const auto pitch = static_cast<uint32_t>( tex->GetPitch() );
+                        auto* gfx = device->get_graphics_api();
                         if (tex->Updates.Size > 0) {
                             for (int r = 0; r < tex->Updates.Size; ++r) {
                                 const ImTextureRect& rect = tex->Updates[r];
-                                vid->renderer->texture_data_update(
+                                gfx->texture_data_update(
                                     rid, rect.x, rect.y, rect.w, rect.h, pitch, tex->GetPixelsAt( rect.x, rect.y )
                                 );
                             }
                         } else if (tex->UpdateRect.w > 0 && tex->UpdateRect.h > 0) {
                             const ImTextureRect& rect = tex->UpdateRect;
-                            vid->renderer->texture_data_update(
+                            gfx->texture_data_update(
                                 rid, rect.x, rect.y, rect.w, rect.h, pitch, tex->GetPixelsAt( rect.x, rect.y )
                             );
                         }
@@ -413,7 +468,7 @@ void register_gui_plugin( nc::Scene& scene )
                     nc::RID tex_id = reinterpret_cast<uintptr_t>( cmd.GetTexID() );
                     // Push a new draw of canvas primitive with its own texture override. The
                     // incrementing z-order preserves ImGui's back-to-front draw order.
-                    vid->renderer->canvas_item_draw(
+                    compositor->canvas().canvas_item_draw(
                         state->canvas_item, { vtx, vert_count },
                         { reinterpret_cast<const uint32_t*>( idx ), idx_count }, tex_id, clip_rect, z_order++
                     );

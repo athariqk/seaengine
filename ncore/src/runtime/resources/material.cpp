@@ -7,13 +7,11 @@
 
 #include <ncore/runtime/resources/material.h>
 #include <ncore/runtime/scene.h>
+#include <ncore/services/render_device.h>
 #include <ncore/services/servicedb.h>
-#include <ncore/services/video/render_service.h>
 #include <ncore/utils/log.h>
 
 #include "service_helpers.h"
-
-#include <services/video/renderer/render_storage.h>
 
 namespace nc {
 
@@ -36,12 +34,12 @@ RID Material::install( AppContext& p_app_ctx )
     if (!shader_rid)
         return _installed_rid;
 
-    RenderService* renderer_now = p_app_ctx.services.resolve<RenderService>();
-    if (!renderer_now)
+    RenderDevice* device = p_app_ctx.services.resolve<RenderDevice>();
+    if (!device)
         return _installed_rid;
 
-    const bool needs_rebuild = !is_installed_alive( renderer, _installed_rid, _service_revision ) ||
-                               renderer != renderer_now || shader->get_revision() != shader_revision;
+    const bool needs_rebuild = !is_installed_alive( _device, _installed_rid, _service_revision ) || _device != device ||
+                               shader->get_revision() != shader_revision;
 
     if (needs_rebuild) {
         release();
@@ -53,15 +51,15 @@ RID Material::install( AppContext& p_app_ctx )
         desc.state             = shader->get_state();
         desc.state.fill_mode   = draw_mode;
 
-        _installed_rid = renderer_now->material_create( desc );
+        _installed_rid = device->material_create( desc );
         if (!_installed_rid)
             return _installed_rid;
 
-        renderer        = renderer_now;
+        _device         = device;
         shader_revision = shader->get_revision();
         param_dirty     = true;
         texture_dirty   = true;
-        set_installed( _installed_rid, renderer_now->get_device_revision() );
+        set_installed( _installed_rid, device->get_device_revision() );
 
         NC_LOG_DEBUG_C(
             log::GRAPHICS, "Material '{}' installed: rid={} shader_rid={} param_buffer={} cause={}",
@@ -80,16 +78,14 @@ RID Material::install( AppContext& p_app_ctx )
             const uint32_t count = static_cast<uint32_t>( std::min<size_t>( param.value.count(), param.array_size ) );
             const auto element_size = static_cast<uint32_t>( param.element_type->size );
             if (count <= 1) {
-                renderer_now->material_set_data(
-                    _installed_rid, param.offset, param.value.view().get_ptr(), element_size
-                );
+                device->material_set_data( _installed_rid, param.offset, param.value.view().get_ptr(), element_size );
                 continue;
             }
 
             // Write element-by-element: the GPU stride may be padded out (std140),
             // so the packed CPU array cannot be uploaded in one memcpy.
             for (uint32_t i = 0; i < count; ++i) {
-                renderer_now->material_set_data(
+                device->material_set_data(
                     _installed_rid, param.offset + i * param.stride, param.value.element_ptr( i ), element_size
                 );
             }
@@ -97,9 +93,9 @@ RID Material::install( AppContext& p_app_ctx )
         }
 
         if (!param.texture_rid || param.texture_rid == param.bound_texture_rid)
-            continue; // the _renderer keeps its fallback texture bound
+            continue; // the renderer keeps its fallback texture bound
 
-        renderer_now->material_set_texture( _installed_rid, param.name, param.texture_rid );
+        device->material_set_texture( _installed_rid, param.name, param.texture_rid );
         param.bound_texture_rid = param.texture_rid;
     }
 
@@ -219,8 +215,8 @@ void Material::set_draw_mode( gfx::FillMode p_mode )
         return;
 
     draw_mode = p_mode;
-    if (_installed_rid && renderer)
-        renderer->material_set_draw_mode( _installed_rid, draw_mode );
+    if (_installed_rid && _device)
+        _device->material_set_draw_mode( _installed_rid, draw_mode );
 }
 
 gfx::FillMode Material::get_draw_mode() const
@@ -264,7 +260,7 @@ void Material::rebuild_layout()
     uint32_t block_size = 0;
     uint32_t field_end  = 0;
 
-    for (const auto& desc : shader->get_param_set( RenderStorage::BINDING_SET_MATERIAL )) {
+    for (const auto& desc : shader->get_param_set( RenderDevice::BINDING_SET_MATERIAL )) {
         if (desc.resource_type == gfx::ResourceType::CONSTANT_BUFFER) {
             block_size = std::max( block_size, static_cast<uint32_t>( desc.total_size_bytes ) );
 
@@ -312,7 +308,7 @@ void Material::rebuild_layout()
             continue;
         }
 
-        // Samplers and the rest of the binding are _renderer-owned: there is no
+        // Samplers and the rest of the binding are renderer-owned: there is no
         // user-settable value behind them.
         if (!is_texture_param( desc.resource_type ))
             continue;
@@ -337,11 +333,11 @@ void Material::rebuild_layout()
 
 void Material::release()
 {
-    if (is_installed_alive( renderer, _installed_rid, _service_revision ))
-        renderer->free( _installed_rid );
+    if (is_installed_alive( _device, _installed_rid, _service_revision ))
+        _device->free( _installed_rid );
 
     _installed_rid  = RID::INVALID;
-    renderer        = nullptr;
+    _device         = nullptr;
     shader_revision = 0;
     param_dirty     = param_buffer_size > 0;
     texture_dirty   = true;

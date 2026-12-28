@@ -5,8 +5,9 @@
 
 #pragma once
 
+#include <ncore/graphics/gfx_interface.h>
 #include <ncore/runtime/scene.h>
-#include <ncore/services/video/render_service.h>
+#include <ncore/services/render_device.h>
 #include <ncore/structs/rid.h>
 
 #include "wave_cascade_params.h"
@@ -14,8 +15,6 @@
 namespace nc {
 struct ResourceContext;
 }
-
-namespace sea {
 
 /**
  * GPU wave spectra + Stockham FFT pipeline (port of 2Retr0/GodotOceanWaves).
@@ -34,7 +33,7 @@ public:
     static constexpr uint32_t NUM_SPECTRA      = 4;
     static constexpr uint32_t DEFAULT_MAP_SIZE = 256;
 
-    static constexpr uint32_t WAVE_GEN_TS_SLOT       = GfxInterface::MAX_TIMESTAMP_SLOTS - 1;
+    static constexpr uint32_t WAVE_GEN_TS_SLOT       = nc::GfxInterface::MAX_TIMESTAMP_SLOTS - 1;
     static constexpr uint32_t WAVE_MODULATE_TS_SLOT  = WAVE_GEN_TS_SLOT - 1;
     static constexpr uint32_t WAVE_FF1_TS_SLOT       = WAVE_MODULATE_TS_SLOT - 1;
     static constexpr uint32_t WAVE_TRANSPOSE_TS_SLOT = WAVE_FF1_TS_SLOT - 1;
@@ -47,10 +46,10 @@ public:
     WaveGenerator( const WaveGenerator& )            = delete;
     WaveGenerator& operator=( const WaveGenerator& ) = delete;
 
-    void init_gpu( nc::RenderService& p_renderer, nc::Scene& p_scene, uint32_t p_map_size, uint32_t p_num_cascades );
-    void shutdown( nc::RenderService& p_renderer );
-    void update( nc::RenderService& p_renderer, float p_delta, nc::Span<WaveCascadeParams> p_cascades );
-    void flush( nc::RenderService& p_renderer );
+    void init_gpu( nc::RenderDevice& p_device, nc::Scene& p_scene, uint32_t p_map_size, uint32_t p_num_cascades );
+    void shutdown( nc::RenderDevice& p_device );
+    void update( nc::RenderDevice& p_device, float p_delta, nc::Span<WaveCascadeParams> p_cascades );
+    void flush( nc::RenderDevice& p_device );
 
     bool get_initialized() const
     {
@@ -78,11 +77,11 @@ public:
     static float jonswap_peak_angular_frequency( float wind_speed, float fetch_meters );
 
 private:
-    void create_resources( nc::RenderService& renderer );
-    void create_pipelines( nc::RenderService& renderer, nc::Scene& p_scene );
-    void destroy_resources( nc::RenderService& renderer );
-    void dispatch_cascade( nc::RenderService& renderer, uint32_t cascade_index, nc::Span<WaveCascadeParams> cascades );
-    void write_cb( nc::RenderService& renderer, nc::RID buffer, const void* data, size_t size );
+    void create_resources( nc::RenderDevice& p_device );
+    void create_pipelines( nc::RenderDevice& p_device, nc::Scene& p_scene );
+    void destroy_resources( nc::RenderDevice& p_device );
+    void dispatch_cascade( nc::RenderDevice& p_device, uint32_t cascade_index, nc::Span<WaveCascadeParams> cascades );
+    void write_cb( nc::RenderDevice& p_device, nc::RID buffer, const void* data, size_t size );
 
     static constexpr const char* PUSH_CONSTANT_VARNAME = "g_Input";
 
@@ -114,5 +113,3 @@ private:
     uint32_t pass_cascade_count      = 0;
     uint32_t pass_remaining          = 0;
 };
-
-} // namespace sea

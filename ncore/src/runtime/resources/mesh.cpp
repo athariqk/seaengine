@@ -3,10 +3,11 @@
 // found in the top-level directory of this distribution.
 // File: mesh.cpp
 
+#include <ncore/graphics/vertex_format.h>
 #include <ncore/runtime/resources/mesh.h>
 #include <ncore/runtime/scene.h>
+#include <ncore/services/render_device.h>
 #include <ncore/services/servicedb.h>
-#include <ncore/services/video/render_service.h>
 
 #include "service_helpers.h"
 
@@ -89,11 +90,11 @@ size_t Mesh::get_size_bytes() const
 
 RID Mesh::install( AppContext& p_app_ctx )
 {
-    if (is_installed_alive( _renderer, _installed_rid, _service_revision ))
+    if (is_installed_alive( _device, _installed_rid, _service_revision ))
         return _installed_rid;
 
-    RenderService* renderer_now = p_app_ctx.services.resolve<RenderService>();
-    if (!renderer_now || _desc.vertices.empty() || _desc.indices.empty() || _desc.vertex_stride == 0)
+    RenderDevice* device = p_app_ctx.services.resolve<RenderDevice>();
+    if (!device || _desc.vertices.empty() || _desc.indices.empty() || _desc.vertex_stride == 0)
         return _installed_rid;
 
     release();
@@ -104,21 +105,21 @@ RID Mesh::install( AppContext& p_app_ctx )
     upload.vertex_stride = _desc.vertex_stride;
     upload.layers        = Span<const MeshLayerDesc>( _desc.layers, _desc.layer_count );
 
-    RID rid = renderer_now->mesh_create( upload );
+    RID rid = device->mesh_create( upload );
     if (!rid.is_valid())
         return _installed_rid;
 
-    _renderer = renderer_now;
-    set_installed( rid, renderer_now->get_device_revision() );
+    _device = device;
+    set_installed( rid, device->get_device_revision() );
     return _installed_rid;
 }
 
 void Mesh::release()
 {
-    if (is_installed_alive( _renderer, _installed_rid, _service_revision ))
-        _renderer->free( _installed_rid );
+    if (is_installed_alive( _device, _installed_rid, _service_revision ))
+        _device->free( _installed_rid );
     _installed_rid = RID::INVALID;
-    _renderer      = nullptr;
+    _device        = nullptr;
 }
 
 Span<const MeshLayerDesc> Mesh::get_layers() const

@@ -9,7 +9,7 @@
 # of truth and the trailing // comment on each enumerator is its message.
 #
 # Inputs (passed with -D):
-#   ERRORS_HEADER  path to ncore/include/ncore/foundation/errors.h
+#   ERRORS_HEADER  path to ncore/include/ncore/errors.h
 #   OUTPUT_FILE    generated .cpp path
 
 if(NOT DEFINED ERRORS_HEADER OR NOT DEFINED OUTPUT_FILE)
@@ -90,7 +90,7 @@ string(APPEND content
 string(APPEND content
        "// found in the top-level directory of this distribution.\n")
 string(APPEND content "// File: errors.gen.cpp\n\n")
-string(APPEND content "#include <ncore/foundation/errors.h>\n\n")
+string(APPEND content "#include <ncore/errors.h>\n\n")
 string(APPEND content "namespace nc {\n\n")
 string(APPEND content "StringView NCAPI get_error_string( Error p_error )\n{\n")
 string(APPEND content "    switch (p_error) {\n")

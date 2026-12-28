@@ -7,7 +7,7 @@
 
 #include <functional>
 
-#include <ncore/foundation/collection.h>
+#include <ncore/collection.h>
 #include <ncore/game_world.h>
 #include <ncore/runtime/ecs/ecs_component.h>
 #include <ncore/runtime/ecs/ecs_world.h>

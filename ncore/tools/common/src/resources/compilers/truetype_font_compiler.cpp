@@ -8,7 +8,7 @@
 #include <system_error>
 
 #include <ncore/runtime/resources/font.h>
-#include <ncore/services/io/resource_header.h>
+#include <ncore/io/resource_header.h>
 #include <ncore/utils/log.h>
 #include <ncore_tools/resources/compiler_context.h>
 #include <ncore_tools/resources/compilers/truetype_font_compiler.h>

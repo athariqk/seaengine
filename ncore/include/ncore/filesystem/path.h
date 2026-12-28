@@ -9,8 +9,8 @@
 #include <format>
 #include <optional>
 
-#include "../foundation/collection.h"
-#include "../foundation/errors.h"
+#include "../collection.h"
+#include "../errors.h"
 
 namespace nc::fs {
 
@@ -35,7 +35,7 @@ public:
     enum class Scheme : uint8_t {
         NONE = 0, // invalid / empty
         DATA,     // data/  persisted game data
-        USER,     // user/  per-user writable storage
+        USER,     // user/  per-user writable _storage
     };
 
 public:

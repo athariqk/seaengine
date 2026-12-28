@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "../foundation/errors.h"
+#include "../errors.h"
 #include "../object/reference.h"
 #include "path.h"
 

@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "../foundation/typedefs.h"
+#include "../typedefs.h"
 #include "vector.h"
 
 namespace nc {
@@ -19,7 +19,7 @@ struct NCAPI Mat3f {
     NC_PROPERTY() Vec3f col2;
 
     Mat3f() = default;
-    Mat3f( Vec3f pcol0, Vec3f pcol1, Vec3f pcol2 ) : col0( pcol0 ), col1( pcol1 ), col2( pcol2 ) {}
+    Mat3f( Vec3f p_col0, Vec3f p_col1, Vec3f p_col2 ) : col0( p_col0 ), col1( p_col1 ), col2( p_col2 ) {}
 
     static Mat3f identity();
 

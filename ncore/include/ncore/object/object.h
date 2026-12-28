@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include <ncore/foundation/typedefs.h>
+#include <ncore/typedefs.h>
 
 #include "../types/typedb.h"
 

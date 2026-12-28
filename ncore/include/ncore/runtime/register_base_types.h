@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/foundation/typedefs.h>
+#include <ncore/typedefs.h>
 
 namespace nc {
 

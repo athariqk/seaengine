@@ -51,7 +51,7 @@ struct MaterialParam {
     // array of values; for TEXTURE parameters it is the staged RID.
     TypedVar value;
     RID texture_rid       = RID::INVALID; // TEXTURE: RID staged by set_param()
-    RID bound_texture_rid = RID::INVALID; // last RID handed to the _renderer
+    RID bound_texture_rid = RID::INVALID; // last RID handed to the renderer
 
     bool is_texture() const noexcept
     {
@@ -160,7 +160,7 @@ private:
     bool param_dirty           = false;
     bool texture_dirty         = false;
 
-    RenderService* renderer  = nullptr;
+    RenderDevice* _device  = nullptr;
     uint32_t shader_revision = 0;
     uint32_t layout_revision = 0;
 };

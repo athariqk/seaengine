@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/foundation/memory.h>
+#include <ncore/memory.h>
 #include <ncore/types/typeinfo.h>
 
 #include "editor_panel.h"

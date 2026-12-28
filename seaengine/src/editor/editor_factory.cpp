@@ -2,8 +2,9 @@
 
 #include <ncore/app_context.h>
 #include <ncore/runtime/scene.h>
-#include <ncore/services/video/render_service.h>
+#include <ncore/services/render_device.h>
 #include <ncore/structs/quaternion.h>
+#include <ncore/structs/rect.h>
 #include <ncore/structs/vector.h>
 
 #include "editor.h"
@@ -57,8 +58,8 @@ nc::Ptr<Editor> create_editor( nc::Scene& p_scene )
     if (!app)
         return nullptr;
 
-    auto* renderer = app->services.resolve<nc::RenderService>();
-    if (!renderer)
+    auto* render_device = app->services.resolve<nc::RenderDevice>();
+    if (!render_device)
         return nullptr;
 
     auto editor = std::make_unique<Editor>( p_scene );

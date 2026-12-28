@@ -43,12 +43,12 @@
 #include <SDL3/SDL_video.h>
 
 // === Engine core ===
-#include "ncore/foundation/collection.h"
-#include "ncore/foundation/errors.h"
-#include "ncore/foundation/memory.h"
-#include "ncore/foundation/random.h"
-#include "ncore/foundation/string.h"
-#include "ncore/foundation/typedefs.h"
+#include "ncore/collection.h"
+#include "ncore/errors.h"
+#include "ncore/memory.h"
+#include "ncore/random.h"
+#include "ncore/string.h"
+#include "ncore/typedefs.h"
 #include "ncore/structs/vector.h"
 #include "ncore/types/typeinfo.h"
 #include "ncore/types/types.h"

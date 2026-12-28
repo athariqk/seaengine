@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/foundation/errors.h>
+#include <ncore/errors.h>
 #include <ncore/object/object_info.h>
 
 namespace nc {

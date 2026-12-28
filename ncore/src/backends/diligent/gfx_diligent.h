@@ -11,7 +11,7 @@
 #include <ScopedQueryHelper.hpp>
 #include <Texture.h>
 
-#include <ncore/services/video/gfx_interface.h>
+#include <ncore/graphics/gfx_interface.h>
 
 namespace nc {
 
@@ -135,8 +135,8 @@ public:
 
 private:
     // shader_create is called once per material from get_pso_key with the same
-    // precompiled bytecode — dedup so materials (and their texture variants) share
-    // IShader objects, which in turn lets pso_cache share whole PSOs.
+    // precompiled bytecode — dedup so _materials (and their texture variants) share
+    // IShader objects, which in turn lets _pso_cache share whole PSOs.
     // shader_use_counts tracks the ownership count so releasing one program does
     // not destroy a shader stage still referenced by another (e.g. hot reload).
     struct ShaderBcKey {

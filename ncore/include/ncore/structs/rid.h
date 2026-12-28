@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/foundation/typedefs.h>
+#include <ncore/typedefs.h>
 
 #include "../types/typedb.h"
 
@@ -72,7 +72,7 @@ struct NCAPI RID {
 // ---------------------------------------------------------------------------
 
 namespace detail {
-extern uint32_t next_rid_sequence() noexcept;
+NCAPI uint32_t next_rid_sequence() noexcept;
 } // namespace detail
 
 /**
@@ -84,7 +84,7 @@ extern uint32_t next_rid_sequence() noexcept;
  * destructor of T when releasing it. Generated RIDs are guaranteed to be
  * unique process-wide.
  *
- * The internal allocator/storage is backed by a PagedAllocator.
+ * The internal allocator/_storage is backed by a PagedAllocator.
  */
 template<typename T>
 class RIDPool {

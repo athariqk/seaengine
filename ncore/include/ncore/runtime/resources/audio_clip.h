@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/services/io/resource.h>
+#include <ncore/io/resource.h>
 
 namespace nc {
 

@@ -1,6 +1,6 @@
 ---
 name: EngineRefactorAgent
-description: "Use when refactoring ncore engine code or the seaengine app/editor, changing engine APIs, or restructuring modules without changing behavior."
+description: "Use when refactoring ncore framework code or the seaengine app/editor, changing engine APIs, or restructuring modules without changing behavior."
 tools: [read, search, edit, execute]
 argument-hint: "Describe the refactor goal, target modules, and compatibility constraints"
 user-invocable: true
@@ -27,8 +27,8 @@ Primary references:
 ## Hard Constraints
 - Do not edit `build/` or vendored `external/` trees (`ncore/external/**`, `seaengine/external/**`).
 - `ncore` must not include or link `seaengine`.
-- `ncore/services/**` must not include `ncore/runtime/**` (exception: offline asset compilers in
-  `services/io/asset_compiler.h`).
+- `ncore/services/**` must not include `ncore/runtime/**` (no exceptions; offline asset compilers
+  live under `ncore/tools/`).
 - Do not introduce game-specific behavior into engine modules.
 - No large cross-cutting rewrites without an incremental migration path.
 - No `NCAPI` on template classes.

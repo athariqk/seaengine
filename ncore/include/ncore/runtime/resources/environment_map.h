@@ -5,13 +5,13 @@
 
 #pragma once
 
-#include <ncore/foundation/collection.h>
-#include <ncore/services/io/resource.h>
+#include <ncore/collection.h>
+#include <ncore/io/resource.h>
 #include <ncore/structs/vector.h>
 
 namespace nc {
 
-class RenderService;
+class RenderDevice;
 
 /**
  * @brief EnvironmentMap holds a pre-processed HDR environment.
@@ -77,7 +77,7 @@ private:
     NC_PROPERTY() Blob irradiance_sh;
 
     RID prefiltered_rid     = RID::INVALID;
-    RenderService* renderer = nullptr;
+    RenderDevice* _device = nullptr;
 };
 
 } // namespace nc

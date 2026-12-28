@@ -139,7 +139,7 @@ Negative / costs:
   `shaders/compute/water_common.slang` and `shaders/materials/environment_common.slang` are
   include-only and sidecar-less.
 - `ncore/tools/resource_compiler/` (`ncore-resourcec`), `ncore/tools/resource_server/`
-  (`ncore-resourced`), and `seaengine/src/editor/io/asset_pipeline.*`.
+  (`ncore-resourced`), and `seaengine/src/editor/io/resource_pipeline.*`.
 
 Verification performed (2026-12-22):
 

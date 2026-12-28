@@ -2,10 +2,10 @@
 
 #include <imgui.h>
 
-#include <ncore/foundation/collection.h>
+#include <ncore/collection.h>
 #include <ncore/runtime/ecs/ecs_component.h>
 #include <ncore/runtime/resources/material.h>
-#include <ncore/services/video/window/window_types.h>
+#include <ncore/os/window_types.h>
 #include <ncore/structs/rid.h>
 
 namespace nc {

@@ -21,7 +21,6 @@ namespace nc {
 class EcsWorld;
 class InputService;
 class Node;
-class RenderService;
 class ResourceLoader;
 class Scene;
 struct TimeComponent;
@@ -111,9 +110,9 @@ public:
     /**
      * @brief Release panel GPU state and stop the import worker.
      *
-     * Must run while the renderer and scene are still alive.
+     * Must run while the scene and render device are still alive.
      */
-    void shutdown( nc::RenderService& renderer );
+    void shutdown();
 
     nc::Scene& get_scene() const
     {

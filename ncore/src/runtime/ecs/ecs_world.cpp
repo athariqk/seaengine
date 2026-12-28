@@ -9,12 +9,12 @@
 #include <flecs.h>
 #include <flecs/addons/pipeline.h>
 
-#include <ncore/foundation/collection.h>
-#include <ncore/foundation/memory.h>
+#include <ncore/collection.h>
+#include <ncore/memory.h>
 #include <ncore/runtime/ecs/ecs_entity.h>
 #include <ncore/runtime/ecs/ecs_world.h>
 #include <ncore/utils/log.h>
-#include <utils/profiler.h>
+#include <ncore/utils/profiler.h>
 
 #if defined( NCORE_ENABLE_TRACY )
 #include <tracy/TracyC.h>

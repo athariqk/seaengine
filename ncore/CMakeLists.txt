@@ -1,4 +1,4 @@
-# NCORE engine library TODO: separate into dedicated project in the future
+# NCORE framework library TODO: separate into dedicated project in the future
 
 # option(BUILD_SHARED_LIBS "Build using shared libraries" ON)
 
@@ -6,7 +6,7 @@ add_library(ncore SHARED)
 
 string(TOLOWER "${CMAKE_BUILD_TYPE}" NCORE_BUILD_NAME)
 
-set(NCORE_NAME "NCORE Engine")
+set(NCORE_NAME "NCORE framework")
 set(NCORE_SHORT_NAME "ncore")
 
 set(NCORE_VERSION_MAJOR 0)
@@ -90,15 +90,15 @@ file(MAKE_DIRECTORY ${GENERATED_FILES_DIR})
 configure_file("misc/version.h.in" "${GENERATED_FILES_DIR}/version.h")
 
 # Error to message strings, generated from the Error enum in errors.h
-set(NCORE_ERRORS_CPP "${GENERATED_FILES_DIR}/ncore/foundation/errors.gen.cpp")
+set(NCORE_ERRORS_CPP "${GENERATED_FILES_DIR}/ncore/errors.gen.cpp")
 add_custom_command(
   OUTPUT "${NCORE_ERRORS_CPP}"
   COMMAND
     "${CMAKE_COMMAND}"
-    "-DERRORS_HEADER=${CMAKE_CURRENT_SOURCE_DIR}/include/ncore/foundation/errors.h"
+    "-DERRORS_HEADER=${CMAKE_CURRENT_SOURCE_DIR}/include/ncore/errors.h"
     "-DOUTPUT_FILE=${NCORE_ERRORS_CPP}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateErrorStrings.cmake"
-  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/ncore/foundation/errors.h"
+  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/ncore/errors.h"
           "${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateErrorStrings.cmake"
   COMMENT "Generating errors.gen.cpp"
   VERBATIM)
@@ -128,7 +128,7 @@ generate_headers_reflection(ncore FLAGS_FROM "ncore/" IGNORE "ncore.hpp")
 
 # Embeddable resources build
 add_resbuild(ncore
-  PATHS misc include/shaders
+  PATHS misc include/ncore/shaders
   OUTDIR "${GENERATED_FILES_DIR}"
   OUTPUTS_VAR NCORE_RESBUILD_OUTPUTS)
 add_dependencies(ncore ncore_resbuild)

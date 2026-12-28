@@ -9,8 +9,8 @@
 #include <optional>
 
 #include <ncore/filesystem/path.h>
-#include <ncore/foundation/collection.h>
-#include <ncore/foundation/errors.h>
+#include <ncore/collection.h>
+#include <ncore/errors.h>
 #include <ncore/object/object_info.h>
 #include <ncore/types/variant.h>
 #include <ncore_tools/export.h>

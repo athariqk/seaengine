@@ -5,13 +5,13 @@
 
 #pragma once
 
-#include <ncore/services/io/resource.h>
-#include <ncore/services/video/renderer/material_desc.h>
-#include <ncore/services/video/renderer/shader_program_desc.h>
+#include <ncore/io/resource.h>
+#include <ncore/graphics/material_desc.h>
+#include <ncore/graphics/shader_program_desc.h>
 
 namespace nc {
 
-class RenderService;
+class RenderDevice;
 
 /**
  * @brief Shader resource represents compiled GPU program(s)
@@ -96,7 +96,7 @@ protected:
     HashMap<gfx::BindingSet, Span<const ShaderParamDesc>> param_set_lookup;
     HashMap<StringView, size_t> param_name_lookup;
 
-    RenderService* renderer = nullptr;
+    RenderDevice* _device = nullptr;
 };
 
 // --------------------------------------------------------------------------------------

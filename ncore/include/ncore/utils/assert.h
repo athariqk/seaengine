@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ncore/foundation/typedefs.h>
+#include <ncore/typedefs.h>
 
 #if defined( _MSC_VER )
 #define NC_DEBUGBREAK() __debugbreak()

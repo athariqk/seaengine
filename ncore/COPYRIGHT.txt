@@ -1,5 +1,5 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Comment: Attributes all third party libraries and code that the NCORE Engine use.
+Comment: Attributes all third party libraries and code that the NCORE framework use.
 
 Files:
 	external/flecs/*

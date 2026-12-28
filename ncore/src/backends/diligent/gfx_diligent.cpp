@@ -13,7 +13,7 @@
 #include <cstring>
 
 #include <ncore/utils/log.h>
-#include <utils/profiler.h>
+#include <ncore/utils/profiler.h>
 
 #include "diligent_allocator.h"
 #include "diligent_type_helpers.h"
@@ -406,7 +406,7 @@ void DiligentGfxImpl::swapchain_destroy( RID target )
 RID DiligentGfxImpl::shader_create( const gfx::ShaderCreateDesc& desc )
 {
     // FNV-1a over the bytecode words; identical precompiled SPIR-V requested from
-    // multiple materials returns one shared RID (see shader_bytecode_cache).
+    // multiple _materials returns one shared RID (see shader_bytecode_cache).
     uint64_t h = 0xcbf29ce484222325ull;
     for (uint32_t word : desc.bytecode) {
         h ^= static_cast<uint64_t>( word );

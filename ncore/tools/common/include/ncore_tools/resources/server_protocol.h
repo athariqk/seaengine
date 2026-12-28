@@ -21,9 +21,9 @@
 #include <cstdint>
 #include <cstring>
 
-#include <ncore/foundation/collection.h>
-#include <ncore/foundation/errors.h>
-#include <ncore/foundation/string.h>
+#include <ncore/collection.h>
+#include <ncore/errors.h>
+#include <ncore/string.h>
 
 namespace nc::tools {
 

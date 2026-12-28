@@ -4,9 +4,9 @@
 
 #pragma once
 
-#include <ncore/foundation/collection.h>
-#include <ncore/foundation/string.h>
-#include <ncore/foundation/typedefs.h>
+#include <ncore/collection.h>
+#include <ncore/string.h>
+#include <ncore/typedefs.h>
 
 namespace nc {
 

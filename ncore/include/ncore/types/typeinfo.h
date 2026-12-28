@@ -7,8 +7,8 @@
 
 #include <cstddef>
 
-#include <ncore/foundation/collection.h>
-#include <ncore/foundation/typedefs.h>
+#include <ncore/collection.h>
+#include <ncore/typedefs.h>
 
 #include "types.h"
 
@@ -78,7 +78,7 @@ struct TTypeInfo : public TypeInfo {
 /**
  * @brief Erased write operation for an accessor-backed field.
  *
- * A null FieldInfo::ops means the field is plain storage. A non-null ops with a
+ * A null FieldInfo::ops means the field is plain _storage. A non-null ops with a
  * null write is a getter-only (read-only) property: the value is still
  * materialized for readers, but no setter is invoked.
  */
@@ -148,7 +148,7 @@ struct NCAPI FieldInfo {
 /**
  * @brief Materializes an accessor-backed field for a write.
  *
- * Plain fields point at their storage. Accessor fields copy into a temporary so
+ * Plain fields point at their _storage. Accessor fields copy into a temporary so
  * a consumer can edit it and then call commit() to invoke the setter. Reads
  * keep using FieldInfo::get_void_ptr; only writes go through accessors.
  */
@@ -204,12 +204,12 @@ struct NCAPI EnumInfo : public TypeInfo {
     bool try_get_value( StringView enum_name, int64_t& out_value ) const noexcept;
 
     /**
-     * @brief Reads the enum value at instance, honoring the enum's storage width.
+     * @brief Reads the enum value at instance, honoring the enum's _storage width.
      */
     int64_t get_value( const void* instance ) const noexcept;
 
     /**
-     * @brief Writes the enum value at instance, honoring the enum's storage width.
+     * @brief Writes the enum value at instance, honoring the enum's _storage width.
      */
     void set_value( void* instance, int64_t value ) const noexcept;
 

@@ -3,7 +3,7 @@
 Module map for SeaEngine. This file describes **structure and data flow**; build/run commands and
 coding conventions live in `AGENTS.md`, vocabulary in `GLOSSARY.md`, and decisions in `docs/adr/`.
 
-Last reviewed: 2026-12-22.
+Last reviewed: 2026-12-27.
 
 ## Reading order
 
@@ -16,18 +16,21 @@ Last reviewed: 2026-12-22.
 7. `ncore/include/ncore/runtime/components.h` — engine components (`Transform3DComponent`, …).
 8. `ncore/include/ncore/types/types.h` — RTTI (`NSTRUCT_V`, `NCLASS`, `NC_COMPONENT`, `NC_PROPERTY`).
 9. `ncore/include/ncore/runtime/resources/*.h` — resource classes (`IResource::prepare`).
-10. `ncore/include/ncore/services/io/{resource_loader,resource_saver,resource_format_binary,resource_header}.h`
-    — loading, saving, `NCRS` container, record states and events.
-11. `ncore/include/ncore/services/video/render_service.h` — neutral-descriptor renderer facade.
-12. `seaengine/src/main.cpp` — entry point, `--editor` flag, Debug override, config path.
-13. `seaengine/src/scenes/main_scene.cpp` — how the app scene is assembled (camera, skybox, water, editor).
+10. `ncore/include/ncore/services/{resource_loader,resource_saver,render_device}.h` +
+    `ncore/include/ncore/io/{resource_format_binary,resource_header}.h`
+    - loading, saving, `NCRS` container, record states and events; `RenderDevice` owns the GPU backend.
+11. `ncore/include/ncore/services/servicedb.h`, `ncore/include/ncore/graphics/renderer.h`,
+    `seaengine/src/renderer/{compositor,spatial_renderer,canvas_renderer}.h` - service registry,
+    neutral descriptors, and the app-level render orchestration built on `RenderDevice`.
+12. `seaengine/src/main.cpp` - entry point, `--editor` flag, Debug override, config path.
+13. `seaengine/src/main_scene.cpp` - how the app scene is assembled (camera, skybox, water, editor).
 14. `seaengine/src/water/` — the ocean-specific subsystem.
 15. `seaengine/src/editor/editor_bootstrap.h` + `editor.h` — editor entry points.
 16. `ncore/tools/common/include/ncore_tools/resources/{compiler_context,compiler,compile_descriptor,compile_database}.h`
     — offline resource compile pipeline.
 17. `ncore/tools/resource_compiler/main.cpp` + `ncore/tools/resource_server/src/main.cpp` —
     `ncore-resourcec` and `ncore-resourced`.
-18. `seaengine/src/editor/io/asset_pipeline.*` — editor hot-reload client.
+18. `seaengine/src/editor/io/resource_pipeline.*` — editor hot-reload client.
 
 ## Module tree
 
@@ -35,11 +38,21 @@ Last reviewed: 2026-12-22.
 ncore/                              Engine library (nc::), shared: ncore.dll / ncore_d.dll
   include/ncore/
     ncore.hpp                      Umbrella header (all public includes)
+    collection.h, string.h, errors.h, memory.h, random.h, typedefs.h,
+    version.h, alloc_overrides.h  Foundation layer (top-level headers)
     application.h                  Application, AppDesc, AppVersion, lifecycle
     game_world.h                   IGameWorld
     app_context.h                  AppContext: AppDesc + ConfigFile + ServiceDB
     filesystem/                    filesystem.h (PhysicsFS wrapper), file.h, path.h
-    foundation/                    collection, string, errors, memory, random, typedefs, asan defaults
+    audio/                         audio_desc.h
+    events/                        event_base.h, events.h
+    graphics/                      gfx_types.h, gfx_interface.h, renderer.h, render_stats.h,
+                                   material/mesh/shader_program/texture_desc.h,
+                                   render_type.h, vertex_format.h
+    io/                            input_event.h, resource.h, resource_factory.h,
+                                   resource_format_binary.h, resource_header.h,
+                                   binary/text serialization, serialization_common
+    os/                            window_event.h, window_types.h
     structs/                       Vec2/3/4, Mat4, Quaternion, Color, Rect, RID, AABB
     types/                         types.h (RTTI macros), typeinfo, typedb, variant
     object/                        reference.h (Ref<T>), object.h, object_info
@@ -48,17 +61,14 @@ ncore/                              Engine library (nc::), shared: ncore.dll / n
       ecs/                         ecs_world, ecs_system, ecs_query, ecs_entity,
                                    ecs_component, ecs_events
       resources/                   audio_clip, environment_map, font, image, material, mesh, shader
-    services/
-      service.h, servicedb.h
-      audio/ events/ input/ io/ physics/ video/{renderer/, window/}
-      io/                          resource, resource_loader, resource_saver,
-                                   resource_format_binary, resource_header, resource_factory,
-                                   binary/text serialization, serialization_common
+    services/                      service.h, servicedb.h, audio_service.h, event_bus.h,
+                                   input_service.h, operating_system_service.h, render_device.h,
+                                   resource_loader.h, resource_saver.h
     shaders/ structs/ types/ utils/
   src/                             Implementations + backends
-    application.cpp
-    filesystem/ foundation/ object/ runtime/ services/ shaders/ structs/ types/ utils/
+    application.cpp, memory.cpp, asan_leaks.cpp
     backends/{diligent,flecs,nflibs,physfs,sdl}/
+    filesystem/ graphics/ io/ object/ os/ runtime/ services/ shaders/ structs/ types/ utils/
   external/                        Vendored: Diligent, flecs, nflibs, PhysicsFS, SDL3, …
   tools/                           Toolchain targets (see below)
   tests/                           Engine tests (EXCLUDE_FROM_ALL)
@@ -78,13 +88,17 @@ ncore/tools/                       Toolchain (ncore-tools + CLI executables)
   resource_server/                 ncore-resourced: watcher daemon + `--ipc` editor protocol
 
 seaengine/                         Application (sea::), executable target `SeaEngine`
-  main.cpp                         Entry: parses --editor, creates SeaEngineApp/MainScene
   misc/settings.cfg                Reference config template (SJSON: WindowSettings, RenderSettings,
                                    Water, Water.Cascade0.., Log, Assets); not copied automatically
   misc/resbuild.py                 Embeds splash0.bmp into the executable
   src/
-    scenes/main_scene.h/.cpp       Flycam system, camera, skybox, water, editor bootstrap
-    scenes/components.h            App-local components (PlayerFlyCamComponent)
+    main.cpp                       Entry point; SeaEngineApp wires MainScene
+    main_scene.h/.cpp              Flycam system, camera, skybox, water, editor bootstrap
+    components.h                   App-local components (ScreenFadeComponent,
+                                   PlayerFlyCamComponent)
+    renderer/                      Compositor + canvas_renderer + spatial_renderer
+                                   (borrows ncore RenderDevice / GfxInterface)
+    video_plugin.h/.cpp            SeaEngine video/window/render ECS plugin (RenderState)
     water/                         water_sim, water_mesh (clipmap), wave_generator,
                                    wave_cascade_params (WaterSimComponent)
     tests/                         test_compute_shader
@@ -94,7 +108,7 @@ seaengine/                         Application (sea::), executable target `SeaEn
       editor_bootstrap.h/.cpp      bootstrap_editor / shutdown_editor
       panels/                      toolbar, scene tree, inspector, assets, console, performance
       inspector/                   property grid, drawers, widgets, plugins
-      io/                          asset_pipeline: out-of-process `ncore-resourced --ipc` client
+      io/                          resource_pipeline: out-of-process `ncore-resourced --ipc` client
       plugins/                     gui_plugin (ImGui service wiring)
       fs/                          path utilities
       backends/imgui/              style + utils
@@ -120,7 +134,9 @@ docs/                              Vision, architecture, ADRs, agent docs
 |---|---|
 | `ncore` never includes or links `seaengine` or `ncore-tools` | Engine stays reusable; tooling depends on the engine, not the reverse. |
 | `ncore/services/**` never includes `ncore/runtime/**` | Layering: runtime depends on services, not the reverse. |
-| `runtime/**` may include `services/**`, `types/**`, `structs/**`, `foundation/**`, `utils/**` | Resources need service descriptors to `prepare()`. |
+| `runtime/**` may include `services/**`, `graphics/**`, `io/**`, `types/**`, `structs/**`, `utils/**` | Resources need service descriptors to `prepare()`. |
+| `seaengine/src/renderer/**` owns `Compositor`; ncore never includes `seaengine` | `Compositor` borrows ncore `RenderDevice`; `RenderDevice` owns the Diligent backend and GPU-bound resource caches. |
+| `seaengine/src/video_plugin.*` owns `register_video_plugin` and `RenderState` | ncore `Scene::on_ready` only runs ncore plugins. |
 | `ncore-tools` may include `ncore/**`; tools sources live under `ncore/tools/` | Offline compile pipeline lives outside the runtime library. |
 | `SeaEngine` links `ncore` only; it may include header-only `ncore_tools/resources/server_protocol.h` | The editor must not link `ncore-tools` (Slang/stb/FreeType/SQLite stack). |
 | App/editor code includes `ncore/...` only | No reaching into `ncore/src/`. |
@@ -132,27 +148,22 @@ Audit (should print nothing):
 Select-String -Path ncore/include/ncore/services/**/*.h -Pattern "ncore/runtime"
 ```
 
-## Startup and frame flow
-
-```
-main()                                    seaengine/src/main.cpp
- └─ Application::init()                   register types/factory; init FileSystem
-     ├─ FileSystem::init()                mounts ./data at data/ and user dir at user/
-     ├─ ConfigFile::load("user/settings.cfg")
-     ├─ on_register()                     GameApplication provides WindowService, EventBus,
-     │                                    InputService, RenderService, AudioService,
-     │                                    ResourceLoader, ResourceSaver
-     ├─ services.init(...)                each IService::init(ConfigFile)
-     └─ on_init()                         GameApplication creates world via create_world()
-         └─ MainScene::on_ready()         Scene::on_ready() registers plugins, then app content
-             ├─ register_core_plugin()    GlobalState/IoServices/VideoServices, time, FPS, ECS plumbing
-             ├─ register_video_plugin()   syncs mesh/material/renderable components
-             ├─ register_inputs_plugin()  input actions → components
-             ├─ register_debug_plugin()
-             ├─ bootstrap_default_systems()
-             ├─ ensure_root_node_exists()
-             ├─ finalize_ordering()       deterministic system order within phases
-             └─ MainScene builds camera/skybox/water/editor
+             on_register()                     GameApplication provides OperatingSystemService, EventBus,
+                                               RenderDevice, InputService, AudioService,
+                                               ResourceLoader, ResourceSaver
+             services.init(...)                each IService::init(ConfigFile) in registration order
+             on_init()                         GameApplication creates world via create_world()
+                 MainScene::on_ready()         Scene::on_ready() registers ncore plugins, then app content
+                     register_core_plugin()    GlobalState, time, FPS, ECS plumbing
+                     register_inputs_plugin()  input actions + mouse-capture component
+                     register_audio_plugin()   audio playback ECS plugin
+                     register_debug_plugin()
+                     bootstrap_default_systems()
+                     ensure_root_node_exists()
+                     finalize_ordering()       deterministic system order within phases
+                     sea::register_video_plugin() adds RenderState/Compositor, syncs mesh/material/renderable
+                     finalize_ordering()       re-finalize after app plugin systems were added
+                     MainScene builds camera/skybox/water/editor
    loop: Application::run()
      ├─ fixed updates at 60 Hz
      └─ variable update → Scene::on_variable_update(dt)
@@ -182,7 +193,7 @@ ResourceLoader::load<T>(path)          IService; resolves through FileSystem (lo
   → IResource (CPU data + Ref<T> deps)
   → install dependencies              resolved and marked READY before on_loaded()
   → on_loaded()                       derived CPU state (shader configs, material layout)
-  → IResource::install(AppContext&)    build neutral descriptor, call RenderService
+  → IResource::install(AppContext&)    build neutral descriptor, call RenderDevice
       Mesh             → MeshUploadDesc
       Image            → CPU-only (no GPU upload; base pixels for Texture2d)
       Texture2d        → Texture2DDesc (base level + packed mip chain)
@@ -222,7 +233,7 @@ ResourceLoader::load<T>(path)          IService; resolves through FileSystem (lo
   `IResource::refresh_from()` + `mark_reloaded()` and re-runs `install()`. `REFRESH` keeps the
   record `READY` if the read fails. Loads emit `LoadEvent` and in-place refreshes emit `ReloadEvent`.
 - `IResource::install(AppContext&)` builds a neutral descriptor (`MeshUploadDesc`, …) and calls
-  `RenderService`; the renderer never sees resource types. `ResourceLoader` injects the
+  `RenderDevice`; the renderer never sees resource types. `ResourceLoader` injects the
   `AppContext` and runs `install()` as the final load/reload stage (best effort — non-GPU resources
   may have no installed representation, and the renderer may not be ready yet).
 - `install()` is **idempotent and main-thread only**. Consumers still call it for in-memory
@@ -232,7 +243,7 @@ ResourceLoader::load<T>(path)          IService; resolves through FileSystem (lo
   representation.
 - The renderer never sees resource types — only descriptors and RIDs. Keep it that way.
 - `register_video_plugin()` is a pure consumer: it installs/pulls component resources and hands RIDs
-  to `RenderService` spatial items.
+  to the spatial renderer through the compositor.
 - `ResourceSaver` is an `IService` registered at startup; `save(resource, path, meta)` is non-static
   and dispatches to the saver for the resource's format id. `ResourceFormatSaverBinary` exposes
   `serialize_resource(resource, meta, Blob&)` to build `NCRS` bytes in memory; its `save()` writes
@@ -379,7 +390,7 @@ compiled records while keeping dependency edges.
 
 ## Editor asset pipeline
 
-`seaengine/src/editor/io/asset_pipeline.*` is owned by `Editor` and is a real IPC client, not a
+`seaengine/src/editor/io/resource_pipeline.*` is owned by `Editor` and is a real IPC client, not a
 facade. It does not link `ncore-tools`; it includes only the header-only `server_protocol.h`.
 
 Configuration comes from the `Assets` block in `settings.cfg` (read via `get_app_ctx()->config`):
@@ -444,11 +455,11 @@ Known limit (see `docs/adr/0001-world-precision.md`): the scene is float32 world
 |---|---|
 | New engine source / public header | `ncore/src/CMakeLists.txt`, `ncore/include/CMakeLists.txt` |
 | New ECS component | `ncore/include/ncore/runtime/components.h` (`NC_COMPONENT_API`) or app-local header (`NC_COMPONENT`) + unit in `TypeDB` via macros |
-| New renderer capability | descriptor in `services/video/renderer/*`, then `RenderService` + `RenderStorage`; never expose resource types |
+| New renderer capability | descriptor in `ncore/graphics/*`, then `RenderDevice` / `Compositor`; never expose resource types |
 | New resource type | header under `runtime/resources/`, `prepare()`/`release()`, format id, `ncore.hpp`, `register_resource_types`, both CMake lists |
 | New app system/content | `seaengine/src/**` + list it in `seaengine/CMakeLists.txt` (add headers too: reflection codegen globs `src/**/*.h`) |
 | New editor panel | `seaengine/src/editor/panels/` + register in `editor.cpp` |
 | New config knob | `seaengine/misc/settings.cfg` template + read via `get_app_ctx()->config` |
 | New asset kind | compiler backend in `ncore/tools/common/src/resources/compilers/`, register in `ResourceCompilerRegistry` constructor (`compiler_registry.cpp`), add to `ncore/tools/common/src/CMakeLists.txt`, add `<source>.descriptor` sidecars; compiler handles extension via `ResourceCompilerRegistry::recognizes_extension` |
 | New tool source/header | add to the matching `ncore/tools/**/CMakeLists.txt` (and `ncore/tools/common/include/CMakeLists.txt` for public headers) |
-| New IPC message | `ncore/tools/common/include/ncore_tools/resources/server_protocol.h` + server event/command handling + `asset_pipeline.cpp` |
+| New IPC message | `ncore/tools/common/include/ncore_tools/resources/server_protocol.h` + server event/command handling + `resource_pipeline.cpp` |

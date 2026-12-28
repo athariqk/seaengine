@@ -9,11 +9,10 @@
 
 #include <imgui.h>
 
-#include <ncore/foundation/collection.h>
+#include <ncore/collection.h>
 #include <ncore/object/object.h>
 
 namespace nc {
-class RenderService;
 class Scene;
 } // namespace nc
 

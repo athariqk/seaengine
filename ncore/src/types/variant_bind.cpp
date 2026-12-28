@@ -733,7 +733,7 @@ bool read_instance( const Var& p_node, TypedPtr p_record, const BindOptions& p_o
     }
 
     // Reads use the declared record type: binding a derived record into
-    // base-sized storage would write past the instance.
+    // base-sized _storage would write past the instance.
     auto type = static_cast<const RecordInfo*>( p_record.get_type() );
 
     const size_t start = diag.entries.size();

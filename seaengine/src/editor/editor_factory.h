@@ -1,9 +1,8 @@
 #pragma once
 
-#include <ncore/foundation/memory.h>
+#include <ncore/memory.h>
 
 namespace nc {
-class RenderService;
 class Scene;
 } // namespace nc
 

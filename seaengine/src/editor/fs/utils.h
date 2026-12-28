@@ -1,7 +1,7 @@
 #pragma once
 
-#include <ncore/foundation/collection.h>
-#include <ncore/foundation/string.h>
+#include <ncore/collection.h>
+#include <ncore/string.h>
 
 namespace sea::editor {
 

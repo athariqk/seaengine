@@ -13,12 +13,14 @@
 
 #include <ncore/app_context.h>
 #include <ncore/runtime/scene.h>
-#include <ncore/services/video/gfx_interface.h>
-#include <ncore/services/video/render_service.h>
+#include <ncore/services/render_device.h>
+#include <ncore/services/servicedb.h>
+#include <ncore/graphics/gfx_interface.h>
 #include <ncore/structs/rid.h>
 #include <ncore/structs/vector.h>
 
 #include <editor/editor.h>
+#include <video_plugin.h>
 
 namespace sea::editor {
 
@@ -141,15 +143,17 @@ void PerformancePanel::draw_contents( nc::Scene& p_scene )
 
     ImGui::Text( "avg %.2f ms   max %.2f ms", display_avg_ms, display_max_ms );
 
-    auto* renderer = app ? app->services.resolve<nc::RenderService>() : nullptr;
-    if (!renderer)
+    auto* rs         = p_scene.get_ecs().get_singleton_const_or_null<RenderState>();
+    auto* compositor = rs ? rs->compositor : nullptr;
+    auto* device     = app ? app->services.resolve<nc::RenderDevice>() : nullptr;
+    if (!compositor || !device)
         return;
 
     ImGui::Separator();
 
-    const nc::RenderStats stats = renderer->get_stats();
+    const nc::RenderStats stats = compositor->get_stats();
 
-    if (nc::GfxInterface* gfx = renderer->get_graphics_api()) {
+    if (nc::GfxInterface* gfx = device->get_graphics_api()) {
         const nc::GfxInterface::Stats gfx_stats = gfx->get_stats();
 
         ImGui::Text( "GPU frame    %.2f ms", gfx_stats.frame_gpu_ms );
@@ -172,10 +176,10 @@ void PerformancePanel::draw_contents( nc::Scene& p_scene )
         ImGui::TextDisabled( "  %s   %.2f ms", stats.pass_name[i], stats.pass_duration_ms[i] );
     }
 
-    const bool vsync = renderer->get_settings().vsync;
+    const bool vsync = compositor->get_settings().vsync;
     nc::Vec2i size   = {};
-    if (const nc::RID primary = renderer->swapchain_get_primary())
-        size = renderer->swapchain_get_size( primary );
+    if (const nc::RID primary = compositor->swapchain_get_primary())
+        size = compositor->swapchain_get_size( primary );
 
     ImGui::TextDisabled( "%s   %dx%d", vsync ? "VSync on" : "VSync off", size.x, size.y );
 }

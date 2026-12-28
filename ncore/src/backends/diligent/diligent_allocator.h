@@ -2,7 +2,7 @@
 
 #include <MemoryAllocator.h>
 
-#include <ncore/foundation/memory.h>
+#include <ncore/memory.h>
 
 namespace nc {
 

@@ -8,8 +8,8 @@
 #include <filesystem>
 #include <zip.h>
 
-#include <ncore/foundation/collection.h>
-#include <ncore/services/io/resource_factory.h>
+#include <ncore/collection.h>
+#include <ncore/io/resource_factory.h>
 #include <ncore/utils/log.h>
 #include <ncore_tools/resources/bundler.h>
 

@@ -9,8 +9,6 @@
 #include <ncore/runtime/resources/material.h>
 #include <ncore/structs/vector.h>
 
-namespace sea {
-
 using namespace nc;
 
 // Per-cascade scales for the water material: uv_scale.xy, displacement, normal.
@@ -51,7 +49,7 @@ NC_COMPONENT( WaterSimComponent )
     NC_PROPERTY() float cascade_fade_start = 2.0f;
     NC_PROPERTY() float cascade_fade_end   = 10.0f;
 
-	NC_PROPERTY() float time_scale = 1.0f;
+    NC_PROPERTY() float time_scale = 1.0f;
 
     // for the ON_SET observer to re-apply the cascade parameters whenever they change.
     Ref<Material> material;
@@ -107,5 +105,3 @@ struct alignas( 16 ) FftUnpackData {
     float foam_grow_rate;
     float foam_decay_rate;
 };
-
-} // namespace sea

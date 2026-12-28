@@ -13,7 +13,7 @@
 
 #include <ncore/object/object_info.h>
 #include <ncore/filesystem/path.h>
-#include <ncore/services/io/resource.h>
+#include <ncore/io/resource.h>
 #include <ncore/types/typedb.h>
 
 #include "property_draw_context.h"

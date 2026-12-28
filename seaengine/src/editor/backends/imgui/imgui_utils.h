@@ -2,8 +2,8 @@
 
 #include <imgui.h>
 
-#include <ncore/services/io/input_event.h>
-#include <ncore/services/video/window/window_types.h>
+#include <ncore/io/input_event.h>
+#include <ncore/os/window_types.h>
 
 namespace sea::editor {
 

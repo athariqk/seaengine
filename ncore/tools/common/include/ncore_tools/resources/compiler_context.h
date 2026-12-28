@@ -5,10 +5,10 @@
 
 #pragma once
 
-#include <ncore/foundation/collection.h>
+#include <ncore/collection.h>
 #include <ncore/object/object_info.h>
 #include <ncore/object/reference.h>
-#include <ncore/services/io/resource.h>
+#include <ncore/io/resource.h>
 #include <ncore_tools/export.h>
 #include <ncore_tools/filesystem/path.h>
 

@@ -4,8 +4,8 @@
 // File: image.cpp
 
 #include <ncore/runtime/resources/image.h>
+#include <ncore/services/render_device.h>
 #include <ncore/services/servicedb.h>
-#include <ncore/services/video/render_service.h>
 
 #include "service_helpers.h"
 
@@ -77,11 +77,11 @@ uint32_t Texture2d::get_mip_count() const
 
 RID Texture2d::install( AppContext& p_app_ctx )
 {
-    if (is_installed_alive( _renderer, _installed_rid, _service_revision ))
+    if (is_installed_alive( _device, _installed_rid, _service_revision ))
         return _installed_rid;
 
-    RenderService* renderer_now = p_app_ctx.services.resolve<RenderService>();
-    if (!renderer_now || width <= 0 || height <= 0 || pixels.empty())
+    RenderDevice* device = p_app_ctx.services.resolve<RenderDevice>();
+    if (!device || width <= 0 || height <= 0 || pixels.empty())
         return _installed_rid;
 
     release();
@@ -95,12 +95,12 @@ RID Texture2d::install( AppContext& p_app_ctx )
     desc.updatable  = false;
     desc.debug_name = _path;
 
-    RID rid = renderer_now->texture_2d_create( desc );
+    RID rid = device->texture_2d_create( desc );
     if (!rid.is_valid())
         return _installed_rid;
 
-    _renderer = renderer_now;
-    set_installed( rid, renderer_now->get_device_revision() );
+    _device = device;
+    set_installed( rid, device->get_device_revision() );
     return _installed_rid;
 }
 
@@ -115,10 +115,10 @@ void Texture2d::set_mip_data(
 
 void Texture2d::release()
 {
-    if (is_installed_alive( _renderer, _installed_rid, _service_revision ))
-        _renderer->free( _installed_rid );
+    if (is_installed_alive( _device, _installed_rid, _service_revision ))
+        _device->free( _installed_rid );
     _installed_rid = RID::INVALID;
-    _renderer      = nullptr;
+    _device        = nullptr;
 }
 
 } // namespace nc

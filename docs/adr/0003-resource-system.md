@@ -5,7 +5,7 @@
   toolchain are implemented. The separate `ResourceSystem`/`IResourceProvider` split, async loading,
   packs/manifests, bundler, and editor descriptor inspection remain deferred.
 - **Date:** 2026-12-07 (updated 2026-12-22)
-- **Area:** `ncore/filesystem`, `ncore/services/io`, `ncore/tools`, editor asset pipeline,
+- **Area:** `ncore/filesystem`, `ncore/io`, `ncore/services`, `ncore/tools`, editor resource pipeline,
   packaging (deferred)
 - **Amends:** ADR 0002
 - **Supersedes:** none
@@ -87,7 +87,7 @@ sidecar uses `parse_var()`'s SJSON subset.
 
 ### 3. Reflected text serializer (landed separately)
 
-`ncore/services/io/text_serialization.h` provides `serialize_text` / `deserialize_text` over
+`ncore/io/text_serialization.h` provides `serialize_text` / `deserialize_text` over
 `types::RecordInfo` (strict JSON output; SJSON superset input with `$type` support). It is used for
 reflected data, not for descriptor sidecars.
 
@@ -272,9 +272,10 @@ and editing an included shader rebuilds only its dependents. Watch logs under `u
 
 - Esoterica: `Code/Base/Resource/{ResourceID,ResourceSystem,ResourceLoader,ResourceRecord,IResourceProvider,ResourceHeader}`, `Code/EngineTools/Resource/{ResourceDescriptor,ResourceCompiler,ResourceCompilerContext,ResourceCompilationDatabase}`
 - `ncore/include/ncore/filesystem/{filesystem,path}.h`
-- `ncore/include/ncore/services/io/{resource,resource_loader,resource_saver,resource_format_binary,resource_header,resource_factory,text_serialization}.h`
+- `ncore/include/ncore/io/{resource,resource_format_binary,resource_header,resource_factory,text_serialization}.h`
+- `ncore/include/ncore/services/{resource_loader,resource_saver}.h`
 - `ncore/tools/common/include/ncore_tools/resources/{compile_descriptor,compiler_context,compiler,compiler_registry,compile_database,worker_protocol,server_protocol}.h`
 - `ncore/tools/resource_compiler/main.cpp`, `ncore/tools/resource_server/src/main.cpp`
-- `seaengine/src/editor/io/asset_pipeline.*`
+- `seaengine/src/editor/io/resource_pipeline.*`
 - `.scratch/resource-toolchain-wiring.md`
 - `docs/adr/0002-asset-descriptors.md`, `docs/architecture.md`

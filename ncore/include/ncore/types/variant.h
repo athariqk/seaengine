@@ -13,7 +13,7 @@
 #include <memory>
 #include <type_traits>
 
-#include <ncore/foundation/collection.h>
+#include <ncore/collection.h>
 #include <ncore/object/object_info.h>
 #include <ncore/object/reference.h>
 
@@ -906,7 +906,7 @@ public:
             return;
         }
 
-        // p_src may point inside our own storage (e.g. a.set( a["child"] )).
+        // p_src may point inside our own _storage (e.g. a.set( a["child"] )).
         // reset() would destroy the source before we copy it, so copy out first.
         if (aliases_self( p_src )) {
             TypedVar tmp( p_src );
@@ -916,7 +916,7 @@ public:
 
         if (type && p_src.get_type() && type->id == p_src.get_type()->id && num_elements == 1) {
             if (ptr != p_src.get_ptr())
-                type->replace( p_src.get_ptr(), ptr ); // reuse storage, no realloc
+                type->replace( p_src.get_ptr(), ptr ); // reuse _storage, no realloc
             return;
         }
 

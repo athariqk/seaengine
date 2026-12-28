@@ -7,7 +7,7 @@
 #include <PipelineState.h>
 #include <RasterizerState.h>
 
-#include <ncore/services/video/gfx_types.h>
+#include <ncore/graphics/gfx_types.h>
 
 namespace nc {
 

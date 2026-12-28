@@ -12,7 +12,7 @@
 #include <ncore/runtime/resources/material.h>
 #include <ncore/runtime/resources/mesh.h>
 #include <ncore/runtime/resources/shader.h>
-#include <ncore/services/io/resource_factory.h>
+#include <ncore/io/resource_factory.h>
 #include <ncore/types/classinfo.h>
 #include <ncore/types/typedb.h>
 

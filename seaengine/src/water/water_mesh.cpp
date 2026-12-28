@@ -11,10 +11,8 @@
 #include <cstdint>
 #include <vector>
 
+#include <ncore/graphics/vertex_format.h>
 #include <ncore/runtime/resources/mesh.h>
-#include <ncore/services/video/renderer/vertex_format.h>
-
-namespace sea {
 
 using namespace nc;
 
@@ -254,5 +252,3 @@ nc::Ref<nc::Mesh> create_water_clipmap( WaterMeshDesc const& desc_in )
 
     return Ref<Mesh>::create( mesh );
 }
-
-} // namespace sea

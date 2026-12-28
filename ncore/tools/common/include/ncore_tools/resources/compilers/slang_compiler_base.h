@@ -7,8 +7,8 @@
 
 #include <slang.h>
 
-#include <ncore/services/video/renderer/render_type.h>
-#include <ncore/services/video/renderer/shader_program_desc.h>
+#include <ncore/graphics/render_type.h>
+#include <ncore/graphics/shader_program_desc.h>
 #include <ncore_tools/resources/compiler.h>
 
 #include <slang-com-ptr.h>

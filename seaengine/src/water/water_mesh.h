@@ -13,8 +13,6 @@ namespace nc {
 class Mesh;
 } // namespace nc
 
-namespace sea {
-
 struct WaterMeshDesc {
     uint32_t cells       = 64;        // quads per side per level (rounded up to a multiple of 4, min 4)
     uint32_t levels      = 0;         // 0 = auto: enough levels to reach `horizon`
@@ -28,5 +26,3 @@ struct WaterMeshDesc {
  * @brief Creates water clipmap mesh.
  */
 nc::Ref<nc::Mesh> create_water_clipmap( WaterMeshDesc const& desc = {} );
-
-} // namespace sea

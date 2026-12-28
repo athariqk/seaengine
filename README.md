@@ -26,4 +26,4 @@ Debug builds force Editor Mode on for now. ASAN is opt-in and lives in its own t
 
 There's currently no coherent documentation other than few markdowns scattered around the codebase. The agent-oriented docs (`AGENT.md`) might be the best one to look up right now to get a general feel and familiarity of the architecture but those are usually out of date as I seldom update them.
 
-For NCORE Engine specifically, see [ncore/docs](ncore/docs/). Doxygen is set up for it but not yet hosted anywhere (TODO).
+For NCORE framework specifically, see [ncore/docs](ncore/docs/). Doxygen is set up for it but not yet hosted anywhere (TODO).

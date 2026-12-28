@@ -14,7 +14,7 @@
 #include <imgui_internal.h>
 
 #include <ncore/runtime/scene.h>
-#include <ncore/services/io/input_service.h>
+#include <ncore/services/input_service.h>
 #include <ncore/utils/log.h>
 
 #include "io/resource_pipeline.h"
@@ -96,7 +96,7 @@ Editor::~Editor()
     clear_staged_logs();
 }
 
-void Editor::shutdown( nc::RenderService& renderer )
+void Editor::shutdown()
 {
     if (is_shutdown)
         return;

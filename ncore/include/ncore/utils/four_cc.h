@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ncore/foundation/string.h>
+#include <ncore/string.h>
 
 namespace nc {
 

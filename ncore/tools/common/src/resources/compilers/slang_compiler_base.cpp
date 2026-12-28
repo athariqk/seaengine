@@ -11,7 +11,7 @@
 #include <vector>
 
 #include <ncore/runtime/resources/shader.h>
-#include <ncore/services/video/gfx_types.h>
+#include <ncore/graphics/gfx_types.h>
 #include <ncore/shaders/shader_lib.h>
 #include <ncore/utils/log.h>
 #include <ncore_tools/resources/compiler_context.h>

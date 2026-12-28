@@ -167,7 +167,7 @@ private:
 /**
  * @brief EcsIterState represents the current state of matched entity.
  *
- * TODO: this feels too tied to Flecs' table-based storage
+ * TODO: this feels too tied to Flecs' table-based _storage
  */
 class NCAPI EcsIterState {
 public:

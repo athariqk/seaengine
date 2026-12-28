@@ -15,26 +15,26 @@
 
 #include <ncore/application.h>
 #include <ncore/filesystem/filesystem.h>
-#include <ncore/foundation/memory.h>
 #include <ncore/game_world.h>
+#include <ncore/memory.h>
 #include <ncore/object/reference.h>
 #include <ncore/runtime/register_base_types.h>
 #include <ncore/runtime/scene.h>
-#include <ncore/services/audio/audio_service.h>
-#include <ncore/services/events/event_bus.h>
-#include <ncore/services/io/input_service.h>
-#include <ncore/services/io/resource_loader.h>
-#include <ncore/services/io/resource_saver.h>
+#include <ncore/services/audio_service.h>
+#include <ncore/services/event_bus.h>
+#include <ncore/services/input_service.h>
+#include <ncore/services/operating_system_service.h>
+#include <ncore/services/render_device.h>
+#include <ncore/services/resource_loader.h>
+#include <ncore/services/resource_saver.h>
 #include <ncore/services/servicedb.h>
-#include <ncore/services/video/render_service.h>
-#include <ncore/services/video/window_service.h>
 #include <ncore/utils/assert.h>
 #include <ncore/utils/config.h>
 #include <ncore/utils/error_mapper.h>
 #include <ncore/utils/log.h>
+#include <ncore/utils/profiler.h>
 #include <utils/logger/logger.h>
 #include <utils/logger/sink.h>
-#include <utils/profiler.h>
 
 namespace nc {
 
@@ -153,15 +153,16 @@ Error Application::init()
             continue;
         }
 
-        if (s->is_a<WindowService>()) {
-            auto wins = static_cast<WindowService*>( s );
+        if (s->is_a<OperatingSystemService>()) {
+            auto wins = static_cast<OperatingSystemService*>( s );
             if (!app_desc.icon_png.empty()) {
                 wins->set_default_icon_png( app_desc.icon_png );
             }
             if (!app_desc.splash_bmp.empty()) {
                 // show splash screen for the rest of the init
-                _splash =
-                    wins->window_create( WindowService::WINDOW_FLAG_BORDERLESS | WindowService::WINDOW_FLAG_UTILITY );
+                _splash = wins->window_create(
+                    OperatingSystemService::WINDOW_FLAG_BORDERLESS | OperatingSystemService::WINDOW_FLAG_UTILITY
+                );
                 wins->window_set_resolution( _splash, Vec2i( 868, 579 ) ); // TODO: standardize splash size
                 wins->window_set_centered( _splash );
                 wins->window_set_visible( _splash, true );
@@ -231,8 +232,8 @@ void Application::run()
             }
         }
 
-        if (_window && _splash) {
-            _window->window_pop( _splash );
+        if (_os && _splash) {
+            _os->window_pop( _splash );
             _splash = 0;
         }
 
@@ -252,9 +253,9 @@ void Application::finish()
 
     on_finish();
 
-    if (_window && _splash) {
+    if (_os && _splash) {
         // a fatal error probably happened during splash screen.
-        _window->window_pop( _splash );
+        _os->window_pop( _splash );
         _splash = 0;
     }
 
@@ -289,7 +290,7 @@ Error Application::on_register()
 {
     NC_ZONE_NAMED( "Application::on_register" )
 
-    _window = _context.services.provide<WindowService>();
+    _os = _context.services.provide<OperatingSystemService>();
 
     return Error::OK;
 }
@@ -375,10 +376,10 @@ Error GameApplication::on_register()
     Application::on_register();
 
     _events = _context.services.provide<EventBus>();
+    _context.services.provide<RenderDevice>();
     _context.services.provide<ResourceLoader>( &_context );
     _context.services.provide<ResourceSaver>();
-    _input    = _context.services.provide<InputService>();
-    _renderer = _context.services.provide<RenderService>();
+    _input = _context.services.provide<InputService>();
     _context.services.provide<AudioService>();
 
     return Error::OK;

@@ -1,8 +1,9 @@
 set(KERNEL_TESTS
-    include/ncore/foundation/memory.cpp include/ncore/foundation/collection.cpp
-    include/ncore/foundation/reference.cpp)
+    include/ncore/memory.cpp
+	include/ncore/collection.cpp
+    include/ncore/reference.cpp)
 
-set(OBJECT_TESTS include/ncore/services/io/text_serialization.cpp)
+set(OBJECT_TESTS include/ncore/io/text_serialization.cpp)
 
 add_executable(ncore_test main.cpp ${KERNEL_TESTS} ${OBJECT_TESTS})
 

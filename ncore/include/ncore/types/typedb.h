@@ -265,7 +265,7 @@ private:
  * Accessor-backed properties name the methods that mediate writes:
  *   NC_PROPERTY( GET( get_x ) | SET( set_x ) )
  *
- * The backing field stays real storage (offsets, clone, replace, and
+ * The backing field stays real _storage (offsets, clone, replace, and
  * TypedPtr::field still see it), but writes routed through reflection
  * (inspector, archives, config) call the setter. A GET without SET makes the
  * property READ_ONLY. Accessors must be public; the getter must be const with

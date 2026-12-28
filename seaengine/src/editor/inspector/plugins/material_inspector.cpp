@@ -3,7 +3,7 @@
 #include <imgui.h>
 
 #include <ncore/runtime/resources/material.h>
-#include <ncore/services/video/gfx_types.h>
+#include <ncore/graphics/gfx_types.h>
 
 #include <editor/inspector/property_grid.h>
 

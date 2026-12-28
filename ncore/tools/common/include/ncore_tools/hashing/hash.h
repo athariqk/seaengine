@@ -8,8 +8,8 @@
 #include <cstddef>
 #include <cstdint>
 
-#include <ncore/foundation/collection.h>
-#include <ncore/foundation/string.h>
+#include <ncore/collection.h>
+#include <ncore/string.h>
 #include <ncore_tools/export.h>
 #include <ncore_tools/filesystem/path.h>
 

@@ -7,7 +7,7 @@
 
 #include <physfs.h>
 
-#include <ncore/foundation/errors.h>
+#include <ncore/errors.h>
 #include <ncore/utils/log.h>
 
 namespace nc::backends::physfs {

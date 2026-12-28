@@ -98,7 +98,7 @@ Negative / costs:
 1. Add `WorldPosition` / anchor helpers in `ncore` (proposed location: `ncore/structs/`).
 2. Extend `Transform3DComponent` with a double anchor (or scene-level anchor + double node offset),
    keeping `translation` float and `global` derived.
-3. Plumb a camera-relative origin through `RenderService` spatial submission and `scene_data`.
+3. Plumb a camera-relative origin through `RenderDevice` spatial submission and `scene_data`.
 4. Switch projection to reversed-Z + infinite far (Diligent: depth range 1→0, compare `GREATER`).
 5. Audit consumers: `register_video_plugin`, water clipmap follow, debug overlays, editor gizmos,
    picking, audio.

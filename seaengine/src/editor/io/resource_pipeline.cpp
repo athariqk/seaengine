@@ -27,7 +27,7 @@
 #include <ncore/app_context.h>
 #include <ncore/filesystem/path.h>
 #include <ncore/runtime/scene.h>
-#include <ncore/services/io/resource_loader.h>
+#include <ncore/services/resource_loader.h>
 #include <ncore/utils/config.h>
 #include <ncore/utils/log.h>
 #include <ncore_tools/external/subprocess/subprocess.h>

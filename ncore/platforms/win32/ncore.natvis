@@ -141,7 +141,7 @@
 		</Expand>
 	</Type>
 
-	<Type Name="nc::RenderStorage::PSOFlags">
+	<Type Name="nc::RenderDevice::PSOFlags">
 		<DisplayString>
 			Cull={((__int64)$e) &amp; 0x3}
 			Depth=[test={((((__int64)$e) &amp; 0x4) != 0) ? "ON" : "OFF"} write={((((__int64)$e) &amp; 0x8) != 0) ? "ON" : "OFF"}]
@@ -159,7 +159,7 @@
 		</Expand>
 	</Type>
 
-	<Type Name="nc::RenderStorage::PSOKey">
+	<Type Name="nc::RenderDevice::PSOKey">
 		<DisplayString>{debug_name} (vs={vs}, ps={ps})</DisplayString>
 		<Expand>
 			<Item Name="debug_name">debug_name</Item>

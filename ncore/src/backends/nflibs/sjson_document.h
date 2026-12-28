@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/foundation/collection.h>
+#include <ncore/collection.h>
 #include <ncore/types/variant.h>
 #include <ncore/types/variant_parser.h>
 

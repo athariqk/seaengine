@@ -168,7 +168,7 @@ ReflectFieldFlags parse_reflect_flags( const Decl* d )
             } else if (leaf == "READ_ONLY") {
                 out.read_only = true;
             } else if (!leaf.empty() && leaf != "SERIALIZABLE" && leaf != "EDITABLE" && leaf != "NONE") {
-                llvm::errs() << "reflection-gen: unknown NC_PROPERTY flag '" << token << "' (ignored)\n";
+                llvm::errs() << "ncore-reflector: unknown NC_PROPERTY flag '" << token << "' (ignored)\n";
             }
 
             if (sep == llvm::StringRef::npos)

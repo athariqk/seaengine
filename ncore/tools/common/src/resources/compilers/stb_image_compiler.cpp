@@ -6,7 +6,7 @@
 #include <utility>
 
 #include <ncore/runtime/resources/image.h>
-#include <ncore/services/io/resource_header.h>
+#include <ncore/io/resource_header.h>
 #include <ncore/utils/log.h>
 #include <ncore_tools/resources/compiler_context.h>
 #include <ncore_tools/resources/compilers/stb_image_compiler.h>

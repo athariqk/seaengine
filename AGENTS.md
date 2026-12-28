@@ -51,17 +51,19 @@ If `graphify-out/graph.json` exists, run `graphify query` for the question befor
 10. `ncore/include/ncore/runtime/components.h` — engine components (`Transform3DComponent`, …)
 11. `ncore/include/ncore/types/types.h` — RTTI (`NSTRUCT_V`, `NCLASS`, `NC_COMPONENT`, `NC_PROPERTY`)
 12. `ncore/include/ncore/runtime/resources/*.h` — resource model (`IResource::prepare`)
-13. `ncore/include/ncore/services/io/{resource_loader,resource_saver,resource_format_binary,resource_header}.h`
-    — `NCRS` container, load modes, records/events, `ResourceLoader`/`ResourceSaver` services
-14. `ncore/include/ncore/services/service.h`, `servicedb.h`, `services/video/render_service.h`
-15. `seaengine/src/main.cpp` — entry point, `--editor` flag, Debug override, `user/settings.cfg`
-16. `seaengine/src/scenes/main_scene.cpp` — how the app scene is assembled (camera, skybox, water, editor)
+13. `ncore/include/ncore/services/{resource_loader,resource_saver,render_device}.h` +
+    `ncore/include/ncore/io/{resource_format_binary,resource_header}.h`
+    - `NCRS` container, load modes, records/events, services; `RenderDevice` owns the GPU backend
+14. `ncore/include/ncore/services/service.h`, `servicedb.h`; `seaengine/src/renderer/compositor.h`
+    - `Compositor` (seaengine) sits above ncore `RenderDevice`
+15. `seaengine/src/main.cpp` - entry point, `--editor` flag, Debug override, `user/settings.cfg`
+16. `seaengine/src/main_scene.cpp` - how the app scene is assembled (camera, skybox, water, editor)
 17. `seaengine/src/water/` — `water_sim`, `water_mesh` (clipmap), `wave_generator` (JONSWAP + FFT)
 18. `seaengine/src/editor/editor_bootstrap.h` + `editor.h` — editor entry points
 19. `ncore/tools/common/include/ncore_tools/resources/{compiler_context,compiler,compile_descriptor,compile_database}.h`
 20. `ncore/tools/resource_compiler/main.cpp`, `ncore/tools/resource_server/src/main.cpp`,
     `ncore/tools/common/include/ncore_tools/resources/server_protocol.h`
-21. `seaengine/src/editor/io/asset_pipeline.*` — editor IPC client and in-place hot reload
+21. `seaengine/src/editor/io/resource_pipeline.*` — editor IPC client and in-place hot reload
 22. `seaengine/src/editor/panels/assets_panel.*` — Assets panel
 23. `seaengine/CMakeLists.txt`, `ncore/CMakeLists.txt`, `ncore/src/CMakeLists.txt`,
     `ncore/include/CMakeLists.txt`, `ncore/tools/CMakeLists.txt` — targets/source lists
@@ -162,12 +164,12 @@ cmake --build --preset windows-asan-debug
   `/MDd` with `/fsanitize=address`.
 - `clang_rt.asan_dynamic-x86_64.dll` is copied next to the executable when available.
 - Under ASAN (`NCORE_ASAN`), mimalloc is bypassed: `new`/`delete` use the ASAN-tracked CRT and
-  `memalloc*` route to `malloc`/`free` (`ncore/src/foundation/memory.cpp`).
-- Windows has no LeakSanitizer, so `ncore/src/foundation/asan_leaks.cpp` installs malloc/free hooks
+  `memalloc*` route to `malloc`/`free` (`ncore/src/memory.cpp`).
+- Windows has no LeakSanitizer, so `ncore/src/asan_leaks.cpp` installs malloc/free hooks
   and prints a leak report at exit, grouped by allocation stack and symbolized via dbghelp. The live
   set is sharded (32 shards) so allocations on one thread (render, asset import) do not serialize
   on a process-wide lock.
-- ASAN is tuned for interactive use: `ncore/include/ncore/foundation/asan_defaults.h` exports
+- ASAN is tuned for interactive use: `ncore/include/ncore/asan_defaults.h` exports
   `__asan_default_options` from each **executable** (the sanitizer only looks the symbol up in the
   main module) with `malloc_context_size=2:quarantine_size_mb=32:thread_local_quarantine_size_kb=512`.
   With the stock `malloc_context_size=30` a `water.slang` compile costs ~7–9 s CPU here; the tuned
@@ -199,15 +201,22 @@ Select-String -Path (Get-ChildItem $env:APPDATA -Recurse -Filter seaengine.log).
 Dependency direction (enforced by review; see `docs/architecture.md` for the full map):
 
 ```
-seaengine (app + editor)  →  ncore/runtime  →  ncore/services  →  ncore/{foundation,structs,types,utils}
+seaengine (app + editor)  →  ncore/runtime  →  ncore/services  →  ncore/{io,graphics,os,audio,events,structs,types,utils}
                                         ↗  backends (diligent, flecs, nflibs, physfs, sdl)
 ncore/tools (ncore-tools)  →  ncore
 ```
 
+- Top-level ncore headers (`collection.h`, `string.h`, `errors.h`, `memory.h`, `random.h`,
+  `typedefs.h`, `version.h`, `alloc_overrides.h`) are the foundation layer; there is no
+  `foundation/` subdirectory.
+- `seaengine/src/renderer/` owns `Compositor` (`spatial_renderer`, `canvas_renderer`); ncore
+  resources and `RenderDevice` stay in ncore and never include `seaengine`.
 - `ncore/services/**` must **not** include `ncore/runtime/**` (no exception).
 - `ncore` must never include or link `seaengine` or `ncore-tools`.
 - `SeaEngine` links only `ncore`; it does not link `ncore-tools`. The editor includes only the
   header-only `ncore_tools/resources/server_protocol.h` from `ncore/tools/common/include`.
+- `Compositor` (seaengine) borrows `RenderDevice` (ncore) from `AppContext::services`; ncore must
+  not reference `Compositor` or `RenderState`. Only `seaengine` registers `register_video_plugin`.
 - Vendored trees (`ncore/external/**`, `seaengine/external/**`, `ncore/tools/common/external/**`)
   are read-only.
 - Offline resource compilers live under `ncore/tools/`, not `ncore/services/`.
@@ -216,12 +225,14 @@ Startup / frame:
 
 - `Application::init()` registers types/factory, initializes `FileSystem` (mounts `./data` at
   `data/` and the user dir at `user/`), loads `user/settings.cfg`, and lets `GameApplication`
-  provide services: `WindowService`, `EventBus`, `InputService`, `RenderService`, `AudioService`,
+  provide services: `OperatingSystemService`, `EventBus`, `RenderDevice`, `InputService`, `AudioService`,
   `ResourceLoader`, `ResourceSaver`. Services are initialized with the config.
 - `GameApplication::on_init()` calls `create_world()` (`MainScene`) and `scene.on_ready()`.
-  `Scene::on_ready()` registers `register_core_plugin` / `register_video_plugin` /
-  `register_inputs_plugin` / `register_debug_plugin`, bootstraps default systems, ensures the root
-  node, finalizes ordering, then `MainScene` builds content/editor.
+  `Scene::on_ready()` registers ncore `register_core_plugin` / `register_inputs_plugin` /
+  `register_audio_plugin` / `register_debug_plugin`, bootstraps default systems, ensures the root
+  node, and finalizes ordering. `MainScene::on_ready()` then registers seaengine's
+  `register_video_plugin` (which adds `RenderState` and owns `Compositor`), finalizes ordering
+  again, and builds content/editor.
 - Per frame: fixed updates at 60 Hz and variable update → `Scene::on_variable_update(dt)` runs
   pending tasks, pending node deletions, and `ecs_world.progress(dt)`.
 - Phases: `INIT`, `PRE_FRAME`, `PRE_UPDATE`, `FIXED_UPDATE`, `UPDATE`, `POST_UPDATE`, `POST_FRAME`.
@@ -237,8 +248,8 @@ Resource → renderer:
   version, source hash, install dependency list, payload to end-of-stream. No v1 read fallback.
 - `IResource::install(AppContext&)` materializes the live representation (neutral descriptors such as
   `MeshUploadDesc`, `Texture2DDesc`, `TextureCubeDesc`, `MaterialCreateDesc`, `ShaderProgramDesc`
-  passed to `RenderService`). `ResourceLoader` is given the `AppContext*` and runs `install()` as
-  the final load/reload stage (best effort). The renderer never sees resource types.
+  passed to ncore `RenderDevice`). `ResourceLoader` is given the `AppContext*` and runs `install()`
+  as the final load/reload stage (best effort). The renderer never sees resource types.
 - Components hold `Ref<T>` resources; `Ref<T>` fields persist as path/RID tags, never pointer bytes.
 - `get_revision()` bumps on rebuild; `install()` is idempotent and main-thread only. Consumers still
   call it for in-memory resources, device-reset recovery, and dependency/revision propagation.
@@ -277,7 +288,7 @@ Texture colour space:
   library or executable).
 - Structure: `editor.*` (shell), `editor_factory`, `editor_selection`, `editor_components`,
   `editor_bootstrap`, plus `panels/`, `inspector/` (property grid + drawers + widgets + plugins),
-  `io/` (`asset_pipeline`: editor-owned `ncore-resourced --ipc` client + hot reload),
+  `io/` (`resource_pipeline`: editor-owned `ncore-resourced --ipc` client + hot reload),
   `plugins/gui_plugin` (ImGui service), `fs/`, `backends/imgui/`.
 - Editor sources are listed directly in `seaengine/CMakeLists.txt`; reflection codegen globs
   `seaengine/src/**/*.h`.
@@ -286,7 +297,7 @@ Texture colour space:
 
 ### Asset hot reload (dev)
 
-`seaengine/src/editor/io/asset_pipeline.*` owns an out-of-process `ncore-resourced.exe --ipc`
+`seaengine/src/editor/io/resource_pipeline.*` owns an out-of-process `ncore-resourced.exe --ipc`
 child and speaks the header-only NCD1 framed protocol (`server_protocol.h`, on binary stdio;
 daemon logs stay on stderr). The editor does **not** link `ncore-tools`.
 
@@ -427,7 +438,7 @@ Flags: `--root` (default `../../../../seaengine/data`), `--outdir` (default `dat
 - Components: `NC_COMPONENT_API(T)` in engine headers (exported) or `NC_COMPONENT(T)` for app-local
   structs; fields marked `NC_PROPERTY`; generated TUs register into `TypeDB` at CRT, `TypeDB::get()->initialize()` seeds the cache.
   Engine components live in `ncore/include/ncore/runtime/components.h`; app components in
-  `seaengine/src/scenes/components.h` (or a header next to their subsystem).
+  `seaengine/src/components.h` (or a header next to their subsystem).
 - `NCAPI` on template classes is forbidden (`Ref<T>`, `PagedPool<T>`, `RIDPool<T>`,
   `RingBuffer<T>`, `SlotIterator`, `VectorClass` are header-only) — it breaks cross-module
   instantiation.

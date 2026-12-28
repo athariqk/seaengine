@@ -28,7 +28,7 @@ BEGIN
             VALUE "InternalName", "ncore-assetc"
             VALUE "LegalCopyright", "Copyright (C) 2026 SeaWorks Interactive"
             VALUE "OriginalFilename", "ncore-assetc.exe"
-            VALUE "ProductName", "NCORE Engine"
+            VALUE "ProductName", "NCORE framework"
             VALUE "ProductVersion", "0.1.0"
         END
     END

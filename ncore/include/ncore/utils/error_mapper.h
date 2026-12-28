@@ -2,7 +2,7 @@
 
 #include <system_error>
 
-#include <ncore/foundation/errors.h>
+#include <ncore/errors.h>
 
 namespace nc {
 

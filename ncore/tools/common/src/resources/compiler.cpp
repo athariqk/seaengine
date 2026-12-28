@@ -10,8 +10,8 @@
 #include <system_error>
 #include <utility>
 
-#include <ncore/foundation/string.h>
-#include <ncore/services/io/resource_format_binary.h>
+#include <ncore/string.h>
+#include <ncore/io/resource_format_binary.h>
 #include <ncore/utils/log.h>
 #include <ncore_tools/filesystem/path.h>
 #include <ncore_tools/resources/compile_database.h>

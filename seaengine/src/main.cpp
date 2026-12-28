@@ -14,9 +14,9 @@
 // Must be included in exactly one translation unit in this module.
 // memalloc/memfree resolve to DLL imports from ncore.dll, ensuring both
 // modules share the same mimalloc heap.
-#include <ncore/foundation/alloc_overrides.h>
+#include <ncore/alloc_overrides.h>
 
-#include "scenes/main_scene.h"
+#include "main_scene.h"
 #include "version.h"
 
 class SeaEngineApp : public nc::GameApplication {
@@ -24,6 +24,11 @@ public:
     SeaEngineApp( const nc::AppDesc& p_desc ) : nc::GameApplication( p_desc )
     {
         get_args().add_optional_bool( "editor", "Launch in editor/authoring mode (default: Explore Mode)", false );
+    }
+
+    nc::Error on_register() override
+    {
+        return GameApplication::on_register();
     }
 
     nc::Error on_init() override
@@ -39,7 +44,7 @@ public:
 
     nc::Ptr<nc::IGameWorld> create_world() override
     {
-        return std::make_unique<sea::MainScene>();
+        return std::make_unique<MainScene>();
     }
 };
 

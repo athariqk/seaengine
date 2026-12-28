@@ -16,9 +16,9 @@
 #include <cstdint>
 #include <filesystem>
 
-#include <ncore/foundation/collection.h>
-#include <ncore/foundation/errors.h>
-#include <ncore/foundation/memory.h>
+#include <ncore/collection.h>
+#include <ncore/errors.h>
+#include <ncore/memory.h>
 #include <ncore/services/service.h>
 #include <ncore_tools/filesystem/watcher.h>
 #include <ncore_tools/resources/compile_database.h>

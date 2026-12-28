@@ -18,7 +18,7 @@ Markers: **(engine)** = `ncore`, **(tools)** = `ncore/tools`, **(app)** = `seaen
 | **ncore-resourced** | Resource watcher daemon (`ncore/tools/resource_server/`) driving `ncore-resourcec --worker` processes, with `--ipc` mode serving the editor over `NCD1` frames. |
 | **legacy** | `legacy/` — archived prototype projects (`eons-game`, premake files). **Not built.** Don't add features here. |
 | **tools** | Build/codegen tooling: `tools/reflector` (`ncore-reflector`, RTTI codegen). Build helpers invoked from CMake/PowerShell live in `scripts/` (`generate_reflection.py`, `resbuild.py`, `tidy.ps1`, …); the resource toolchain lives in `ncore/tools/`. |
-| **asset pipeline** | Loose-only asset compile + editor hot reload: `ncore-resourced --ipc` (spawned by `seaengine/src/editor/io/asset_pipeline.*`) compiles sidecar-backed sources to `data/` and the editor refreshes cached resources in place. Pack generation (`data/*.pak`) is deferred. |
+| **asset pipeline** | Loose-only asset compile + editor hot reload: `ncore-resourced --ipc` (spawned by `seaengine/src/editor/io/resource_pipeline.*`) compiles sidecar-backed sources to `data/` and the editor refreshes cached resources in place. Pack generation (`data/*.pak`) is deferred. |
 | **vendor** | Committed third-party trees: `ncore/external/` (Diligent, flecs, SDL3, Slang, stb, PhysicsFS, …), `ncore/tools/common/external/` (sqlite3, stb, libzip, subprocess), and `seaengine/external/` (ImGui, ImGuizmo, FreeType). Read-only. |
 
 ## Engine runtime **(engine)**
@@ -27,7 +27,7 @@ Markers: **(engine)** = `ncore`, **(tools)** = `ncore/tools`, **(app)** = `seaen
 |---|---|
 | **Application** | `nc::Application` — owns app context, services, and the `IGameWorld`; lifecycle `init()` → `run()` → `finish()`. |
 | **IGameWorld** | Interface implemented by the game; `Scene` is the default implementation. |
-| **Scene** | `nc::Scene` — owns `EcsWorld`, `NodePool` and the root `Node`. `on_ready()` registers the core/video/input/debug plugins, bootstraps systems, ensures the root node, and finalizes ordering; then the game hook builds content. Per-frame `on_variable_update(dt)` → `on_exit()`. |
+| **Scene** | `nc::Scene` - owns `EcsWorld`, `NodePool` and the root `Node`. `on_ready()` registers the core/input/audio/debug plugins, bootstraps systems, ensures the root node, and finalizes ordering; then the game hook builds content (the app registers its own video plugin and finalizes ordering again). Per-frame `on_variable_update(dt)` → `on_exit()`. |
 | **Node** | `nc::Node` — thin wrapper over one ECS entity; parent/child API and component access. |
 | **ECS / EcsWorld** | The Flecs-backed world (`nc::EcsWorld`). Systems, queries, observers, singletons; ticked by `progress(dt)`. |
 | **phase** | `EcsSystemPhase`: `INIT`, `PRE_FRAME`, `PRE_UPDATE`, `FIXED_UPDATE`, `UPDATE`, `POST_UPDATE`, `POST_FRAME`. Order within a phase is fixed by `finalize_ordering()`. |
@@ -52,12 +52,12 @@ Markers: **(engine)** = `ncore`, **(tools)** = `ncore/tools`, **(app)** = `seaen
 | **IResourceFormatLoader / Saver** | Format plugins. The binary container loader/saver handle every compiled format and resolve the concrete class through `ResourceFactory`. |
 | **ResourceSaver** | `IService` registered at startup; `save(resource, path, meta)` is non-static and dispatches to the saver for a resource's format id. `ResourceFormatSaverBinary::serialize_resource()` builds `NCRS` bytes publicly; its `save()` writes through `FileSystem` (`user/` only). Offline tools write physical files through `IResourceCompiler::save_resource()` (`serialize_resource()` + `std::ofstream`). |
 | **ResourceHeader / NCRS** | Per-artifact metadata and container: `"NCRS"` magic, container version (`CURRENT_VERSION = 1`), type/format id, resource version, combined source hash, install dependencies, payload-to-end-of-stream. No payload-size field and no v1 read fallback. |
-| **descriptor** | Backend-neutral POD input to `RenderService` (`MeshUploadDesc`, `Texture2DDesc`, `TextureCubeDesc`, `MaterialCreateDesc`, `ShaderProgramDesc`, `AudioStreamDesc`). Resources build these; the renderer never sees resource types. |
+| **descriptor** | Backend-neutral POD input to `RenderDevice` (`MeshUploadDesc`, `Texture2DDesc`, `TextureCubeDesc`, `MaterialCreateDesc`, `ShaderProgramDesc`, `AudioStreamDesc`). Resources build these; the renderer never sees resource types. |
 | **import descriptor / sidecar** | Required tools-only `<source>.descriptor` SJSON file next to each compilable source (e.g. `water.slang.descriptor`, `water.png.descriptor`). Holds `type`, optional `version`, `compile_dependencies`, `install_dependencies`, and `options`/extra import settings; parsed into `ResourceCompileDescriptor`. Never shipped or read by the runtime. Not a render descriptor. |
-| **RenderService / RenderStorage** | Public renderer facade / internal RID pools + PSO cache. `RenderStorage` knows nothing about resources. |
+| **RenderDevice / Compositor** | `RenderDevice` (ncore `IService`) owns GPU resource pools, the PSO cache, and neutral descriptor uploads; knows nothing about resources. `Compositor` (seaengine app-level) owns swapchains, render textures, blits, frame prepare/render/present, and post effects on top of `RenderDevice` + `GfxInterface`. |
 | **SPATIAL / CANVAS** | `RenderType` — world-space geometry vs screen-space UI geometry. |
 | **device revision** | Counter bumped on renderer shutdown/API change; resources compare it to avoid releasing RIDs after the service is gone. |
-| **layering rule** | `ncore/services/**` may include `foundation/**`, `structs/**`, `types/**`, `utils/**` and other `services/**` — **never** `runtime/**`. No exceptions: offline resource compilers live under `ncore/tools/`, not `ncore/services/`. |
+| **layering rule** | `ncore/services/**` may include the top-level foundation headers, `structs/**`, `types/**`, `utils/**` and other `services/**` - **never** `runtime/**`. No exceptions: offline resource compilers live under `ncore/tools/`, not `ncore/services/`. |
 
 ## Resource toolchain **(tools)**
 
@@ -70,7 +70,7 @@ Markers: **(engine)** = `ncore`, **(tools)** = `ncore/tools`, **(app)** = `seaen
 | **combined hash** | `ResourceCompileInfo::calculate_combined_hash()`: node-kind marker, `compiler_version`, descriptor version, raw descriptor bytes, source hash, and dependency hashes. `ResourceCompileContext::get_resource_hash()` returns it. |
 | **raw dependency** | Sidecar-less include-only file (e.g. `water_common.slang`) hashed directly as a dependency node with marker `0`; no artifact produced, used only by roots that include it. |
 | **NCA1 / NCD1** | Framed binary stdio protocols: `NCA1` (`worker_protocol.h`) between `ncore-resourced` and `ncore-resourcec --worker`; `NCD1` (`server_protocol.h`, header-only) between the editor and `ncore-resourced --ipc`. Frame: magic + u32 payload size + payload. |
-| **AssetPipeline** | Editor-side client (`seaengine/src/editor/io/asset_pipeline.*`) owning an out-of-process `ncore-resourced --ipc` child; sends `COMPILE_ALL`, consumes `SOURCES`/`COMPILE_STARTED`/`COMPILE_FINISHED`, and calls `ResourceLoader::load(path, LoadMode::REFRESH)` for already-cached outputs. Does not link `ncore-tools`. |
+| **ResourcePipeline** | Editor-side client (`seaengine/src/editor/io/resource_pipeline.*`) owning an out-of-process `ncore-resourced --ipc` child; sends `COMPILE_ALL`, consumes `SOURCES`/`COMPILE_STARTED`/`COMPILE_FINISHED`, and calls `ResourceLoader::load(path, LoadMode::REFRESH)` for already-cached outputs. Does not link `ncore-tools`. |
 
 ## Ocean / world **(app)**
 

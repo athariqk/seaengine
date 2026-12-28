@@ -6,8 +6,8 @@
 #include <cstring>
 
 #include <ncore/runtime/resources/environment_map.h>
+#include <ncore/services/render_device.h>
 #include <ncore/services/servicedb.h>
-#include <ncore/services/video/render_service.h>
 
 #include "service_helpers.h"
 
@@ -25,13 +25,13 @@ size_t EnvironmentMap::get_size_bytes() const
 
 RID EnvironmentMap::install( AppContext& p_app_ctx )
 {
-    if (is_installed_alive( renderer, _installed_rid, _service_revision ) &&
-        is_installed_alive( renderer, prefiltered_rid, _service_revision )) {
+    if (is_installed_alive( _device, _installed_rid, _service_revision ) &&
+        is_installed_alive( _device, prefiltered_rid, _service_revision )) {
         return _installed_rid;
     }
 
-    RenderService* renderer_now = p_app_ctx.services.resolve<RenderService>();
-    if (!renderer_now || radiance_face_size <= 0 || radiance_pixels.empty())
+    RenderDevice* device = p_app_ctx.services.resolve<RenderDevice>();
+    if (!device || radiance_face_size <= 0 || radiance_pixels.empty())
         return _installed_rid;
 
     release();
@@ -43,7 +43,7 @@ RID EnvironmentMap::install( AppContext& p_app_ctx )
     radiance_desc.faces      = Span<const std::byte>( radiance_pixels.data(), radiance_pixels.size() );
     radiance_desc.debug_name = _path;
 
-    RID radiance_rid = renderer_now->texture_cube_create( radiance_desc );
+    RID radiance_rid = device->texture_cube_create( radiance_desc );
     if (!radiance_rid.is_valid())
         return _installed_rid;
 
@@ -55,25 +55,25 @@ RID EnvironmentMap::install( AppContext& p_app_ctx )
         prefilter_desc.format     = gfx::TextureFormat::RGBA16F;
         prefilter_desc.faces      = Span<const std::byte>( prefilter_pixels.data(), prefilter_pixels.size() );
         prefilter_desc.debug_name = _path;
-        prefilter_rid             = renderer_now->texture_cube_create( prefilter_desc );
+        prefilter_rid             = device->texture_cube_create( prefilter_desc );
     }
 
-    renderer        = renderer_now;
+    _device         = device;
     prefiltered_rid = prefilter_rid;
-    set_installed( radiance_rid, renderer_now->get_device_revision() );
+    set_installed( radiance_rid, device->get_device_revision() );
     return _installed_rid;
 }
 
 void EnvironmentMap::release()
 {
-    if (is_installed_alive( renderer, _installed_rid, _service_revision ))
-        renderer->free( _installed_rid );
-    if (is_installed_alive( renderer, prefiltered_rid, _service_revision ))
-        renderer->free( prefiltered_rid );
+    if (is_installed_alive( _device, _installed_rid, _service_revision ))
+        _device->free( _installed_rid );
+    if (is_installed_alive( _device, prefiltered_rid, _service_revision ))
+        _device->free( prefiltered_rid );
 
     _installed_rid  = RID::INVALID;
     prefiltered_rid = RID::INVALID;
-    renderer        = nullptr;
+    _device         = nullptr;
 }
 
 void EnvironmentMap::set_radiance( uint32_t p_face_size, const void* p_faces, size_t p_byte_size )

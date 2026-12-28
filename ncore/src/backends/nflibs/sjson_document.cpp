@@ -18,7 +18,7 @@ extern "C" {
 
 #include <backends/nflibs/sjson_document.h>
 
-#include <ncore/foundation/memory.h>
+#include <ncore/memory.h>
 
 namespace nc::backends::nflibs {
 

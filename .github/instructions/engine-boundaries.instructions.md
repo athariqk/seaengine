@@ -11,10 +11,10 @@ Non-negotiable boundaries for engine and app work (see `AGENTS.md` and `docs/arc
 - Never edit vendored trees: `ncore/external/**`, `seaengine/external/**`.
 - Never add features under `legacy/**` — archived prototypes, not built.
 - `ncore` must never include or link `seaengine`. Engine code stays generic and reusable.
-- `ncore/services/**` must not include `ncore/runtime/**`. The only documented exception is the
-  offline asset compilers under `services/io/asset_compiler.h`.
+- `ncore/services/**` must not include `ncore/runtime/**` (no exceptions; offline asset compilers
+  live under `ncore/tools/`).
 - The renderer must not see resource types: resources build neutral descriptors
-  (`MeshUploadDesc`, `Texture2DDesc`, `MaterialCreateDesc`, …) and call `RenderService`.
+  (`MeshUploadDesc`, `Texture2DDesc`, `MaterialCreateDesc`, …) and call `RenderDevice`.
 - Do not put `NCAPI` on template classes (`Ref<T>`, `PagedPool<T>`, `RIDPool<T>`, `RingBuffer<T>`,
   `SlotIterator`, `VectorClass`).
 

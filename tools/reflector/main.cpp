@@ -26,7 +26,7 @@
 
 namespace fs = std::filesystem;
 
-static llvm::cl::OptionCategory ReflectionGenCategory( "reflection-gen options" );
+static llvm::cl::OptionCategory ReflectionGenCategory( "ncore-reflector options" );
 
 static llvm::cl::opt<std::string> OutputDir(
     "output-dir", llvm::cl::desc( "Directory where generated reflection files are written" ),

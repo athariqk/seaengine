@@ -1,1 +1,1 @@
-NCORE Engine is a data-oriented game engine library for high-performance simulations.
+NCORE is a data-oriented C/C++ game development framework for high-performance simulations.

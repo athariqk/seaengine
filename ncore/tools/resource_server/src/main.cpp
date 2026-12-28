@@ -33,7 +33,7 @@
 
 #include "resource_server.h"
 
-#define TOOL_NAME       "NCORE Engine - Resource Server Tool"
+#define TOOL_NAME       "NCORE framework - Resource Server Tool"
 #define TOOL_SHORT_NAME "resourced"
 
 #if defined( _WIN32 )

@@ -1,8 +1,8 @@
 #pragma once
 
 #include <ncore/filesystem/path.h>
-#include <ncore/foundation/errors.h>
-#include <ncore/foundation/typedefs.h>
+#include <ncore/errors.h>
+#include <ncore/typedefs.h>
 #include <ncore/object/object_info.h>
 #include <ncore/structs/color.h>
 #include <ncore/structs/vector.h>

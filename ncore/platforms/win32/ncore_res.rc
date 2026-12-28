@@ -1,4 +1,4 @@
-#include <ncore/foundation/version.h>
+#include <ncore/version.h>
 
 // LANG_ENGLISH = 0x09, SUBLANG_ENGLISH_US = 0x01
 LANGUAGE 0x09, 0x01
@@ -22,7 +22,7 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", "SeaWorks Interactive"
-            VALUE "FileDescription", "NCORE Engine Shared Library"
+            VALUE "FileDescription", "NCORE framework Shared Library"
             VALUE "FileVersion", NCORE_VERSION_NUMBER
             VALUE "InternalName", NCORE_VERSION_SHORT_NAME
             VALUE "LegalCopyright", "Copyright (C) 2026 SeaWorks Interactive"

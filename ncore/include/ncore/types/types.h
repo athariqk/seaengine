@@ -8,9 +8,9 @@
 #include <cstdint>
 #include <utility>
 
-#include <ncore/foundation/collection.h>
-#include <ncore/foundation/string.h>
-#include <ncore/foundation/typedefs.h>
+#include <ncore/collection.h>
+#include <ncore/string.h>
+#include <ncore/typedefs.h>
 
 // C++ reflection schema inspired by Arvid Gerstmann's metareflect:
 // https://github.com/Leandros/metareflect

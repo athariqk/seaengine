@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <ncore/services/video/renderer/mesh_desc.h>
+#include <ncore/graphics/mesh_desc.h>
 #include <ncore/structs/aabb.h>
 
 #include "material.h"
@@ -71,7 +71,7 @@ protected:
 
     NC_PROPERTY() MeshDesc _desc;
 
-    RenderService* _renderer = nullptr;
+    RenderDevice* _device = nullptr;
 };
 
 /**

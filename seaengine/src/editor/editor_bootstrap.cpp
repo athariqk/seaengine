@@ -10,7 +10,6 @@
 #include <ncore/runtime/components.h>
 #include <ncore/runtime/ecs/ecs_world.h>
 #include <ncore/runtime/scene.h>
-#include <ncore/services/video/render_service.h>
 #include <ncore/utils/log.h>
 
 #include "editor.h"
@@ -89,7 +88,7 @@ void bootstrap_editor( nc::Scene& p_scene )
 
     auto editor = create_editor( p_scene );
     if (!editor) {
-        NC_LOG_ERROR( "Editor requires a RenderService." );
+        NC_LOG_ERROR( "Editor requires a RenderDevice." );
         return;
     }
 
@@ -116,10 +115,9 @@ void shutdown_editor( nc::Scene& p_scene )
         settings.panel_visible[panel->get_title()] = panel->get_visible();
     settings.save( Editor::DEFAULT_SETTINGS_PATH );
 
-    // Release panel GPU state and stop the import worker while the renderer is
-    // still alive.
-    if (auto* renderer = p_scene.get_app_ctx()->services.resolve<nc::RenderService>())
-        edp->editor->shutdown( *renderer );
+    // Release panel GPU state and stop the import worker while the render
+    // device is still alive.
+    edp->editor->shutdown();
 
     world.remove_singleton<EditorPlugin>();
 

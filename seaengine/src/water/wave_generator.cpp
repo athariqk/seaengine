@@ -10,14 +10,9 @@
 
 #include <ncore/app_context.h>
 #include <ncore/runtime/resources/shader.h>
-#include <ncore/services/io/resource_loader.h>
-#include <ncore/services/video/gfx_interface.h>
+#include <ncore/services/resource_loader.h>
 #include <ncore/utils/assert.h>
 #include <ncore/utils/log.h>
-
-namespace sea {
-
-using namespace nc;
 
 WaveGenerator::~WaveGenerator() {}
 
@@ -31,7 +26,9 @@ float WaveGenerator::jonswap_peak_angular_frequency( float wind_speed, float fet
     return 22.0f * std::pow( ( GRAVITY * GRAVITY ) / ( wind_speed * fetch_meters ), 1.0f / 3.0f );
 }
 
-void WaveGenerator::init_gpu( RenderService& p_renderer, Scene& p_scene, uint32_t p_map_size, uint32_t p_num_cascades )
+void WaveGenerator::init_gpu(
+    nc::RenderDevice& p_device, nc::Scene& p_scene, uint32_t p_map_size, uint32_t p_num_cascades
+)
 {
     NC_ASSERT( math::is_power_of_two( p_map_size ) && p_map_size >= 128 && p_map_size <= 1024 );
     NC_ASSERT( p_num_cascades >= 1 && p_num_cascades <= WaterSimComponent::MAX_CASCADES );
@@ -39,18 +36,18 @@ void WaveGenerator::init_gpu( RenderService& p_renderer, Scene& p_scene, uint32_
 
     if (initialized) {
         NC_LOG_DEBUG( "destroying previous WaveGenerator state" );
-        shutdown( p_renderer );
+        shutdown( p_device );
     }
 
     map_size       = p_map_size;
     num_cascades   = p_num_cascades;
     num_fft_stages = math::log2_floor( map_size );
 
-    create_resources( p_renderer );
-    create_pipelines( p_renderer, p_scene );
+    create_resources( p_device );
+    create_pipelines( p_device, p_scene );
 
-    auto* gfx = p_renderer.get_graphics_api();
-    gfx->set_queue( GpuQueue::COMPUTE );
+    auto* gfx = p_device.get_graphics_api();
+    gfx->set_queue( nc::GpuQueue::COMPUTE );
     gfx->set_context_state( false );
 
     gfx->designate_timestamp_slot( WAVE_GEN_TS_SLOT, "Total Compute" );
@@ -66,12 +63,12 @@ void WaveGenerator::init_gpu( RenderService& p_renderer, Scene& p_scene, uint32_
     );
 }
 
-void WaveGenerator::shutdown( RenderService& p_renderer )
+void WaveGenerator::shutdown( nc::RenderDevice& p_device )
 {
     if (!initialized)
         return;
     initialized = false;
-    destroy_resources( p_renderer );
+    destroy_resources( p_device );
     map_size           = 0;
     num_cascades       = 0;
     pass_remaining     = 0;
@@ -79,14 +76,14 @@ void WaveGenerator::shutdown( RenderService& p_renderer )
     pass_cascade_count = 0;
 }
 
-void WaveGenerator::update( RenderService& p_renderer, float p_delta, Span<WaveCascadeParams> p_cascades )
+void WaveGenerator::update( nc::RenderDevice& p_device, float p_delta, nc::Span<WaveCascadeParams> p_cascades )
 {
     NC_ASSERT( initialized );
     NC_ASSERT( !p_cascades.empty() );
     NC_ASSERT( p_cascades.size() <= num_cascades );
 
     if (pass_remaining != 0)
-        flush( p_renderer );
+        flush( p_device );
 
     for (auto& p : p_cascades) {
         p.time += p_delta;
@@ -98,42 +95,42 @@ void WaveGenerator::update( RenderService& p_renderer, float p_delta, Span<WaveC
     pass_cascade_count = static_cast<uint32_t>( p_cascades.size() );
     pass_remaining     = pass_cascade_count;
 
-    auto* gfx = p_renderer.get_graphics_api();
-    gfx->set_queue( GpuQueue::COMPUTE );
+    auto* gfx = p_device.get_graphics_api();
+    gfx->set_queue( nc::GpuQueue::COMPUTE );
     gfx->set_context_state( false );
 
     gfx->timestamp_begin( WAVE_GEN_TS_SLOT );
-    flush( p_renderer );
+    flush( p_device );
     gfx->timestamp_end( WAVE_GEN_TS_SLOT );
 }
 
-void WaveGenerator::flush( RenderService& p_renderer )
+void WaveGenerator::flush( nc::RenderDevice& p_device )
 {
     while (pass_remaining > 0) {
         --pass_remaining;
-        Span<WaveCascadeParams> cascades( pass_cascades, pass_cascade_count );
-        dispatch_cascade( p_renderer, pass_remaining, cascades );
+        nc::Span<WaveCascadeParams> cascades( pass_cascades, pass_cascade_count );
+        dispatch_cascade( p_device, pass_remaining, cascades );
     }
 }
 
-void WaveGenerator::create_resources( RenderService& p_renderer )
+void WaveGenerator::create_resources( nc::RenderDevice& p_device )
 {
-    auto* gfx = p_renderer.get_graphics_api();
+    auto* gfx = p_device.get_graphics_api();
 
-    auto make_array = [&]( const char* name, uint32_t mip_levels = 1 ) -> RID {
-        gfx::TextureDesc desc;
+    auto make_array = [&]( const char* name, uint32_t mip_levels = 1 ) -> nc::RID {
+        nc::gfx::TextureDesc desc;
         desc.debug_name    = name;
-        desc.format        = gfx::TextureFormat::RGBA32_FLOAT;
-        desc.dimension     = gfx::ResourceDimension::DIM_2D_ARRAY;
-        desc.usage         = gfx::ResourceUsage::DEFAULT;
-        desc.bind_mask     = gfx::ResourceBindFlags::SHADER_RESOURCE | gfx::ResourceBindFlags::UNORDERED_ACCESS;
+        desc.format        = nc::gfx::TextureFormat::RGBA32_FLOAT;
+        desc.dimension     = nc::gfx::ResourceDimension::DIM_2D_ARRAY;
+        desc.usage         = nc::gfx::ResourceUsage::DEFAULT;
+        desc.bind_mask     = nc::gfx::ResourceBindFlags::SHADER_RESOURCE | nc::gfx::ResourceBindFlags::UNORDERED_ACCESS;
         desc.width         = map_size;
         desc.height        = map_size;
         desc.array_size    = num_cascades;
         desc.mip_levels    = mip_levels;
         desc.generate_mips = mip_levels != 1;
         if (desc.generate_mips)
-            desc.bind_mask |= gfx::ResourceBindFlags::RENDER_TARGET;
+            desc.bind_mask |= nc::gfx::ResourceBindFlags::RENDER_TARGET;
         return gfx->texture_create( desc );
     };
 
@@ -142,70 +139,72 @@ void WaveGenerator::create_resources( RenderService& p_renderer )
     normal_map       = make_array( "wave_normal", num_fft_stages + 1 ); // 9 mipmap levels at 256
 
     const size_t fft_bytes = size_t( num_cascades ) * map_size * map_size * NUM_SPECTRA * 2ull * sizeof( float ) * 2ull;
-    fft_buffer             = p_renderer.buffer_create(
-        gfx::BufferDesc{
-            .debug_name      = "wave_fft_buffer",
-            .bind_mask       = gfx::ResourceBindFlags::UNORDERED_ACCESS | gfx::ResourceBindFlags::SHADER_RESOURCE,
-            .size            = fft_bytes,
-            .usage           = gfx::ResourceUsage::DEFAULT,
-            .cpu_access_mask = gfx::ResourceCpuAccessFlags::NONE,
-            .mode            = gfx::BufferMode::STRUCTURED,
+    fft_buffer             = p_device.get_graphics_api()->buffer_create(
+        nc::gfx::BufferDesc{
+            .debug_name = "wave_fft_buffer",
+            .bind_mask  = nc::gfx::ResourceBindFlags::UNORDERED_ACCESS | nc::gfx::ResourceBindFlags::SHADER_RESOURCE,
+            .size       = fft_bytes,
+            .usage      = nc::gfx::ResourceUsage::DEFAULT,
+            .cpu_access_mask = nc::gfx::ResourceCpuAccessFlags::NONE,
+            .mode            = nc::gfx::BufferMode::STRUCTURED,
             .element_stride  = sizeof( float ) * 2
         }
     );
 }
 
-void WaveGenerator::create_pipelines( RenderService& p_renderer, Scene& p_scene )
+void WaveGenerator::create_pipelines( nc::RenderDevice& p_device, Scene& p_scene )
 {
-    auto load_shader = [&]( const char* p_path ) -> RID {
-        auto* loader = p_scene.get_app_ctx()->services.resolve<ResourceLoader>();
-        auto res     = loader ? loader->load<Shader>( p_path ) : Ref<Shader>();
-        return res ? res->get_rid() : RID();
+    auto load_shader = [&]( const char* p_path ) -> nc::RID {
+        auto* loader = p_scene.get_app_ctx()->services.resolve<nc::ResourceLoader>();
+        auto res     = loader ? loader->load<nc::Shader>( p_path ) : nc::Ref<nc::Shader>();
+        return res ? res->get_rid() : nc::RID();
     };
 
-    const RID sh_spectrum  = load_shader( "data/shaders/compute/spectrum_compute.slang" );
-    const RID sh_modulate  = load_shader( "data/shaders/compute/spectrum_modulate.slang" );
-    const RID sh_fft       = load_shader( "data/shaders/compute/fft_compute.slang" );
-    const RID sh_transpose = load_shader( "data/shaders/compute/transpose.slang" );
-    const RID sh_unpack    = load_shader( "data/shaders/compute/fft_unpack.slang" );
+    const nc::RID sh_spectrum  = load_shader( "data/shaders/compute/spectrum_compute.slang" );
+    const nc::RID sh_modulate  = load_shader( "data/shaders/compute/spectrum_modulate.slang" );
+    const nc::RID sh_fft       = load_shader( "data/shaders/compute/fft_compute.slang" );
+    const nc::RID sh_transpose = load_shader( "data/shaders/compute/transpose.slang" );
+    const nc::RID sh_unpack    = load_shader( "data/shaders/compute/fft_unpack.slang" );
 
-    gfx::ResourceMappingEntry spectrum_entries[] = {
-        { "spectrum", gfx::ResourceType::TEXTURE_UAV, spectrum },
+    nc::gfx::ResourceMappingEntry spectrum_entries[] = {
+        { "spectrum", nc::gfx::ResourceType::TEXTURE_UAV, spectrum },
     };
-    uniform_set_spectrum = p_renderer.uniform_set_create( sh_spectrum, 0, spectrum_entries );
+    uniform_set_spectrum = p_device.uniform_set_create( sh_spectrum, 0, spectrum_entries );
 
-    gfx::ResourceMappingEntry modulate_entries[] = {
-        { "spectrum", gfx::ResourceType::TEXTURE_UAV, spectrum },
-        { "fft_buffer", gfx::ResourceType::BUFFER_UAV, fft_buffer },
+    nc::gfx::ResourceMappingEntry modulate_entries[] = {
+        { "spectrum", nc::gfx::ResourceType::TEXTURE_UAV, spectrum },
+        { "fft_buffer", nc::gfx::ResourceType::BUFFER_UAV, fft_buffer },
     };
-    uniform_set_modulate = p_renderer.uniform_set_create( sh_modulate, 0, modulate_entries );
+    uniform_set_modulate = p_device.uniform_set_create( sh_modulate, 0, modulate_entries );
 
-    gfx::ResourceMappingEntry fft_entries[] = {
-        { "fft_buffer", gfx::ResourceType::BUFFER_UAV, fft_buffer },
+    nc::gfx::ResourceMappingEntry fft_entries[] = {
+        { "fft_buffer", nc::gfx::ResourceType::BUFFER_UAV, fft_buffer },
     };
-    uniform_set_fft       = p_renderer.uniform_set_create( sh_fft, 0, fft_entries );
-    uniform_set_transpose = p_renderer.uniform_set_create( sh_transpose, 0, fft_entries );
+    uniform_set_fft       = p_device.uniform_set_create( sh_fft, 0, fft_entries );
+    uniform_set_transpose = p_device.uniform_set_create( sh_transpose, 0, fft_entries );
 
-    gfx::ResourceMappingEntry unpack_entries[] = {
-        { "fft_buffer", gfx::ResourceType::BUFFER_UAV, fft_buffer },
-        { "displacement_map", gfx::ResourceType::TEXTURE_UAV, displacement_map },
-        { "normal_map", gfx::ResourceType::TEXTURE_UAV, normal_map },
+    nc::gfx::ResourceMappingEntry unpack_entries[] = {
+        { "fft_buffer", nc::gfx::ResourceType::BUFFER_UAV, fft_buffer },
+        { "displacement_map", nc::gfx::ResourceType::TEXTURE_UAV, displacement_map },
+        { "normal_map", nc::gfx::ResourceType::TEXTURE_UAV, normal_map },
     };
-    uniform_set_fft_unpack = p_renderer.uniform_set_create( sh_unpack, 0, unpack_entries );
+    uniform_set_fft_unpack = p_device.uniform_set_create( sh_unpack, 0, unpack_entries );
 
     pso_spectrum_compute =
-        p_renderer.compute_pipeline_create( sh_spectrum, Span<const RID>{ &uniform_set_spectrum, 1 } );
+        p_device.compute_pipeline_create( sh_spectrum, nc::Span<const nc::RID>{ &uniform_set_spectrum, 1 } );
     pso_spectrum_modulate =
-        p_renderer.compute_pipeline_create( sh_modulate, Span<const RID>{ &uniform_set_modulate, 1 } );
-    pso_fft_compute = p_renderer.compute_pipeline_create( sh_fft, Span<const RID>{ &uniform_set_fft, 1 } );
-    pso_transpose   = p_renderer.compute_pipeline_create( sh_transpose, Span<const RID>{ &uniform_set_transpose, 1 } );
-    pso_fft_unpack  = p_renderer.compute_pipeline_create( sh_unpack, Span<const RID>{ &uniform_set_fft_unpack, 1 } );
+        p_device.compute_pipeline_create( sh_modulate, nc::Span<const nc::RID>{ &uniform_set_modulate, 1 } );
+    pso_fft_compute = p_device.compute_pipeline_create( sh_fft, nc::Span<const nc::RID>{ &uniform_set_fft, 1 } );
+    pso_transpose =
+        p_device.compute_pipeline_create( sh_transpose, nc::Span<const nc::RID>{ &uniform_set_transpose, 1 } );
+    pso_fft_unpack =
+        p_device.compute_pipeline_create( sh_unpack, nc::Span<const nc::RID>{ &uniform_set_fft_unpack, 1 } );
 }
 
-void WaveGenerator::destroy_resources( RenderService& p_renderer )
+void WaveGenerator::destroy_resources( nc::RenderDevice& p_device )
 {
-    auto rd_free = [&]( RID& rid ) {
-        if (p_renderer.free( rid )) {
+    auto rd_free = [&]( nc::RID& rid ) {
+        if (p_device.free( rid )) {
             rid = 0;
         }
     };
@@ -228,17 +227,17 @@ void WaveGenerator::destroy_resources( RenderService& p_renderer )
     rd_free( normal_map );
 }
 
-void WaveGenerator::write_cb( RenderService& p_renderer, RID buffer, const void* data, size_t size )
+void WaveGenerator::write_cb( nc::RenderDevice& p_device, nc::RID buffer, const void* data, size_t size )
 {
-    p_renderer.buffer_data_write( buffer, data, size );
+    p_device.get_graphics_api()->buffer_data_write( buffer, data, size );
 }
 
 void WaveGenerator::dispatch_cascade(
-    RenderService& p_renderer, uint32_t p_cascade_index, Span<WaveCascadeParams> p_cascades
+    nc::RenderDevice& p_device, uint32_t p_cascade_index, nc::Span<WaveCascadeParams> p_cascades
 )
 {
     auto& params = p_cascades[p_cascade_index];
-    auto* gfx    = p_renderer.get_graphics_api();
+    auto* gfx    = p_device.get_graphics_api();
 
     gfx->set_queue( GpuQueue::COMPUTE );
     gfx->set_context_state( false );
@@ -265,12 +264,12 @@ void WaveGenerator::dispatch_cascade(
         cb.spread         = params.spread;
         cb.cascade_index  = p_cascade_index;
 
-        p_renderer.compute_pipeline_bind( pso_spectrum_compute );
-        p_renderer.set_inline_constants(
-            uniform_set_spectrum, PUSH_CONSTANT_VARNAME, &cb, gfx::ShaderStage::COMPUTE, 0, sizeof( cb ) / 4
+        p_device.get_graphics_api()->compute_pipeline_bind( pso_spectrum_compute );
+        p_device.set_inline_constants(
+            uniform_set_spectrum, PUSH_CONSTANT_VARNAME, &cb, nc::gfx::ShaderStage::COMPUTE, 0, sizeof( cb ) / 4
         );
-        p_renderer.uniform_set_bind( uniform_set_spectrum );
-        p_renderer.compute_dispatch( map_size / 16, map_size / 16, 1 );
+        p_device.uniform_set_bind( uniform_set_spectrum );
+        p_device.get_graphics_api()->compute_dispatch( map_size / 16, map_size / 16, 1 );
 
         params.should_generate_spectrum = false;
     }
@@ -284,12 +283,12 @@ void WaveGenerator::dispatch_cascade(
         cb.cascade_index = p_cascade_index;
 
         gfx->timestamp_begin( WAVE_MODULATE_TS_SLOT );
-        p_renderer.compute_pipeline_bind( pso_spectrum_modulate );
-        p_renderer.set_inline_constants(
-            uniform_set_modulate, PUSH_CONSTANT_VARNAME, &cb, gfx::ShaderStage::COMPUTE, 0, sizeof( cb ) / 4
+        p_device.get_graphics_api()->compute_pipeline_bind( pso_spectrum_modulate );
+        p_device.set_inline_constants(
+            uniform_set_modulate, PUSH_CONSTANT_VARNAME, &cb, nc::gfx::ShaderStage::COMPUTE, 0, sizeof( cb ) / 4
         );
-        p_renderer.uniform_set_bind( uniform_set_modulate );
-        p_renderer.compute_dispatch( map_size / 16, map_size / 16, 1 );
+        p_device.uniform_set_bind( uniform_set_modulate );
+        p_device.get_graphics_api()->compute_dispatch( map_size / 16, map_size / 16, 1 );
         gfx->timestamp_end( WAVE_MODULATE_TS_SLOT );
     }
 
@@ -297,30 +296,30 @@ void WaveGenerator::dispatch_cascade(
         CascadeIndexData cb{ p_cascade_index, 0, 0, 0 };
 
         gfx->timestamp_begin( WAVE_FF1_TS_SLOT );
-        p_renderer.compute_pipeline_bind( pso_fft_compute );
-        p_renderer.set_inline_constants(
-            uniform_set_fft, PUSH_CONSTANT_VARNAME, &cb, gfx::ShaderStage::COMPUTE, 0, sizeof( cb ) / 4
+        p_device.get_graphics_api()->compute_pipeline_bind( pso_fft_compute );
+        p_device.set_inline_constants(
+            uniform_set_fft, PUSH_CONSTANT_VARNAME, &cb, nc::gfx::ShaderStage::COMPUTE, 0, sizeof( cb ) / 4
         );
-        p_renderer.uniform_set_bind( uniform_set_fft );
-        p_renderer.compute_dispatch( 1, map_size, NUM_SPECTRA );
+        p_device.uniform_set_bind( uniform_set_fft );
+        p_device.get_graphics_api()->compute_dispatch( 1, map_size, NUM_SPECTRA );
         gfx->timestamp_end( WAVE_FF1_TS_SLOT );
 
         gfx->timestamp_begin( WAVE_TRANSPOSE_TS_SLOT );
-        p_renderer.compute_pipeline_bind( pso_transpose );
-        p_renderer.set_inline_constants(
-            uniform_set_transpose, PUSH_CONSTANT_VARNAME, &cb, gfx::ShaderStage::COMPUTE, 0, sizeof( cb ) / 4
+        p_device.get_graphics_api()->compute_pipeline_bind( pso_transpose );
+        p_device.set_inline_constants(
+            uniform_set_transpose, PUSH_CONSTANT_VARNAME, &cb, nc::gfx::ShaderStage::COMPUTE, 0, sizeof( cb ) / 4
         );
-        p_renderer.uniform_set_bind( uniform_set_transpose );
-        p_renderer.compute_dispatch( map_size / 32, map_size / 32, NUM_SPECTRA );
+        p_device.uniform_set_bind( uniform_set_transpose );
+        p_device.get_graphics_api()->compute_dispatch( map_size / 32, map_size / 32, NUM_SPECTRA );
         gfx->timestamp_end( WAVE_TRANSPOSE_TS_SLOT );
 
         gfx->timestamp_begin( WAVE_FFT2_TS_SLOT );
-        p_renderer.compute_pipeline_bind( pso_fft_compute );
-        p_renderer.set_inline_constants(
-            uniform_set_fft, PUSH_CONSTANT_VARNAME, &cb, gfx::ShaderStage::COMPUTE, 0, sizeof( cb ) / 4
+        p_device.get_graphics_api()->compute_pipeline_bind( pso_fft_compute );
+        p_device.set_inline_constants(
+            uniform_set_fft, PUSH_CONSTANT_VARNAME, &cb, nc::gfx::ShaderStage::COMPUTE, 0, sizeof( cb ) / 4
         );
-        p_renderer.uniform_set_bind( uniform_set_fft );
-        p_renderer.compute_dispatch( 1, map_size, NUM_SPECTRA );
+        p_device.uniform_set_bind( uniform_set_fft );
+        p_device.get_graphics_api()->compute_dispatch( 1, map_size, NUM_SPECTRA );
         gfx->timestamp_end( WAVE_FFT2_TS_SLOT );
     }
 
@@ -332,17 +331,15 @@ void WaveGenerator::dispatch_cascade(
         cb.foam_decay_rate = params.foam_decay_rate;
 
         gfx->timestamp_begin( WAVE_UNPACK_TS_SLOT );
-        p_renderer.compute_pipeline_bind( pso_fft_unpack );
-        p_renderer.set_inline_constants(
-            uniform_set_fft_unpack, PUSH_CONSTANT_VARNAME, &cb, gfx::ShaderStage::COMPUTE, 0, sizeof( cb ) / 4
+        p_device.get_graphics_api()->compute_pipeline_bind( pso_fft_unpack );
+        p_device.set_inline_constants(
+            uniform_set_fft_unpack, PUSH_CONSTANT_VARNAME, &cb, nc::gfx::ShaderStage::COMPUTE, 0, sizeof( cb ) / 4
         );
-        p_renderer.uniform_set_bind( uniform_set_fft_unpack );
-        p_renderer.compute_dispatch( map_size / 16, map_size / 16, 1 );
+        p_device.uniform_set_bind( uniform_set_fft_unpack );
+        p_device.get_graphics_api()->compute_dispatch( map_size / 16, map_size / 16, 1 );
         gfx->timestamp_end( WAVE_UNPACK_TS_SLOT );
     }
 
-    gfx->set_queue( GpuQueue::GRAPHICS );
+    gfx->set_queue( nc::GpuQueue::GRAPHICS );
     gfx->texture_generate_mips( normal_map );
 }
-
-} // namespace sea

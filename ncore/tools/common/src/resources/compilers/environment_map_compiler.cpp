@@ -10,7 +10,7 @@
 #include <vector>
 
 #include <ncore/runtime/resources/environment_map.h>
-#include <ncore/services/io/resource_header.h>
+#include <ncore/io/resource_header.h>
 #include <ncore/utils/log.h>
 #include <ncore_tools/resources/compiler_context.h>
 #include <ncore_tools/resources/compilers/environment_map_compiler.h>

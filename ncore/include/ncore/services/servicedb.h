@@ -8,7 +8,7 @@
 #include <memory>
 #include <ranges>
 
-#include <ncore/foundation/collection.h>
+#include <ncore/collection.h>
 #include <ncore/services/service.h>
 #include <ncore/types/typedb.h>
 
