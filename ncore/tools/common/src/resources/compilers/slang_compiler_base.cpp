@@ -562,6 +562,7 @@ Error SlangCompilerBase::compile_internal( const ResourceCompileContext& p_ctx, 
         ms->depth_write       = mat_shader_desc.depth_write;
         ms->blend             = mat_shader_desc.blend;
         ms->multisample_state = mat_shader_desc.multisample_state;
+        ms->color_format      = mat_shader_desc.color_format;
         ms->material_type     = mat_shader_desc.material_kind;
         resource              = ms;
     } else {
@@ -648,11 +649,10 @@ void SlangCompilerBase::get_additional_dependencies(
     const PlatformPath& p_source_root, const PlatformPath& p_source_file, DynamicArray<PlatformPath>& p_out
 ) const
 {
-    const PlatformPath& root   = p_source_root;
-    const PlatformPath paths[] = {
-        root / DEFAULT_SEARCH_PATHS[0],
-        root / DEFAULT_SEARCH_PATHS[1],
-    };
+    const PlatformPath& root = p_source_root;
+    PlatformPath paths[DEFAULT_SEARCH_PATH_COUNT];
+    for (size_t i = 0; i < DEFAULT_SEARCH_PATH_COUNT; ++i)
+        paths[i] = root / DEFAULT_SEARCH_PATHS[i];
 
     HashSet<String> seen;
     scan_quoted_includes( p_source_file, paths, p_out, seen, p_source_file.lexically_normal() );
@@ -1129,7 +1129,7 @@ void SlangCompilerBase::reflect_material_attributes( slang::IModule* p_module, M
         // Check for any material attribute — if found, this is a material struct
         bool has_any = type->findUserAttributeByName( "CullMode" ) || type->findUserAttributeByName( "FillMode" ) ||
                        type->findUserAttributeByName( "DepthTest" ) || type->findUserAttributeByName( "DepthWrite" ) ||
-                       type->findUserAttributeByName( "Blend" );
+                       type->findUserAttributeByName( "Blend" ) || type->findUserAttributeByName( "ColorFormat" );
         if (!has_any)
             continue;
 
@@ -1139,6 +1139,9 @@ void SlangCompilerBase::reflect_material_attributes( slang::IModule* p_module, M
         p_out_desc.depth_test    = get_int_attr( type, "DepthTest", 0 ) != 0;
         p_out_desc.depth_write   = get_int_attr( type, "DepthWrite", 0 ) != 0;
         p_out_desc.blend         = static_cast<gfx::BlendPreset>( get_int_attr( type, "Blend", 1 ) );
+        p_out_desc.color_format  = static_cast<gfx::TextureFormat>(
+            get_int_attr( type, "ColorFormat", static_cast<int>( gfx::TextureFormat::RGBA8_UNORM_SRGB ) )
+        );
 
         // ISpatialMaterial's fragment() returns SurfaceOutput (a struct),
         // ICanvasMaterial's returns float4 (a vector).
@@ -1157,9 +1160,11 @@ void SlangCompilerBase::reflect_material_attributes( slang::IModule* p_module, M
         }
 
         NC_LOG_DEBUG_C(
-            log::IO, "reflect_material_attributes: struct '{}' cull={} depth_test={} depth_write={} blend={} kind={}",
+            log::IO,
+            "reflect_material_attributes: struct '{}' cull={} depth_test={} depth_write={} blend={} color_format={} kind={}",
             child->getName(), static_cast<int>( p_out_desc.cull_mode ), p_out_desc.depth_test, p_out_desc.depth_write,
-            static_cast<int>( p_out_desc.blend ), static_cast<int>( p_out_desc.material_kind )
+            static_cast<int>( p_out_desc.blend ), static_cast<int>( p_out_desc.color_format ),
+            static_cast<int>( p_out_desc.material_kind )
         );
         break; // take the first material struct found
     }

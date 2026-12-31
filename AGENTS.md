@@ -336,9 +336,9 @@ options = { flip_y = false }               // optional object merged into compil
 ```
 
 Reserved keys: `type`, `version`, `compile_dependencies`, `install_dependencies`, `options`.
-All 17 compilable assets under `seaengine/data` have sidecars.
-`shaders/compute/water_common.slang` and `shaders/materials/environment_common.slang` are include-only
-and intentionally have no sidecar; they are never compiled as roots.
+All compilable assets under `seaengine/data` have sidecars.
+`shaders/water/water_common.slang` is include-only and intentionally has no sidecar; it is never
+compiled as a root.
 
 ### Compiler pipeline (`ncore-tools` / `ncore-resourcec`)
 
@@ -351,7 +351,8 @@ and intentionally have no sidecar; they are never compiled as roots.
   construction, and physical output derivation: logical output `data/<relative>.<format>`;
   physical output `<output_root>/<relative>.<format>`. `fs::Path` lowercases paths. Source filename
   and extension are preserved and the compiled extension is appended:
-  `shaders/compute/fft_compute.slang.nshd`, `shaders/materials/water.slang.nmts`,
+  `shaders/water/fft_compute.slang.nshd`, `shaders/water/water.slang.nmts`,
+  `shaders/post/bloom_prefilter.slang.nshd`, `shaders/ui/editor_canvas.slang.nmts`,
   `images/water.png.nimg`, `images/sea_foam.png.ntex`, `images/foo.hdr.ncem`, `fonts/foo.ttf.nfnt`.
 - Combined hash (`ResourceCompileInfo::calculate_combined_hash()`): node-kind marker,
   `compiler_version`, descriptor version, raw `<source>.descriptor` bytes, source hash, and
@@ -421,7 +422,7 @@ Flags: `--root` (default `../../../../seaengine/data`), `--outdir` (default `dat
   no payload-size field and no v1/legacy read path — change the format and rebuild artifacts.
 - `ResourceLoader::resolve_path()` accepts an exact compiled path when its extension matches a
   registered format and exists, otherwise appends `.<format-id>` to the full source path
-  (`data/shaders/materials/water.slang` → `.nmts`). Typed loads try only their format; untyped try
+  (`data/shaders/water/water.slang` → `.nmts`). Typed loads try only their format; untyped try
   all registered formats; raw loaders fall back to the original path. App load strings stay
   extensionless.
 - `ResourceLoader` owns records (`path → header/state/handle`), `RIDPool` cache, reverse handles,
@@ -463,9 +464,21 @@ Flags: `--root` (default `../../../../seaengine/data`), `--outdir` (default `dat
   `user/` is writable). `seaengine/misc/settings.cfg` is the template, not auto-installed.
 - Shaders: Slang (`.slang`) under `seaengine/data/shaders/` with required `<name>.slang.descriptor`
   sidecars; compiled loosely to `<name>.slang.nshd` (shader) or `<name>.slang.nmts` (material
-  shader) under the output `data/shaders/...` tree. Slang search paths are baked as `materials` and
-  `compute`; quoted `#include`s are scanned for compilation dependencies. Include-only shaders such
-  as `water_common.slang` need no sidecar and are raw-hashed by dependents.
+  shader) under the output `data/shaders/...` tree. Layout: `shaders/materials/` (spatial material
+  shaders), `shaders/water/` (water surface + FFT compute + common), `shaders/post/` (post shaders),
+  `shaders/ui/` (canvas UI materials), `shaders/tests/` (compute shader smoke test). Slang search
+  path is `shaders`; quoted `#include`s are scanned for compilation dependencies. Include-only shaders such
+  as `water_common.slang` need no sidecar and are raw-hashed by dependents. Material structs select
+  their PSO render-target format with `[ColorFormat(n)]` (`2 = RGBA8_UNORM_SRGB` default,
+  `3 = RGBA16F` for HDR passes); `MaterialShader` serialization version is 2 after adding
+  `color_format`, so recompile `.nmts` artifacts when the toolchain changes. Post compute shaders
+  (`post/fog`, `post/bloom_prefilter`, `post/bloom_blur`) are plain `Shader` resources (`.nshd`)
+  dispatched via `RenderDevice::compute_pass()`; renderers own their offscreen targets
+  (`GpuRenderTarget`) and `Compositor` only composes passes. The full-resolution fog pass runs
+  before bloom/tonemap, excludes sky pixels via cleared depth (`skybox` is compiled with
+  `DepthWrite(0)`), and keeps the skybox's own horizon haze. The water surface is a spatial
+  premultiplied transparent material drawn by `SpatialRenderer`, not a post pass; its aerial fog
+  comes from `post/fog.slang`.
 
 ## Safe editing rules
 

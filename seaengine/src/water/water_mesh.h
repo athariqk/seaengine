@@ -20,6 +20,7 @@ struct WaterMeshDesc {
     float horizon        = 450000.0f; // half extent to reach when levels == 0
     float far_extent     = 1.0e6f;
     uint32_t chunk_cells = 0;         // vertex-generation block size in quads per level (0 = one block per level)
+    uint32_t center_refinement = 1;   // extra half-spacing clipmap levels around the camera
 };
 
 /**

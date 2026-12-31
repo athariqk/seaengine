@@ -235,8 +235,9 @@ MaterialStateDesc MaterialShader::get_state() const
     state.cull_mode   = cull_mode;
     state.depth_test  = depth_test;
     state.depth_write = depth_write;
-    state.blend       = blend;
-    state.multisample = multisample_state;
+    state.blend        = blend;
+    state.multisample  = multisample_state;
+    state.color_format = color_format;
     return state;
 }
 

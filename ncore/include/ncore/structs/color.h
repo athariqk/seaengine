@@ -29,6 +29,8 @@ struct NCAPI Color {
 
     uint32_t pack() const;
     Vec4f normalize() const;
+    // sRGB-encoded bytes decoded to linear-light RGB, alpha kept linear.
+    Vec4f to_linear() const;
 
     bool operator==( const Color& other ) const;
     bool operator!=( const Color& other ) const;

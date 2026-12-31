@@ -23,6 +23,11 @@ public:
      */
     void render( const RenderTarget& p_target, const FrameInfo& p_frame_info );
 
+    /**
+     * @brief Draw a fullscreen quad with a canvas material into a target.
+     */
+    void render_fullscreen_material( const RenderTarget& p_target, nc::RID p_material, const char* p_pass_name = "Post" );
+
     void end_frame() override;
     void shutdown() override;
     bool free( nc::RID p_rid ) override;
@@ -89,12 +94,15 @@ private:
 private:
     void ensure_vertex_buffer( uint32_t p_needed_verts );
     void ensure_index_buffer( uint32_t p_needed_ids );
+    void ensure_fullscreen_buffers();
 
 private:
     nc::RID _vbo;
     nc::RID _ibo;
     uint32_t _vbo_size = 0;
     uint32_t _ibo_size = 0;
+    nc::RID _fullscreen_vbo;
+    nc::RID _fullscreen_ibo;
 
     nc::DynamicArray<nc::Vertex2D> _verts_staging;
     nc::DynamicArray<uint32_t> _indices_staging;

@@ -58,17 +58,31 @@ function(generate_headers_reflection target)
     set(impl_file  "${ARG_GEN_DIR}/reflection_impl.cpp")
     set(compile_db "${CMAKE_BINARY_DIR}/compile_commands.json")
 
+    # Depend on reflector sources instead of the per-config executable so rebuilding
+    # Debug/Release ncore-reflector does not dirty every shared generated header.
+    get_target_property(REFLECTOR_SOURCES ncore-reflector SOURCES)
+    get_target_property(REFLECTOR_SOURCE_DIR ncore-reflector SOURCE_DIR)
+    set(REFLECTOR_DEPS "")
+    foreach(_src IN LISTS REFLECTOR_SOURCES)
+        if(IS_ABSOLUTE "${_src}")
+            list(APPEND REFLECTOR_DEPS "${_src}")
+        else()
+            list(APPEND REFLECTOR_DEPS "${REFLECTOR_SOURCE_DIR}/${_src}")
+        endif()
+    endforeach()
+
     file(MAKE_DIRECTORY "${ARG_GEN_DIR}")
 
-    # Extracts the header parse flags once per build. The reflector only rewrites the file
-    # when its content changes, so reconfiguring does not regenerate every header.
+    # Extracts the header parse flags. The reflector only rewrites the flags file
+    # when its content changes; restat keeps unchanged reconfigure runs from
+    # regenerating every header.
     add_custom_command(
         OUTPUT "${flags_file}"
         COMMAND $<TARGET_FILE:ncore-reflector> --dump-flags
                 "--compile-commands=${compile_db}"
                 "--flags-from=${ARG_FLAGS_FROM}"
                 "--flags-file=${flags_file}"
-        DEPENDS ncore-reflector "${compile_db}"
+        DEPENDS ${REFLECTOR_DEPS} "${compile_db}"
         COMMENT "Extracting reflection parse flags for ${target}"
         VERBATIM
     )
@@ -101,7 +115,7 @@ function(generate_headers_reflection target)
                     "--output=${_gen_h}"
                     "--flags-file=${flags_file}"
                     "--output-dir=${ARG_GEN_DIR}"
-            DEPENDS "${_abs_header}" "${flags_file}" ncore-reflector
+            DEPENDS "${_abs_header}" "${flags_file}" ${REFLECTOR_DEPS}
             COMMENT "Reflecting ${_rel}"
             VERBATIM
         )

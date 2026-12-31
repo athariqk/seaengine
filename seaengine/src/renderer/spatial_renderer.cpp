@@ -13,56 +13,61 @@
 #include <ncore/utils/log.h>
 #include <ncore/utils/profiler.h>
 
-void SpatialRenderer::render( const RenderTarget& p_target, const FrameInfo& p_frame_info, nc::RID p_camera )
+bool SpatialRenderer::render(
+    const FrameInfo& p_frame_info, nc::RID p_camera, nc::Vec2i p_size, const nc::Color& p_clear_color, bool p_clear
+)
 {
     NC_ZONE_NAMED( "SpatialRenderer::render" )
 
     _device->get_graphics_api()->set_queue( nc::GpuQueue::GRAPHICS );
     _device->get_graphics_api()->set_context_state( false );
 
-    auto target_size = p_target.rect.size();
-
-    if (!p_target.render_texture_view) {
-        NC_LOG_TRACE_C( nc::log::GRAPHICS, "spatial render SKIPPED: no RTV" );
-        return;
-    }
+    if (p_size.x <= 0 || p_size.y <= 0)
+        return false;
 
     CameraAttribs* cam = cameras.get( p_camera );
     if (!cam) {
         NC_LOG_ERROR_C( nc::log::GRAPHICS, "spatial render SKIPPED: invalid camera RID={}", p_camera.value );
-        return;
+        return false;
     }
 
-    const bool pass_has_depth = p_target.depth_stencil_view != nullptr;
+    if (!_scene_target.is_valid()) {
+        if (!_scene_target.create(
+                *_device, p_size, nc::gfx::TextureFormat::RGBA16F, nc::gfx::TextureFormat::D32_FLOAT
+            ))
+            return false;
+    } else if (!_scene_target.resize( p_size )) {
+        return false;
+    }
 
-    NC_LOG_TRACE_C(
-        nc::log::GRAPHICS, "spatial render: size={}x{} rtv={} dsv={} camera={}", target_size.x, target_size.y,
-        reinterpret_cast<uintptr_t>( p_target.render_texture_view ),
-        reinterpret_cast<uintptr_t>( p_target.depth_stencil_view ), p_camera.value
-    );
+    void* rtv = _scene_target.get_color_rtv();
+    void* dsv = _scene_target.get_depth_dsv();
+    if (!rtv)
+        return false;
 
-    const void* rtvs[] = { p_target.render_texture_view };
-    nc::Rect2i full_rect( p_target.rect.x, p_target.rect.y, target_size.x, target_size.y );
+    const nc::Vec2i target_size = p_size;
+    const bool pass_has_depth   = dsv != nullptr;
+
+    const void* rtvs[] = { rtv };
+    nc::Rect2i full_rect( 0, 0, target_size.x, target_size.y );
     nc::GfxInterface::Viewport vp{
-        .rect = nc::Rect2f(
-            static_cast<float>( full_rect.x ), static_cast<float>( full_rect.y ), static_cast<float>( full_rect.w ),
-            static_cast<float>( full_rect.h )
-        )
+        .rect = nc::Rect2f( 0.0f, 0.0f, static_cast<float>( target_size.x ), static_cast<float>( target_size.y ) )
     };
 
     GpuTimerScope gpu_timer( *this, "Spatial" );
 
-    _device->get_graphics_api()->render_target_bind( rtvs, p_target.depth_stencil_view );
+    _device->get_graphics_api()->render_target_bind( rtvs, dsv );
     _device->get_graphics_api()->render_target_set_scissor_rect( { &full_rect, 1 } );
     _device->get_graphics_api()->render_target_set_viewport( { &vp, 1 } );
 
-    if (p_target.clear) {
-        _device->get_graphics_api()->render_target_clear_color( p_target.render_texture_view, p_target.clear_color );
-        if (p_target.depth_stencil_view)
-            _device->get_graphics_api()->render_target_clear_depth( p_target.depth_stencil_view );
+    if (p_clear) {
+        _device->get_graphics_api()->render_target_clear_color( rtv, p_clear_color );
+        if (dsv)
+            _device->get_graphics_api()->render_target_clear_depth( dsv );
     }
 
-    nc::RenderDevice::SceneData scene_data;
+    nc::RenderDevice::SceneData& scene_data = _scene_data;
+    scene_data              = {};
     scene_data.render_width  = static_cast<uint32_t>( target_size.x );
     scene_data.render_height = static_cast<uint32_t>( target_size.y );
     scene_data.time          = p_frame_info.time;
@@ -88,24 +93,28 @@ void SpatialRenderer::render( const RenderTarget& p_target, const FrameInfo& p_f
         *ptr = static_cast<uint32_t>( i );
     }
 
-    // grouped by material then mesh so state changes are minimized.
+    // Opaque draws first (grouped by material then mesh), then transparent draws.
     std::stable_sort( order.begin(), order.end(), [&]( uint32_t a, uint32_t b ) {
-        const uint64_t key_a = draw_list[a]->sort_key;
-        const uint64_t key_b = draw_list[b]->sort_key;
-        return key_a < key_b;
+        const auto* ca = draw_list[a];
+        const auto* cb = draw_list[b];
+        if (ca->transparent != cb->transparent)
+            return !ca->transparent;
+        return ca->sort_key < cb->sort_key;
     } );
 
     const nc::RID spatial_push_binding = _device->get_spatial_ic_binding();
     nc::RID last_bound_mesh;
-    for (uint32_t idx : order) {
-        auto* cmd = draw_list[idx];
+
+    auto draw_command = [&]( uint32_t p_idx, bool p_depth_prepass ) {
+        auto* cmd = draw_list[p_idx];
         if (!cmd || !cmd->item)
-            continue;
+            return;
 
         auto& material = cmd->item->material;
         auto gpu_mesh  = cmd->item->gpu_mesh;
 
-        const bool rebound = _device->material_bind( material, pass_has_depth );
+        const bool rebound = p_depth_prepass ? _device->material_bind_depth_prepass( material, pass_has_depth )
+                                             : _device->material_bind( material, pass_has_depth );
 
         SpatialInstanceData instance{ .model_matrix = cmd->item->transform, .normal_matrix = cmd->item->normal_matrix };
         _device->get_graphics_api()->set_inline_constants(
@@ -127,12 +136,52 @@ void SpatialRenderer::render( const RenderTarget& p_target, const FrameInfo& p_f
                 nc::log::GRAPHICS, "spatial render: mesh nc::RID={} has no layer {}, draw skipped", gpu_mesh.value,
                 cmd->layer_index
             );
-            continue;
+            return;
         }
         _device->get_graphics_api()->draw_indexed(
             layer_desc.index_count, layer_desc.first_index, layer_desc.base_vertex, cmd->instancing, 0
         );
+    };
+
+    for (uint32_t idx : order) {
+        if (!draw_list[idx]->transparent)
+            draw_command( idx, false ); // opaque objects
     }
+
+    bool has_transparent = false;
+    for (uint32_t idx : order) {
+        if (draw_list[idx]->transparent) {
+            has_transparent = true;
+            draw_command( idx, true ); // depth prepass
+        }
+    }
+    if (has_transparent) {
+        for (uint32_t idx : order) {
+            if (draw_list[idx]->transparent)
+                draw_command( idx, false ); // transparent objects
+        }
+    }
+    return true;
+}
+
+nc::RID SpatialRenderer::get_output_color() const
+{
+    return _scene_target.get_color();
+}
+
+nc::RID SpatialRenderer::get_output_depth() const
+{
+    return _scene_target.get_depth();
+}
+
+nc::Vec2i SpatialRenderer::get_output_size() const
+{
+    return _scene_target.get_size();
+}
+
+const nc::RenderDevice::SceneData& SpatialRenderer::get_scene_data() const
+{
+    return _scene_data;
 }
 
 void SpatialRenderer::end_frame()
@@ -144,6 +193,7 @@ void SpatialRenderer::end_frame()
 void SpatialRenderer::shutdown()
 {
     end_frame();
+    _scene_target.destroy();
     spatial_items.release_all();
     cameras.release_all();
 }
@@ -222,6 +272,7 @@ void SpatialRenderer::spatial_item_draw( nc::RID p_spatial_item, uint16_t p_laye
     cmd->item        = item;
     cmd->instancing  = p_instance_count != 0 ? p_instance_count : item->instance_count;
     cmd->layer_index = layer_index;
+    cmd->transparent = item->material.is_valid() && _device->material_is_transparent( item->material );
 
     // nc::RID is (validator << 32) | index; the index is the stable slot id, so use only
     // the low 32 bits of each handle. Packing the full 64-bit mesh value into the key

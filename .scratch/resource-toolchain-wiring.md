@@ -71,15 +71,15 @@ output-root-relative entry.
 The source filename (including its source extension) is preserved and the compiled extension is
 appended:
 
-- `shaders/compute/fft_compute.slang` -> `shaders/compute/fft_compute.slang.nshd`
-- `shaders/materials/water.slang` -> `shaders/materials/water.slang.nmts`
+- `shaders/water/fft_compute.slang` -> `shaders/water/fft_compute.slang.nshd`
+- `shaders/water/water.slang` -> `shaders/water/water.slang.nmts`
 - `images/water.png` -> `images/water.png.nimg`
 - `images/kloppenheim_01_puresky_4k.hdr` -> `images/kloppenheim_01_puresky_4k.hdr.ncem`
 - `fonts/SpaceGrotesk-SemiBold.ttf` -> `fonts/SpaceGrotesk-SemiBold.ttf.nfnt`
 
 `ResourceLoader::resolve_path()` accepts the raw source path used at call sites
-(`data/shaders/materials/water.slang`) and resolves it to the artifact by appending the requested
-format id (`data/shaders/materials/water.slang.nmts`). An explicit compiled path is also accepted.
+(`data/shaders/water/water.slang`) and resolves it to the artifact by appending the requested
+format id (`data/shaders/water/water.slang.nmts`). An explicit compiled path is also accepted.
 
 ## Descriptor sidecars (`<source>.descriptor`)
 
@@ -240,7 +240,7 @@ compiled count/reloaded count, per-key compile buttons, a recompile-all button, 
 - Debug build succeeds for `ncore`, `ncore-tools`, `ncore-resourcec`, `ncore-resourced`, and
   `SeaEngine` (`SeaEngine_d.exe`).
 - IPC smoke test cold `COMPILE_ALL`: 17/17 sources finished successfully, 0 failures;
-  `shaders/compute/water_common.slang` is not in the source list and is not compiled.
+  `shaders/water/water_common.slang` is not in the source list and is not compiled.
 - Warm session: 17/17 succeeded and 17/17 were `skipped` (up to date).
 - Incremental test: editing `water_common.slang` rebuilt exactly 5 dependents
   (`fft_compute`, `fft_unpack`, `spectrum_compute`, `spectrum_modulate`, `transpose`); restoring

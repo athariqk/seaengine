@@ -304,19 +304,6 @@ void register_video_plugin( nc::Scene& scene, Compositor* p_compositor )
                 cam->display_rect = nc::Rect2i( 0, 0, screen_size.x, screen_size.y );
             }
 
-            if (cam->display_rect.has_area()) {
-                if (!cam->render_texture) {
-                    cam->render_texture = compositor->texture_render_create(
-                        cam->display_rect.size(), nc::gfx::TextureFormat::RGBA8_UNORM_SRGB
-                    );
-                }
-                if (!cam->depth_texture) {
-                    cam->depth_texture = compositor->texture_render_create(
-                        cam->display_rect.size(), nc::gfx::TextureFormat::D32_FLOAT
-                    );
-                }
-            }
-
             if (!cam->source)
                 cam->source = compositor->spatial().camera_create();
         } );
@@ -336,25 +323,8 @@ void register_video_plugin( nc::Scene& scene, Compositor* p_compositor )
             if (cam->render_to_screen && primary_swapchain) {
                 auto screen_size = compositor->swapchain_get_size( primary_swapchain );
                 const nc::Rect2i screen_rect( 0, 0, screen_size.x, screen_size.y );
-                if (screen_rect.size() != cam->display_rect.size()) {
-                    if (cam->render_texture) {
-                        compositor->free( cam->render_texture );
-                        cam->render_texture = 0;
-                    }
-                    if (cam->depth_texture) {
-                        compositor->free( cam->depth_texture );
-                        cam->depth_texture = 0;
-                    }
+                if (screen_rect.size() != cam->display_rect.size())
                     cam->display_rect = screen_rect;
-                    if (cam->display_rect.has_area()) {
-                        cam->render_texture = compositor->texture_render_create(
-                            cam->display_rect.size(), nc::gfx::TextureFormat::RGBA8_UNORM_SRGB
-                        );
-                        cam->depth_texture = compositor->texture_render_create(
-                            cam->display_rect.size(), nc::gfx::TextureFormat::D32_FLOAT
-                        );
-                    }
-                }
             }
 
             if (cam->source) {
@@ -374,18 +344,14 @@ void register_video_plugin( nc::Scene& scene, Compositor* p_compositor )
             if (!compositor)
                 return;
             auto cam = it.get_component_or_null<nc::CameraComponent>();
+            if (!cam->render_to_screen)
+                return;
 
             compositor->render_view( {
-                .color_texture = cam->render_texture,
-                .depth_texture = cam->depth_texture,
-                .rectangle     = cam->display_rect,
-                .camera        = cam->source,
-                .draw_canvas   = cam->draw_canvas,
+                .rectangle   = cam->display_rect,
+                .camera      = cam->source,
+                .draw_canvas = cam->draw_canvas,
             } );
-
-            // blit offscreen color to swapchain for final display.
-            if (cam->render_to_screen)
-                compositor->texture_blit( cam->render_texture );
         } );
 
     scene.get_ecs()
@@ -394,10 +360,6 @@ void register_video_plugin( nc::Scene& scene, Compositor* p_compositor )
         .each( []( nc::EcsIterState& it ) {
             auto cam = it.get_component_or_null<nc::CameraComponent>();
             if (auto* compositor = compositor_of( it )) {
-                if (cam->render_texture)
-                    compositor->free( cam->render_texture );
-                if (cam->depth_texture)
-                    compositor->free( cam->depth_texture );
                 if (cam->source)
                     compositor->free( cam->source );
             }

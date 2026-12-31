@@ -26,6 +26,7 @@ struct MaterialShaderDesc {
     bool depth_write                            = false;
     gfx::BlendPreset blend                      = gfx::BlendPreset::ALPHA_BLEND;
     gfx::MultisampleStateDesc multisample_state = { 1, 0 };
+    gfx::TextureFormat color_format             = gfx::TextureFormat::RGBA8_UNORM_SRGB;
     bool is_material                            = false;
     slang::TypeReflection* material_type        = nullptr;
 };
@@ -38,9 +39,9 @@ class SlangCompilerBase : public IResourceCompiler {
     NCLASS( SlangCompilerBase, IResourceCompiler )
 
 public:
-    static constexpr size_t DEFAULT_SEARCH_PATH_COUNT                            = 2;
+    static constexpr size_t DEFAULT_SEARCH_PATH_COUNT                            = 1;
     static constexpr const char* DEFAULT_SEARCH_PATHS[DEFAULT_SEARCH_PATH_COUNT] = {
-        "shaders/materials", "shaders/compute"
+        "shaders"
     };
 
 public:

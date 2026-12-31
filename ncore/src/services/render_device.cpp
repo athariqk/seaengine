@@ -219,6 +219,10 @@ RID RenderDevice::get_render_pipeline_or_create( const PSOKey& key )
             rt0.op_alpha  = gfx::BlendOp::ADD;
             break;
     }
+    if (( key.flags & PSO_NO_COLOR_WRITE ) != 0) {
+        rt0.enable     = false;
+        rt0.write_mask = gfx::ColorMask::NONE;
+    }
     desc.multisample_state.count   = static_cast<uint8_t>( ( key.flags >> PSO_MSAA_COUNT_SHIFT ) & 15 );
     desc.multisample_state.quality = static_cast<uint8_t>( ( key.flags >> PSO_MSAA_QUALITY_SHIFT ) & 15 );
 
@@ -470,8 +474,9 @@ void RenderDevice::uniform_set_update( RID p_uniform_set, Span<const gfx::Resour
     }
 
     NC_FAIL_MSG_RET( set->binding && set->mapping, "Binding and/or mapping of uniform set no longer exists" );
-    for (auto& r : p_resources) {
-        _gfx_api->resource_mapping_set_entry( set->mapping, r, false );
+    for (size_t i = 0; i < p_resources.size(); ++i) {
+        _gfx_api->resource_mapping_set_entry( set->mapping, p_resources[i], false );
+        set->mapped_entries[i].resource = p_resources[i].resource;
     }
     _gfx_api->resource_binding_update( set->binding, set->mapping, program->stage_mask );
 }
@@ -491,6 +496,162 @@ void RenderDevice::set_inline_constants(
 {
     auto set = _uniform_sets.get_or_fail( p_uniform_set );
     _gfx_api->set_inline_constants( set->binding, name, data, p_stages, p_offset_uints, p_count_uints );
+}
+
+bool RenderDevice::compute_pass( const ComputePassDesc& p_desc )
+{
+    if (!_gfx_api || !p_desc.shader)
+        return false;
+
+    auto* program = _shader_programs.get( p_desc.shader );
+    if (!program || !program->cs) {
+        NC_LOG_ERROR_C( log::GRAPHICS, "compute_pass: RID {} is not a compute shader program", p_desc.shader.value );
+        return false;
+    }
+
+    auto find_binding = [&]( StringView p_name ) -> const gfx::ResourceMappingEntry* {
+        for (const auto& entry : p_desc.resources) {
+            if (entry.variable_name && StringView( entry.variable_name ) == p_name)
+                return &entry;
+        }
+        return nullptr;
+    };
+
+    bool has_globals = false;
+    for (const auto& param : program->params) {
+        if (param.binding_space == BINDING_SET_SHADER_GLOBAL &&
+            ( param.qualified_name == SHADER_SCENE_VARNAME || param.qualified_name == SHADER_LIGHTING_VARNAME ))
+            has_globals = true;
+    }
+    if (has_globals && p_desc.bind_globals)
+        ensure_global_uniforms();
+
+    DynamicArray<gfx::ResourceMappingEntry> entries;
+    const char* push_constant_name = nullptr;
+    uint32_t push_constant_bytes   = 0;
+    String missing_binding;
+    String kind_mismatch;
+
+    for (const auto& param : program->params) {
+        if (param.binding_space != BINDING_SET_SHADER_GLOBAL || !is_bindable_resource( param.resource_type ))
+            continue;
+        if (any( param.flags & gfx::ResourceFlags::INLINE_CONSTANTS )) {
+            push_constant_name  = param.qualified_name.c_str();
+            push_constant_bytes = static_cast<uint32_t>( param.total_size_bytes );
+            continue;
+        }
+
+        RID resource;
+        if (param.qualified_name == SHADER_SCENE_VARNAME) {
+            if (p_desc.bind_globals)
+                resource = _scene_data_ubo;
+            else if (auto* binding = find_binding( param.qualified_name ))
+                resource = binding->resource;
+        } else if (param.qualified_name == SHADER_LIGHTING_VARNAME) {
+            if (p_desc.bind_globals)
+                resource = _light_env_ubo;
+            else if (auto* binding = find_binding( param.qualified_name ))
+                resource = binding->resource;
+        } else if (param.resource_type == gfx::ResourceType::SAMPLER) {
+            if (auto* binding = find_binding( param.qualified_name ))
+                resource = binding->resource;
+            else
+                resource = ensure_default_sampler();
+        } else if (auto* binding = find_binding( param.qualified_name )) {
+            if (binding->kind != param.resource_type)
+                kind_mismatch = param.qualified_name;
+            resource = binding->resource;
+        }
+
+        if (!resource) {
+            missing_binding = param.qualified_name;
+            break;
+        }
+        entries.push_back(
+            gfx::ResourceMappingEntry{
+                .variable_name = param.qualified_name.c_str(),
+                .kind          = param.resource_type,
+                .resource      = resource,
+                .array_index   = 0,
+            }
+        );
+    }
+
+    if (!missing_binding.empty()) {
+        NC_LOG_ERROR_C(
+            log::GRAPHICS, "compute_pass: shader '{}' missing binding '{}'", program->debug_name, missing_binding
+        );
+        return false;
+    }
+    if (!kind_mismatch.empty()) {
+        NC_LOG_ERROR_C(
+            log::GRAPHICS, "compute_pass: shader '{}' binding '{}' has mismatched kind", program->debug_name,
+            kind_mismatch
+        );
+        return false;
+    }
+    if (p_desc.push_constants && p_desc.push_constant_size > 0) {
+        if (!push_constant_name || p_desc.push_constant_size > push_constant_bytes) {
+            NC_LOG_ERROR_C(
+                log::GRAPHICS, "compute_pass: shader '{}' has no push constant block large enough ({} > {})",
+                program->debug_name, p_desc.push_constant_size, push_constant_bytes
+            );
+            return false;
+        }
+    }
+
+    auto [it, inserted] = _compute_passes.try_emplace( p_desc.shader );
+    auto& state         = it->second;
+    const bool layout_changed =
+        !state.uniform_set || state.bind_globals != p_desc.bind_globals || state.entries.size() != entries.size();
+    bool same_layout = !layout_changed;
+    if (same_layout) {
+        for (size_t i = 0; i < entries.size(); ++i) {
+            if (StringView( state.entries[i].variable_name ) != entries[i].variable_name ||
+                state.entries[i].kind != entries[i].kind) {
+                same_layout = false;
+                break;
+            }
+        }
+    }
+    if (!same_layout) {
+        if (state.uniform_set)
+            _uniform_sets.release( state.uniform_set );
+        state.entries     = entries;
+        state.uniform_set = uniform_set_create( p_desc.shader, BINDING_SET_SHADER_GLOBAL, entries );
+        if (!state.uniform_set)
+            return false;
+        state.pso = compute_pipeline_create( p_desc.shader, Span<const RID>( &state.uniform_set, 1 ) );
+        if (!state.pso)
+            return false;
+    } else {
+        bool resources_changed = false;
+        for (size_t i = 0; i < entries.size(); ++i) {
+            if (state.entries[i].resource != entries[i].resource) {
+                resources_changed = true;
+                break;
+            }
+        }
+        if (resources_changed) {
+            uniform_set_update( state.uniform_set, entries );
+            state.entries = entries;
+        }
+    }
+
+    state.bind_globals        = p_desc.bind_globals;
+    state.push_constant_name  = push_constant_name;
+    state.push_constant_bytes = push_constant_bytes;
+
+    _gfx_api->compute_pipeline_bind( state.pso );
+    if (p_desc.push_constants && p_desc.push_constant_size > 0) {
+        const uint32_t uints = ( p_desc.push_constant_size + 3 ) / 4;
+        set_inline_constants(
+            state.uniform_set, push_constant_name, p_desc.push_constants, gfx::ShaderStage::COMPUTE, 0, uints
+        );
+    }
+    uniform_set_bind( state.uniform_set );
+    _gfx_api->compute_dispatch( p_desc.group_count_x, p_desc.group_count_y, p_desc.group_count_z );
+    return true;
 }
 
 size_t RenderDevice::PSOKeyHasher::operator()( const PSOKey& p ) const
@@ -668,6 +829,18 @@ RID RenderDevice::material_create( const MaterialCreateDesc& p_desc )
     mat->pso_flat     = get_render_pipeline_or_create( key_flat );
     mat->pso_key_flat = key_flat;
 
+    if (mat->transparent) {
+        PSOKey pre     = key;
+        pre.ps         = RID();
+        pre.debug_name = key.debug_name + "_depth_prepass";
+        pre.flags      = static_cast<PSOFlags>(
+            ( static_cast<uint64_t>( key.flags ) & ~static_cast<uint64_t>( PSO_BLEND_MASK ) ) |
+            static_cast<uint64_t>( PSO_DEPTH_TEST | PSO_DEPTH_WRITE | PSO_NO_COLOR_WRITE )
+        );
+        mat->pso_depth_prepass     = get_render_pipeline_or_create( pre );
+        mat->pso_key_depth_prepass = pre;
+    }
+
     NC_LOG_DEBUG_C(
         log::GRAPHICS, "NEW material RID={} PSO={} shader='{}' param_buf={} signatures={} set0={} set1={} push={}",
         handle.value, mat->pso.value, program->debug_name, param_buffer_size, key.res_signatures.size(),
@@ -836,6 +1009,40 @@ bool RenderDevice::material_bind( RID p_handle, bool p_pass_has_depth )
     return true;
 }
 
+bool RenderDevice::material_bind_depth_prepass( RID p_handle, bool p_pass_has_depth )
+{
+    NC_ZONE_COLOR( "RenderDevice::material_bind_depth_prepass", NC_COLOR_RENDER )
+
+    NC_VERIFY( _gfx_api );
+    auto* mat = _materials.get( p_handle );
+    NC_ASSERT_MSG(
+        mat, "TODO: handle missing materials elegantly, e.g. bind a fallback material instead of asserting."
+    );
+
+    if (!mat || !p_pass_has_depth || !mat->pso_depth_prepass)
+        return material_bind( p_handle, p_pass_has_depth );
+
+    if (mat->param_buffer && mat->param_dirty) {
+        _gfx_api->buffer_data_write( mat->param_buffer, mat->param_staging.data(), mat->param_staging.size() );
+        mat->param_dirty = false;
+    }
+
+    const RID pso = mat->pso_depth_prepass;
+    if (_is_bound_valid && p_handle == _last_bound_material && pso == _last_bound_pso)
+        return false;
+
+    _gfx_api->render_pipeline_bind( pso );
+    if (mat->has_globals)
+        uniform_set_bind( _globals_uset );
+    if (mat->material_uset)
+        uniform_set_bind( mat->material_uset );
+
+    _last_bound_material = p_handle;
+    _last_bound_pso      = pso;
+    _is_bound_valid      = true;
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 
 RID RenderDevice::mesh_create( const MeshUploadDesc& p_desc )
@@ -970,6 +1177,11 @@ void RenderDevice::flush_pending_frees()
 
     for (auto& rid : _pending_frees) {
         NC_LOG_DEBUG_C( log::GRAPHICS, "Flushing pending frees: RID={}", rid.value );
+        if (auto pass_it = _compute_passes.find( rid ); pass_it != _compute_passes.end()) {
+            if (pass_it->second.uniform_set)
+                _uniform_sets.release( pass_it->second.uniform_set );
+            _compute_passes.erase( pass_it );
+        }
         _materials.release( rid );
         _shader_programs.release( rid );
         _uniform_sets.release( rid );
@@ -1006,12 +1218,14 @@ void RenderDevice::shutdown()
     }
 
     // Every remaining handle died with the device; drop the bookkeeping.
+    _compute_passes.clear();
     _uniform_sets.release_all();
     _shader_programs.release_all();
     _materials.release_all();
     _meshes.release_all();
     _pso_cache.clear();
     _rs_cache.clear();
+    _compute_psos.clear();
     _pending_frees.clear();
 
     _is_bound_valid            = false;

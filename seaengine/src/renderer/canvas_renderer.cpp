@@ -162,6 +162,59 @@ void CanvasRenderer::render( const RenderTarget& p_target, const FrameInfo& p_fr
     }
 }
 
+void CanvasRenderer::render_fullscreen_material(
+    const RenderTarget& p_target, nc::RID p_material, const char* p_pass_name
+)
+{
+    NC_ZONE_NAMED( "CanvasRenderer::render_fullscreen_material" )
+
+    if (!p_material)
+        return;
+
+    auto* gfx = _device->get_graphics_api();
+    gfx->set_queue( nc::GpuQueue::GRAPHICS );
+    gfx->set_context_state( false );
+
+    const nc::Vec2i target_size = p_target.rect.size();
+    if (!p_target.render_texture_view || target_size.x <= 0 || target_size.y <= 0) {
+        NC_LOG_TRACE_C( nc::log::GRAPHICS, "fullscreen post SKIPPED: invalid target" );
+        return;
+    }
+
+    GpuTimerScope gpu_timer( *this, p_pass_name );
+
+    const void* rtvs[] = { p_target.render_texture_view };
+    const nc::Rect2i full_rect( 0, 0, target_size.x, target_size.y );
+    nc::GfxInterface::Viewport vp{
+        .rect = nc::Rect2f( 0.0f, 0.0f, static_cast<float>( target_size.x ), static_cast<float>( target_size.y ) )
+    };
+
+    gfx->render_target_bind( rtvs, nullptr );
+    gfx->render_target_set_viewport( { &vp, 1 } );
+    gfx->render_target_set_scissor_rect( { &full_rect, 1 } );
+
+    ensure_fullscreen_buffers();
+    gfx->buffer_vertices_bind( { &_fullscreen_vbo, 1 }, 0 );
+    gfx->buffer_index_bind( _fullscreen_ibo, 0 );
+
+    const bool pso_rebound = _device->material_bind( p_material, false );
+    CanvasInstanceData instance{
+        .view_proj_matrix  = nc::Mat4f::identity(),
+        .model_matrix_col0 = nc::Vec4f( 2.0f, 0.0f, 0.0f, 0.0f ),
+        .model_matrix_col1 = nc::Vec4f( 0.0f, -2.0f, 0.0f, 0.0f ),
+        .model_matrix_col2 = nc::Vec4f( -1.0f, 1.0f, 1.0f, 0.0f )
+    };
+    const nc::RID binding = _device->get_canvas_ic_binding();
+    gfx->set_inline_constants(
+        binding, nc::RenderDevice::SHADER_INSTANCE_VARNAME, &instance, nc::gfx::ShaderStage::VERTEX, 0,
+        nc::RenderDevice::CANVAS_PUSH_CONSTANT_UINTS
+    );
+    if (pso_rebound)
+        gfx->resource_binding_commit( binding );
+
+    gfx->draw_indexed( 6, 0, 0 );
+}
+
 void CanvasRenderer::end_frame()
 {
     _draw_list.reset();
@@ -180,10 +233,16 @@ void CanvasRenderer::shutdown()
         _device->get_graphics_api()->free( _vbo );
     if (_ibo.is_valid())
         _device->get_graphics_api()->free( _ibo );
-    _vbo      = nc::RID::INVALID;
-    _ibo      = nc::RID::INVALID;
-    _vbo_size = 0;
-    _ibo_size = 0;
+    if (_fullscreen_vbo.is_valid())
+        _device->get_graphics_api()->free( _fullscreen_vbo );
+    if (_fullscreen_ibo.is_valid())
+        _device->get_graphics_api()->free( _fullscreen_ibo );
+    _vbo            = nc::RID::INVALID;
+    _ibo            = nc::RID::INVALID;
+    _fullscreen_vbo = nc::RID::INVALID;
+    _fullscreen_ibo = nc::RID::INVALID;
+    _vbo_size       = 0;
+    _ibo_size       = 0;
 
     _canvas_items.release_all();
 }
@@ -342,4 +401,35 @@ void CanvasRenderer::ensure_index_buffer( uint32_t p_needed_ids )
 
     _ibo      = _device->get_graphics_api()->buffer_create( desc );
     _ibo_size = new_capacity;
+}
+
+void CanvasRenderer::ensure_fullscreen_buffers()
+{
+    auto* gfx = _device->get_graphics_api();
+
+    if (!_fullscreen_vbo.is_valid()) {
+        const nc::Vertex2D verts[4] = {
+            { 0.0f, 0.0f, 0.0f, 0.0f, 0xFFFFFFFFu },
+            { 1.0f, 0.0f, 1.0f, 0.0f, 0xFFFFFFFFu },
+            { 1.0f, 1.0f, 1.0f, 1.0f, 0xFFFFFFFFu },
+            { 0.0f, 1.0f, 0.0f, 1.0f, 0xFFFFFFFFu }
+        };
+        nc::gfx::BufferDesc desc;
+        desc.debug_name   = "Fullscreen Post Vertex Buffer";
+        desc.size         = sizeof( verts );
+        desc.initial_data = verts;
+        desc.usage        = nc::gfx::ResourceUsage::IMMUTABLE;
+        desc.bind_mask    = nc::gfx::ResourceBindFlags::VERTEX_BUFFER;
+        _fullscreen_vbo   = gfx->buffer_create( desc );
+    }
+    if (!_fullscreen_ibo.is_valid()) {
+        const uint32_t indices[6] = { 0, 1, 2, 2, 3, 0 };
+        nc::gfx::BufferDesc desc;
+        desc.debug_name   = "Fullscreen Post Index Buffer";
+        desc.size         = sizeof( indices );
+        desc.initial_data = indices;
+        desc.usage        = nc::gfx::ResourceUsage::IMMUTABLE;
+        desc.bind_mask    = nc::gfx::ResourceBindFlags::INDEX_BUFFER;
+        _fullscreen_ibo   = gfx->buffer_create( desc );
+    }
 }

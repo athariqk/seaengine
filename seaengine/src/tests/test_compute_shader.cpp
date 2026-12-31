@@ -18,7 +18,7 @@ void hello_world_compute_shader( nc::Scene& scene )
     auto* gfx       = device ? device->get_graphics_api() : nullptr;
     NC_VERIFY( device && gfx );
 
-    auto hello_world_shd = resources->load<Shader>( "data/shaders/compute/hello_world.slang" );
+    auto hello_world_shd = resources->load<Shader>( "data/shaders/tests/hello_world.slang" );
     NC_VERIFY( scene.get_app_ctx() );
     const RID hello_world_rid = hello_world_shd ? hello_world_shd->get_rid() : RID();
 

@@ -7,11 +7,11 @@
 
 #include <ncore/app_context.h>
 #include <ncore/collection.h>
-#include <ncore/services/operating_system_service.h>
 #include <ncore/os/window_types.h>
 #include <ncore/runtime/ecs/ecs_component.h>
 #include <ncore/runtime/resources/material.h>
 #include <ncore/runtime/resources/mesh.h>
+#include <ncore/services/operating_system_service.h>
 #include <ncore/structs/color.h>
 #include <ncore/structs/matrix.h>
 #include <ncore/structs/quaternion.h>
@@ -83,26 +83,13 @@ NC_COMPONENT_API( CameraComponent )
     bool perspective = true;
 
     /**
-     * @brief Color texture for the camera's render target.
-     */
-    NC_PROPERTY( types::PropertyFlags::HIDDEN )
-    RID render_texture = 0;
-
-    /**
-     * @brief Depth texture for the camera's render target.
-     */
-    NC_PROPERTY( types::PropertyFlags::HIDDEN )
-    RID depth_texture = 0;
-
-    /**
      * @brief The rectangle on the screen where this camera will render to.
      */
     NC_PROPERTY()
     Rect2i display_rect = Rect2i();
 
     /**
-     * @brief If true, the camera will render to the primary swapchain.
-     * If false, it will render to its own renderable textures.
+     * @brief If true, the camera renders to the primary swapchain.
      */
     NC_PROPERTY()
     bool render_to_screen = true;

@@ -130,7 +130,7 @@ void register_gui_plugin( nc::Scene& scene )
                 col.z       = col.z <= 0.04045f ? col.z / 12.92f : pow( ( col.z + 0.055f ) / 1.055f, 2.4f );
             }
 
-            auto shader = resources->load<nc::MaterialShader>( "data/shaders/materials/editor_canvas.slang" );
+            auto shader = resources->load<nc::MaterialShader>( "data/shaders/ui/editor_canvas.slang" );
             state->canvas_item = compositor->canvas().canvas_item_create();
             if (shader) {
                 // The material owns its GPU instance; the component keeps it alive.

@@ -5,17 +5,16 @@
 
 #pragma once
 
-#include <memory>
-
 #include <ncore/collection.h>
 #include <ncore/graphics/gfx_interface.h>
 #include <ncore/graphics/render_stats.h>
 #include <ncore/services/render_device.h>
 #include <ncore/structs/color.h>
+#include <ncore/structs/rect.h>
 #include <ncore/structs/rid.h>
-#include <ncore/structs/vector.h>
 
 #include "canvas_renderer.h"
+#include "post_process_renderer.h"
 #include "spatial_renderer.h"
 
 class Compositor {
@@ -28,51 +27,32 @@ public:
         nc::gfx::TextureFormat p_color_format = nc::gfx::TextureFormat::RGBA8_UNORM_SRGB,
         nc::gfx::TextureFormat p_depth_format = nc::gfx::TextureFormat::D32_FLOAT
     );
-    /**
-     * @brief Return the primary swapchain RID. Invalid RID if none exists.
-     */
     nc::RID swapchain_get_primary() const;
     nc::Vec2i swapchain_get_size( nc::RID p_swapchain );
     void swapchain_set_size( nc::RID p_swapchain, nc::Vec2i p_size );
-    void swapchain_destroy( nc::RID swapchain );
-
-    /**
-     * @brief Create a new renderable texture, sampleable by shaders.
-     * @return render_texture RID.
-     */
-    nc::RID
-    texture_render_create( nc::Vec2i size, nc::gfx::TextureFormat format = nc::gfx::TextureFormat::RGBA8_UNORM );
-
-    /**
-     * @brief Copy data from source texture into destination texture.
-     * @param p_src Source texture to copy from.
-     * @param p_dest Destination texture, or the primary swapchain if none is set (RID=0).
-     */
-    void texture_blit( nc::RID p_src, nc::RID p_dest = 0 );
+    void swapchain_destroy( nc::RID p_swapchain );
 
     /**
      * @brief Prepare a new frame. Must be called once before render_view().
      */
     void prepare_frame( float p_delta_time );
 
-    /**
-     * @brief Describes one composited view.
-     */
+    void set_post_process( const PostProcessDesc& p_desc );
+    const PostProcessDesc& get_post_process() const NC_LIFETIME_BOUND
+    {
+        return _post_process;
+    }
+
     struct RenderViewDesc {
-        nc::RID color_texture; // Target color render_texture RID. Uses the primary swapchain if unset.
-        nc::RID depth_texture; // Target depth render_texture RID. Ignored for the primary swapchain.
-        nc::Rect2i rectangle;  // Target render dimensions. Zero size falls back to the target size.
+        nc::Rect2i rectangle;
         nc::Color clear_color = nc::Color( 0, 0, 0, 255 );
         bool clear            = true;
-        nc::RID camera;          // A spatial camera. Invalid RID skips the spatial pass.
-        bool draw_canvas = true; // Draw the queued canvas items after the spatial pass.
+        nc::RID camera;
+        bool draw_canvas = true;
     };
 
     /**
-     * @brief Compose one view into the described target.
-     *
-     * Resolves the target once, then invokes the spatial renderer (if a camera is
-     * given) followed by the canvas renderer (if draw_canvas is set).
+     * @brief Compose one view onto the primary swapchain.
      */
     void render_view( const RenderViewDesc& p_desc );
 
@@ -82,33 +62,18 @@ public:
     void present();
 
     bool owns( nc::RID p_rid );
-    /**
-     * @brief Free any previously allocated RIDs from methods
-     * in this class that return RID.
-     * @return True if is owned and succesfully freed.
-     */
     bool free( nc::RID p_rid );
 
-    /**
-     * @brief Monotonic counter of the graphics device generation.
-     *
-     * Resources compare the value they prepared against to decide whether their
-     * handles are still valid on the current device.
-     */
     uint32_t get_device_revision() const;
-
-    /**
-     * @brief Return the render statistics result for one frame.
-     */
     nc::RenderStats get_stats() const;
 
     SpatialRenderer& spatial() NC_LIFETIME_BOUND
     {
-        return _spatial_rd;
+        return _spatial;
     }
     CanvasRenderer& canvas() NC_LIFETIME_BOUND
     {
-        return _canvas_rd;
+        return _canvas;
     }
 
 public:
@@ -126,10 +91,14 @@ private:
     nc::RenderDevice& _device;
     nc::GfxInterface* _gfx_api = nullptr;
     nc::RenderStats _stats;
-    SpatialRenderer _spatial_rd;
-    CanvasRenderer _canvas_rd;
+    SpatialRenderer _spatial;
+    PostProcessRenderer _post;
+    CanvasRenderer _canvas;
+
     float _time    = 0.0f;
     float _last_dt = 0.0f;
     nc::HashSet<nc::RID> _swapchains;
     nc::RID _primary_swapchain;
+    PostProcessDesc _post_process;
+    bool _warned_post_fallback = false;
 };

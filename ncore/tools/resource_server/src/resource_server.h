@@ -46,8 +46,8 @@ enum class RequestStatus : uint8_t {
  *
  * The source and output roots are the top-level authored data root and the
  * loose compiled output root; no pack segmentation is performed. A source at
- * `<source_root>/shaders/materials/water.slang` produces
- * `<output_root>/shaders/materials/water.slang.nmts` (the compiled extension
+ * `<source_root>/shaders/water/water.slang` produces
+ * `<output_root>/shaders/water/water.slang.nmts` (the compiled extension
  * depends on its `<source>.descriptor` sidecar's `type`).
  */
 struct CompileRequest {

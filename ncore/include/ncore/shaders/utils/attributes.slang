@@ -28,6 +28,12 @@ struct BlendAttribute
     int preset; // 0=OPAQUE, 1=ALPHA_BLEND, 2=ALPHA_PREMULTIPLIED, 3=ADDITIVE
 };
 
+[__AttributeUsage(_AttributeTargets.Struct)]
+struct ColorFormatAttribute
+{
+    int format; // gfx::TextureFormat value.
+};
+
 // Material uniform presentation attributes, applied to fields of a material struct.
 // Read at compile time by the shader reflection (ShaderParamField) and used by the
 // editor's inspector to pick the right widget.

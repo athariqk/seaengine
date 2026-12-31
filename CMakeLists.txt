@@ -109,11 +109,6 @@ add_subdirectory(ncore)
 # add_subdirectory(eons-game)
 add_subdirectory(seaengine)
 
-# --- Offline asset pipeline ---
-set(ASSET_SRC_DIR "${CMAKE_SOURCE_DIR}/seaengine/data")
-set(ASSET_DATA_DIR "${OUTPUT_DIR}/$<CONFIG>/data")
-file(GLOB_RECURSE _asset_sources CONFIGURE_DEPENDS "${ASSET_SRC_DIR}/*")
-
 # Copy the ASAN runtime DLL next to the binaries.
 # ncore-resourcec, ncore-tools, ncore and SeaEngine all share the same
 # bin/$<CONFIG> directory, so one copy covers them all.

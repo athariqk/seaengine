@@ -29,7 +29,7 @@ struct BlinnPhong : IBRDF
     }
 };
 
-[CullMode(2), DepthTest(1), DepthWrite(1), Blend(0)]
+[ColorFormat(3), CullMode(2), DepthTest(1), DepthWrite(1), Blend(0)]
 public struct StandardSpatial : ISpatialMaterial {
     Texture2D albedoTexture;
     SamplerState albedoSampler;
@@ -48,6 +48,7 @@ public struct StandardSpatial : ISpatialMaterial {
         o.Emission = 0;
         o.Metallic = metallic;
         o.Roughness = roughness;
+        o.Premultiplied = false;
         o.Vertex = g;
         return o;
 	}

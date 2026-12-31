@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cfloat>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -50,6 +51,25 @@ ImGuiDataType imgui_data_type( nc::types::TypeKind kind )
         default:
             return ImGuiDataType_COUNT;
     }
+}
+
+// show enough decimals for tiny values and scale the drag step
+// with the current magnitude so small values can be tuned without
+// overshooting.
+bool drag_scalar_float( const char* p_label, float* p_value )
+{
+    const float magnitude = std::abs( *p_value );
+    int decimals          = 3;
+    if (magnitude > 0.0f && magnitude < 1.0f) {
+        const int leading_zeros = static_cast<int>( std::floor( -std::log10( magnitude ) ) );
+        decimals                = std::clamp( leading_zeros + 3, 3, 8 );
+    }
+    char format[16];
+    std::snprintf( format, sizeof format, "%%.%df", decimals );
+    float speed = 0.001f;
+    if (magnitude > 0.0f && magnitude < 0.1f)
+        speed = std::clamp( magnitude * 0.02f, 1e-7f, 0.001f );
+    return ImGui::DragScalar( p_label, ImGuiDataType_Float, p_value, speed, nullptr, nullptr, format );
 }
 
 int string_resize_callback( ImGuiInputTextCallbackData* cb )
@@ -465,6 +485,8 @@ bool PropertyGrid::draw_value(
         begin_prop_row( label, depth );
         if (type->kind == nc::types::TypeKind::BOOL)
             return ImGui::Checkbox( "##v", static_cast<bool*>( ptr ) );
+        if (type->kind == nc::types::TypeKind::FLOAT)
+            return drag_scalar_float( "##v", static_cast<float*>( ptr ) );
         const ImGuiDataType dt = imgui_data_type( type->kind );
         const bool fl          = type->is_floating();
         return ImGui::DragScalar( "##v", dt, ptr, fl ? 0.001f : 1.0f, nullptr, nullptr, fl ? "%.3f" : nullptr );

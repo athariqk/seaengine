@@ -5,7 +5,10 @@
 
 import spatial;
 
-[CullMode(1), DepthTest(1), DepthWrite(1), Blend(0)]
+// DepthWrite(0): the sky is always behind real geometry and leaving the cleared
+// depth intact lets the post fog pass identify sky pixels without reconstructing
+// the far-plane position.
+[ColorFormat(3), CullMode(1), DepthTest(1), DepthWrite(0), Blend(0)]
 public struct SkyboxMaterial : ISpatialMaterial {
     TextureCube sky_radiance;
     SamplerState sampler;
@@ -15,6 +18,9 @@ public struct SkyboxMaterial : ISpatialMaterial {
     // SH9 irradiance/pi coefficients of the sky (9 * float3).
     uniform float3 sky_sh[9];
     uniform float fog_sky_height;
+
+    [Color]
+    uniform float4 deep_color;
 
     void vertex(inout SpatialGeometry g) {
         // Infinite skybox: treat the unit box vertex as a direction, rotate it by the
@@ -39,9 +45,12 @@ public struct SkyboxMaterial : ISpatialMaterial {
         float3 sky = sky_radiance.SampleLevel(sampler, dir, 0.0).rgb;
         float k = 1.0 - smoothstep(0.0, max(fog_sky_height, 1e-4), dir.y);
         float3 radiance = lerp(sky, fog_color(dir), k);
+        float below = smoothstep(0.0, 0.08, -dir.y);
+        radiance = lerp(radiance, deep_color.rgb, below);
         o.Emission = radiance * sky_exposure;
         o.Albedo = float3(0.0, 0.0, 0.0);
         o.Alpha = 1.0f;
+        o.Premultiplied = false;
         o.Vertex = g;
         return o;
 	}

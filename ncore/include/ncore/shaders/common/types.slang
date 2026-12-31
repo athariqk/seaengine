@@ -16,6 +16,8 @@ public struct SpatialGeometry {
     public float4 Custom;
     // Fragment screen-space UV in [0,1], filled in the pixel stage (not the vertex stage).
     public float2 ScreenUV;
+    // +1 on front-facing pixels, -1 on back-facing pixels (filled in the pixel stage).
+    public float FrontFacing;
 }
 
 public struct SurfaceOutput
@@ -25,6 +27,10 @@ public struct SurfaceOutput
     public float Metallic;
     public float Roughness;
     public float Alpha;
+    // When true, the material returns already-premultiplied radiance and the
+    // entry point writes it without multiplying by Alpha (use with a
+    // premultiplied blend state). Otherwise the entry point premultiplies.
+    public bool Premultiplied;
     public SpatialGeometry Vertex;
 };
 

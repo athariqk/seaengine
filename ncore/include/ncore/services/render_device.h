@@ -53,6 +53,7 @@ public:
         PSO_SCISSOR            = 1 << 27,                      // bool
         PSO_FILL_SHIFT         = 28,
         PSO_FILL_MASK          = 3 << PSO_FILL_SHIFT,
+        PSO_NO_COLOR_WRITE     = 1 << 30, // bool (depth prepass PSO)
     };
 
     /**
@@ -154,6 +155,22 @@ public:
      */
     RID compute_pipeline_create( RID p_shader, Span<const RID> p_uniform_sets );
 
+    struct ComputePassDesc {
+        RID shader = RID::INVALID;
+        Span<const gfx::ResourceMappingEntry> resources;
+        const void* push_constants  = nullptr;
+        uint32_t push_constant_size = 0;
+        bool bind_globals           = false;
+        uint32_t group_count_x      = 1;
+        uint32_t group_count_y      = 1;
+        uint32_t group_count_z      = 1;
+    };
+
+    /**
+     * @brief Dispatch a compute pass, caching its pipeline and resource set per shader.
+     */
+    bool compute_pass( const ComputePassDesc& p_desc );
+
     struct alignas( 16 ) SceneData {
         uint32_t render_width;
         uint32_t render_height;
@@ -208,6 +225,13 @@ public:
      * @return true when the PSO was (re)bound, false on a state-cache hit.
      */
     bool material_bind( RID p_material, bool p_pass_has_depth );
+    /**
+     * @brief Bind the material's depth-only prepass variant (no pixel shader, no color writes).
+     *
+     * Used to lay down depth for transparent surfaces before their color pass.
+     * Falls back to material_bind() when the material has no prepass variant.
+     */
+    bool material_bind_depth_prepass( RID p_material, bool p_pass_has_depth );
 
     /**
      * @brief Creates vertex/index buffer objects from a mesh upload description.
@@ -303,6 +327,9 @@ private:
         // dynamic-rendering rules require the pipeline's declared depth format to match the render pass.
         RID pso_flat;
         PSOKey pso_key_flat;
+        // Depth-only variant (no PS, color writes disabled, depth test/write forced on).
+        RID pso_depth_prepass;
+        PSOKey pso_key_depth_prepass;
         RID material_uset;               // resource set for BINDING_SET_MATERIAL
         bool has_push_constants = false; // shader declares a [[vk::push_constant]] block
         // Shader declares g_Scene and/or g_LightEnv: its PSO carries the combined
@@ -339,6 +366,15 @@ private:
 
         UniformSet( GfxInterface* p_gfx_api ) : gfx_api( p_gfx_api ) {}
         ~UniformSet();
+    };
+
+    struct ComputePassState {
+        RID uniform_set = RID::INVALID;
+        RID pso         = RID::INVALID;
+        DynamicArray<gfx::ResourceMappingEntry> entries;
+        const char* push_constant_name = nullptr;
+        uint32_t push_constant_bytes   = 0;
+        bool bind_globals              = false;
     };
 
     struct RSKey {
@@ -397,6 +433,7 @@ private:
     RIDPool<MaterialData> _materials;
     RIDPool<GPUMesh> _meshes;
 
+    HashMap<RID, ComputePassState> _compute_passes;
     HashSet<RID> _compute_psos;
     HashSet<RID> _pending_frees;
 

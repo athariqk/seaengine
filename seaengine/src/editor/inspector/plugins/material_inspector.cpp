@@ -1,5 +1,8 @@
 #include "material_inspector.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include <imgui.h>
 
 #include <ncore/runtime/resources/material.h>
@@ -17,6 +20,19 @@ bool MaterialInspectorPlugin::can_handle( nc::TypedPtr p_value ) const
 }
 
 namespace {
+
+// Material color uniforms are linear-light; the inspector presents them in sRGB.
+float linear_to_srgb( float p_c )
+{
+    const float c = std::clamp( p_c, 0.0f, 1.0f );
+    return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow( c, 1.0f / 2.4f ) - 0.055f;
+}
+
+float srgb_to_linear( float p_c )
+{
+    const float c = std::clamp( p_c, 0.0f, 1.0f );
+    return c <= 0.04045f ? c / 12.92f : std::pow( ( c + 0.055f ) / 1.055f, 2.4f );
+}
 
 int uniform_component_count( nc::gfx::ParameterType p_type )
 {
@@ -40,8 +56,18 @@ bool draw_uniform_element( const nc::MaterialParam& p_param, uint8_t* ptr )
 
     if (p_param.widget == nc::gfx::ParamWidget::COLOR && is_float && comps >= 3) {
         auto* f = reinterpret_cast<float*>( ptr );
-        return comps == 4 ? ImGui::ColorEdit4( "##v", f, ImGuiColorEditFlags_Float )
-                          : ImGui::ColorEdit3( "##v", f, ImGuiColorEditFlags_Float );
+        float ui[4] = { linear_to_srgb( f[0] ), linear_to_srgb( f[1] ), linear_to_srgb( f[2] ),
+                        comps >= 4 ? f[3] : 1.0f };
+        const bool changed = comps == 4 ? ImGui::ColorEdit4( "##v", ui, ImGuiColorEditFlags_Float )
+                                        : ImGui::ColorEdit3( "##v", ui, ImGuiColorEditFlags_Float );
+        if (changed) {
+            f[0] = srgb_to_linear( ui[0] );
+            f[1] = srgb_to_linear( ui[1] );
+            f[2] = srgb_to_linear( ui[2] );
+            if (comps >= 4)
+                f[3] = ui[3];
+        }
+        return changed;
     }
 
     if (p_param.widget == nc::gfx::ParamWidget::SLIDER) {
@@ -122,9 +148,9 @@ ImVec4 sample_material_preview_color( const nc::Material& mat )
 
             if (p.value_count() >= 3) {
                 const float* f = static_cast<const float*>( p.value.element_ptr( 0 ) );
-                col.x          = f[0];
-                col.y          = f[1];
-                col.z          = f[2];
+                col.x          = linear_to_srgb( f[0] );
+                col.y          = linear_to_srgb( f[1] );
+                col.z          = linear_to_srgb( f[2] );
                 if (p.value_count() >= 4)
                     col.w = f[3];
                 break;

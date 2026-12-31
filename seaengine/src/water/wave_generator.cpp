@@ -136,7 +136,7 @@ void WaveGenerator::create_resources( nc::RenderDevice& p_device )
 
     spectrum         = make_array( "wave_spectrum" );
     displacement_map = make_array( "wave_displacement" );
-    normal_map       = make_array( "wave_normal", num_fft_stages + 1 ); // 9 mipmap levels at 256
+    normal_map       = make_array( "wave_normal", 5 ); // 5 mipmap levels at 256
 
     const size_t fft_bytes = size_t( num_cascades ) * map_size * map_size * NUM_SPECTRA * 2ull * sizeof( float ) * 2ull;
     fft_buffer             = p_device.get_graphics_api()->buffer_create(
@@ -160,11 +160,11 @@ void WaveGenerator::create_pipelines( nc::RenderDevice& p_device, Scene& p_scene
         return res ? res->get_rid() : nc::RID();
     };
 
-    const nc::RID sh_spectrum  = load_shader( "data/shaders/compute/spectrum_compute.slang" );
-    const nc::RID sh_modulate  = load_shader( "data/shaders/compute/spectrum_modulate.slang" );
-    const nc::RID sh_fft       = load_shader( "data/shaders/compute/fft_compute.slang" );
-    const nc::RID sh_transpose = load_shader( "data/shaders/compute/transpose.slang" );
-    const nc::RID sh_unpack    = load_shader( "data/shaders/compute/fft_unpack.slang" );
+    const nc::RID sh_spectrum  = load_shader( "data/shaders/water/spectrum_compute.slang" );
+    const nc::RID sh_modulate  = load_shader( "data/shaders/water/spectrum_modulate.slang" );
+    const nc::RID sh_fft       = load_shader( "data/shaders/water/fft_compute.slang" );
+    const nc::RID sh_transpose = load_shader( "data/shaders/water/transpose.slang" );
+    const nc::RID sh_unpack    = load_shader( "data/shaders/water/fft_unpack.slang" );
 
     nc::gfx::ResourceMappingEntry spectrum_entries[] = {
         { "spectrum", nc::gfx::ResourceType::TEXTURE_UAV, spectrum },

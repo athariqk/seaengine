@@ -210,13 +210,14 @@ ResourceLoader::load<T>(path)          IService; resolves through FileSystem (lo
   is writable. The runtime is **loose-only**: there is no pack/manifest layer yet
   (`PackManifest`, `VirtualFileSystem`, and `prefer_loose` no longer exist).
 - Compiled artifacts live under `data/` with the source filename preserved and the compiled format
-  appended: `shaders/compute/fft_compute.slang.nshd`,
-  `shaders/materials/water.slang.nmts`, `images/sea_foam.png.ntex` (mip-mapped texture),
+  appended: `shaders/water/fft_compute.slang.nshd`, `shaders/water/water.slang.nmts`,
+  `shaders/post/bloom_prefilter.slang.nshd`, `shaders/ui/editor_canvas.slang.nmts`,
+  `images/sea_foam.png.ntex` (mip-mapped texture),
   `images/water.png.nimg` (CPU-only image), `images/kloppenheim_01_puresky_4k.hdr.ncem`,
   `fonts/SpaceGrotesk-SemiBold.ttf.nfnt`.
   `fs::Path` lowercases paths. There is no sub-resource `_` flattening path in the current runtime.
 - `ResourceLoader::resolve_path()` accepts the source path used at call sites (e.g.
-  `data/shaders/materials/water.slang`): it tries the exact path first if it already carries a
+  `data/shaders/water/water.slang`): it tries the exact path first if it already carries a
   registered format extension and exists, otherwise appends `.<format-id>`. A typed load only tries
   its own format; an untyped load tries every registered format; if none exist, the original path is
   preserved for raw loaders.
@@ -244,6 +245,36 @@ ResourceLoader::load<T>(path)          IService; resolves through FileSystem (lo
 - The renderer never sees resource types — only descriptors and RIDs. Keep it that way.
 - `register_video_plugin()` is a pure consumer: it installs/pulls component resources and hands RIDs
   to the spatial renderer through the compositor.
+- Renderers own their offscreen render targets through `GpuRenderTarget` (which creates/resizes
+  textures directly through `RenderDevice`/`GfxInterface`). `SpatialRenderer` owns the linear
+  `RGBA16F` + `D32_FLOAT` scene target; `PostProcessRenderer` owns the full-resolution HDR fog
+  target, the half-resolution HDR bloom targets (`UNORDERED_ACCESS | SHADER_RESOURCE`), the fog
+  constant buffer, and the linear clamp sampler. `Compositor` owns only swapchains and composes:
+  spatial -> post fog -> post bloom -> tonemap/canvas -> present.
+- `RenderDevice::compute_pass(ComputePassDesc)` dispatches compute work with SRV/UAV resources,
+  push constants, optional globals (`g_Scene`/`g_LightEnv`), and a dispatch grid; pipeline and
+  uniform set are cached per shader. Post compute passes bind `PostProcessRenderer`'s linear
+  clamp sampler (not the engine default WRAP sampler) so edge sampling never wrap-bleeds. Post
+  compute shaders are plain `Shader` resources (`post/fog`, `post/bloom_prefilter`,
+  `post/bloom_blur` -> `.nshd`). The full-resolution fog pass reads the spatial color + depth,
+  reconstructs linear view depth from the projection terms, and applies exponential height fog
+  with SH horizon color from `g_FogParams` before bloom/tonemap. Sky pixels are excluded by
+  cleared depth (`depth >= 1`): the skybox is drawn with `DepthWrite(0)` and keeps its own
+  direction-based horizon haze. Bloom prefilter reads the fogged color and downsamples to
+  half-res; blur keeps its 9-tap Gaussian at one-texel spacing and widens the glow by running
+  several H/V iterations (`bloom_radius`), avoiding the ghost-tap lattice produced by scaling
+  tap offsets. The water surface is not part of post: it is drawn by `SpatialRenderer`'s
+  transparent pass (see Ocean subsystem). The clipmap also inserts half-spacing center levels via
+  `Water.center_refinement` for a finer near-camera waterline mesh.
+- Tonemap remains a canvas `MaterialShader` (`[ColorFormat(2)]`, writing
+  `RGBA8_UNORM_SRGB`/swapchain); spatial materials (`skybox`, `water`, `blinn_phong`) declare
+  `[ColorFormat(3)]` (`RGBA16F`). The Slang compiler reflects `[ColorFormat(n)]` into
+  `MaterialShader::color_format` -> `MaterialStateDesc::color_format` -> PSO render-target format.
+- Post tuning lives under the `Post` block in `settings.cfg` (bloom threshold/knee/radius/intensity,
+  exposure, fog enable/density/falloff/ambient). Fog values fall back to the legacy
+  `Water.fog_density`/`Water.fog_falloff`/`Water.fog_ambient` keys when absent. `MainScene` also
+  creates a `PostProcess` scene node with a reflected `PostProcessComponent`, so the values are
+  live-editable through the normal Inspector panel.
 - `ResourceSaver` is an `IService` registered at startup; `save(resource, path, meta)` is non-static
   and dispatches to the saver for the resource's format id. `ResourceFormatSaverBinary` exposes
   `serialize_resource(resource, meta, Blob&)` to build `NCRS` bytes in memory; its `save()` writes
@@ -330,8 +361,8 @@ options = { flip_y = false }               // optional object; compiler-specific
 
 All current sources in `seaengine/data` under `shaders/`, `images/`, and `fonts/` have sidecars
 (e.g. `type = "Shader"`, `"MaterialShader"`, `"Image"`, `"Texture2d"`, `"EnvironmentMap"`, `"Font"`).
-`shaders/compute/water_common.slang` and `shaders/materials/environment_common.slang` are
-include-only and intentionally have no sidecar; they are never compile roots.
+`shaders/water/water_common.slang` is include-only and intentionally has no sidecar; it is never a
+compile root.
 
 ### Dependencies and hashing
 
@@ -436,13 +467,34 @@ Water + Water.Cascade* in settings.cfg
   → WaveGenerator::update(dt)          per frame: JONSWAP spectrum → modulate → Stockham FFT
                                        → unpack → displacement + normal maps
   → water.slang material               binds displacementMap, normalMap, sea foam detail
-                                       texture, envMap (skybox), waterColor/foam/roughness/fog
+                                       texture, envMap (skybox), waterColor/foam/roughness
   → create_water_clipmap(desc)         camera-centred LOD grid (base_spacing, cells, levels,
                                        chunk_cells, horizon); XZ-follow, Y-locked
-  → Morph transition + fog             hide LOD seams and the far clip
+  → Morph transition                   hides LOD seams and the far clip
 ```
 
-Constants live in `WaveGenerator` (`NUM_SPECTRA = 4`, `DEFAULT_MAP_SIZE = 512`,
+The water surface is a spatial object and physically based material: dielectric Fresnel (IOR 1.333)
+with a GGX sun glint through the `g_LightEnv` directional light, split-sum prefiltered HDR sky
+reflections, SH sky irradiance, Beer-Lambert absorption/tinted crest translucency (directional
+subsurface scattering), ambient body scattering, and FFT-driven foam. It is a premultiplied-alpha
+transparent spatial material drawn by `SpatialRenderer` in its transparent pass over the opaque
+scene: Fresnel reflection and scattering are premultiplied, while alpha is the surface transmittance,
+so the hardware blends it with the scene color directly. Seen from below, the material evaluates
+exact dielectric water-to-air Fresnel with total internal reflection (Snell's window): the air-side
+background passes through inside the window while total internal reflection shows the underwater
+body/scatter radiance outside it. The surface normal is flipped toward the viewer so both sides
+shade correctly. The skybox renders `Water.deep_color` below the horizon as the deep-water
+background seen through the surface. Transparent spatial draws run a depth-only prepass (vertex
+shader only, color writes disabled, depth writes enabled) before their color pass with depth writes
+off, so only the nearest transparent layer is shaded/blended per pixel (no double blending, less
+fragment overdraw). Aerial height fog is not in the water material: the post fog pass applies it
+uniformly to all spatial geometry, while the water keeps the horizon reflection blend
+(`fog_sky_height`) that matches the skybox's horizon haze. Artistic water controls (`scatter_color`,
+`water_color`, `foam_color`, `deep_color`, `sss_intensity`, `env_strength`, `roughness`,
+`normal_strength`, `absorption`, `fog_sky_height`) live in the `Water` block; fog parameters live
+under `Post`.
+
+Constants live in `WaveGenerator` (`NUM_SPECTRA = 4`, `DEFAULT_MAP_SIZE = 256`,
 `map_size` must match `MAX_MAP_SIZE` in the FFT shaders). Material parameters and the clipmap
 description are config-driven; prefer adding a key over hard-coding.
 

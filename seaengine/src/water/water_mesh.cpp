@@ -26,6 +26,7 @@ struct ClipmapDesc {
     int32_t half;
     int32_t hole;
     uint32_t levels;
+    uint32_t refinement;
 };
 
 // Sanitize parameters + resolve the level count (auto or explicit).
@@ -49,7 +50,8 @@ ClipmapDesc sanitize( WaterMeshDesc const& desc_in )
             ++levels;
         }
     }
-    d.levels = std::clamp( levels, 1u, MAX_LEVELS );
+    d.levels     = std::clamp( levels, 1u, MAX_LEVELS );
+    d.refinement = std::clamp( desc_in.center_refinement, 0u, 4u );
     return d;
 }
 
@@ -60,16 +62,21 @@ struct LevelGeom {
     float half_ext_uv;
 };
 
+uint32_t total_levels( ClipmapDesc const& d )
+{
+    return d.levels + d.refinement;
+}
+
 LevelGeom level_geom( ClipmapDesc const& d, uint32_t L )
 {
     LevelGeom g{};
-    g.sp       = std::ldexp( d.base_spacing, static_cast<int>( L ) );
+    g.sp       = std::ldexp( d.base_spacing, static_cast<int>( L ) - static_cast<int>( d.refinement ) );
     g.half_ext = static_cast<float>( d.half ) * g.sp;
     g.has_hole = L > 0;
 
     // Outermost level has no coarser parent to morph toward; the shader
     // detects this by a negated half-extent and skips the seam morph.
-    g.half_ext_uv = ( L + 1 == d.levels ) ? -g.half_ext : g.half_ext;
+    g.half_ext_uv = ( L + 1 == total_levels( d ) ) ? -g.half_ext : g.half_ext;
     return g;
 }
 
@@ -222,7 +229,7 @@ nc::Ref<nc::Mesh> create_water_clipmap( WaterMeshDesc const& desc_in )
 
     DynamicArray<Vertex3D> vertices;
 
-    for (uint32_t L = 0; L < d.levels; ++L) {
+    for (uint32_t L = 0; L < total_levels( d ); ++L) {
         const LevelGeom g = level_geom( d, L );
 
         for (uint32_t bz = 0; bz < blocks; ++bz) {
@@ -241,8 +248,9 @@ nc::Ref<nc::Mesh> create_water_clipmap( WaterMeshDesc const& desc_in )
         }
     }
 
-    if (desc_in.far_extent > d.half * level_geom( d, d.levels - 1 ).sp) {
-        build_far_skirt( d, level_geom( d, d.levels - 1 ), desc_in.far_extent, vertices, mesh.indices );
+    const LevelGeom outer = level_geom( d, total_levels( d ) - 1 );
+    if (desc_in.far_extent > d.half * outer.sp) {
+        build_far_skirt( d, outer, desc_in.far_extent, vertices, mesh.indices );
     }
 
     mesh.vertices = Blob(

@@ -185,7 +185,7 @@ void Material::set_param( StringView p_name, const TypedVar& p_value )
     TypedVar coerced = p_value;
 
     if (auto color = p_value.try_get<Color>()) {
-        coerced = color->normalize();
+        coerced = color->to_linear();
     }
 
     const size_t count = std::min<size_t>( coerced.count(), param.array_size );

@@ -8,6 +8,8 @@
 #include <ncore/graphics/renderer.h>
 #include <ncore/memory.h>
 
+#include "render_target.h"
+
 /**
  * @brief Owns cameras, spatial items and the 3D draw list.
  */
@@ -22,9 +24,17 @@ public:
     SpatialRenderer( nc::RenderDevice* p_device, nc::RenderStats* p_stats ) : nc::IRenderer( p_device, p_stats ) {}
 
     /**
-     * @brief Draw every queued spatial item from the given camera.
+     * @brief Draw every queued spatial item from the given camera into the internal HDR target.
      */
-    void render( const RenderTarget& p_target, const FrameInfo& p_frame_info, nc::RID p_camera );
+    bool render(
+        const FrameInfo& p_frame_info, nc::RID p_camera, nc::Vec2i p_size, const nc::Color& p_clear_color,
+        bool p_clear
+    );
+
+    nc::RID get_output_color() const;
+    nc::RID get_output_depth() const;
+    nc::Vec2i get_output_size() const;
+    const nc::RenderDevice::SceneData& get_scene_data() const NC_LIFETIME_BOUND;
 
     void end_frame() override;
     void shutdown() override;
@@ -64,9 +74,6 @@ public:
 private:
     /**
      * @brief CPU-side attributes of a spatial camera.
-     *
-     * Private to SpatialRenderer: callers mutate it only through the camera_* setters.
-     * The projection cache is recomputed when one of the projection inputs changes.
      */
     struct CameraAttribs {
         nc::Mat4f transform = nc::Mat4f::identity();
@@ -101,11 +108,14 @@ private:
         uint64_t sort_key    = 0;
         uint32_t instancing  = 1;
         uint16_t layer_index = 0;
+        bool transparent     = false;
     };
 
     nc::Mat4f camera_perspective_get_impl( CameraAttribs& p_attribs );
 
 private:
+    GpuRenderTarget _scene_target;
+    nc::RenderDevice::SceneData _scene_data{};
     nc::RIDPool<SpatialItem> spatial_items;
     nc::RIDPool<CameraAttribs> cameras{ 16 };
     nc::BumpAllocator<SpatialDrawCmd> draw_list{ 4096 };

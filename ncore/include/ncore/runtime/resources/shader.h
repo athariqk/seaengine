@@ -109,7 +109,7 @@ protected:
  */
 class NCAPI MaterialShader : public Shader {
     NCLASS( MaterialShader, Shader )
-    NRESOURCE( "nmts", 1 )
+    NRESOURCE( "nmts", 2 )
 
 public:
     MaterialShader() = default;
@@ -129,6 +129,7 @@ public:
     NC_PROPERTY() bool depth_write                            = false;
     NC_PROPERTY() gfx::BlendPreset blend                      = gfx::BlendPreset::ALPHA_BLEND;
     NC_PROPERTY() gfx::MultisampleStateDesc multisample_state = { 1, 0 };
+    NC_PROPERTY() gfx::TextureFormat color_format             = gfx::TextureFormat::RGBA8_UNORM_SRGB;
 };
 
 } // namespace nc

@@ -40,6 +40,7 @@ void MainScene::on_ready()
     _compositor = std::make_unique<Compositor>( *_rd );
 
     register_video_plugin( *this, _compositor.get() );
+    create_post_process();
     get_ecs().finalize_ordering();
 
     root_3d = root()->create_child( "Root3D" );
@@ -49,7 +50,7 @@ void MainScene::on_ready()
     root_2d->add_component<Transform2DComponent>();
 
     Ref<Material> fade_material;
-    auto fade_shader = _loader->load<MaterialShader>( "data/shaders/materials/screen_fade.slang" );
+    auto fade_shader = _loader->load<MaterialShader>( "data/shaders/ui/screen_fade.slang" );
     if (fade_shader) {
         fade_material = Ref<Material>::create();
         fade_material->set_shader( fade_shader );
@@ -237,6 +238,7 @@ void MainScene::create_environment()
     material->set_param( "sky_sh", TypedVar::from_array( TypeDB::get()->find<Vec3f>(), sh.data(), sh.size() ) );
     material->set_param( "sky_exposure", app_cfg->get_float( "Water.sky_exposure", 1.0f ) );
     material->set_param( "fog_sky_height", app_cfg->get_float( "Water.fog_sky_height", 0.12f ) );
+    material->set_param( "deep_color", app_cfg->get_color( "Water.deep_color", Color( 4, 22, 32, 255 ) ) );
 
     constexpr Array<Vertex3D, 8> box_verts    = { Vertex3D{ -1.0f, -1.0f, -1.0f }, Vertex3D{ -1.0f, 1.0f, -1.0f },
                                                   Vertex3D{ 1.0f, 1.0f, -1.0f },   Vertex3D{ 1.0f, -1.0f, -1.0f },
@@ -431,7 +433,7 @@ void MainScene::create_water( nc::Node* p_camera )
 
     NC_ASSERT( wave_gen.get_initialized() );
 
-    auto shader   = _loader->load<MaterialShader>( "data/shaders/materials/water.slang" );
+    auto shader   = _loader->load<MaterialShader>( "data/shaders/water/water.slang" );
     auto material = Ref<Material>::create();
     material->set_shader( shader );
     material->set_param( "displacement_map", wave_gen.get_displacement_map() );
@@ -450,9 +452,11 @@ void MainScene::create_water( nc::Node* p_camera )
     material->set_param( "sky_exposure", app_cfg->get_float( "Water.sky_exposure", 1.0f ) );
     material->set_param( "water_color", app_cfg->get_color( "Water.water_color" ) );
     material->set_param( "foam_color", app_cfg->get_color( "Water.foam_color" ) );
+    material->set_param( "scatter_color", app_cfg->get_color( "Water.scatter_color", Color( 8, 48, 58, 255 ) ) );
+    material->set_param( "sss_intensity", app_cfg->get_float( "Water.sss_intensity", 1.0f ) );
     material->set_param( "roughness", app_cfg->get_float( "Water.roughness", 0.4f ) );
     material->set_param( "normal_strength", app_cfg->get_float( "Water.normal_strength", 1.0f ) );
-    material->set_param( "env_strength", app_cfg->get_float( "Water.env_strength", 0.5f ) );
+    material->set_param( "env_strength", app_cfg->get_float( "Water.env_strength", 1.0f ) );
     foam_texture = _loader->load<Texture2d>( "data/images/sea_foam.png" );
     material->set_param( "foam_texture", foam_texture );
     material->set_param( "foam_tile_size", std::max( app_cfg->get_float( "Water.foam_tile_size", 24.0f ), 1.0e-3f ) );
@@ -460,25 +464,31 @@ void MainScene::create_water( nc::Node* p_camera )
         "foam_detail_strength", std::clamp( app_cfg->get_float( "Water.foam_detail_strength", 0.85f ), 0.0f, 1.0f )
     );
     material->set_param( "map_size", static_cast<float>( wave_gen.get_map_size() ) );
+    material->set_param( "water_clarity", app_cfg->get_float( "Water.clarity", 0.55f ) );
     material->set_param( "absorption", app_cfg->get_vec3( "Water.absorption" ) );
-    material->set_param( "fog_density", app_cfg->get_float( "Water.fog_density", 6.0e-5f ) );
-    material->set_param( "fog_falloff", app_cfg->get_float( "Water.fog_falloff", 5.0e-4f ) );
-    material->set_param( "morph_transition_width", app_cfg->get_float( "Water.morph_transition_width", 0.1f ) );
+    material->set_param( "fog_sky_height", app_cfg->get_float( "Water.fog_sky_height", 0.12f ) );
+    const float morph_width = app_cfg->get_float( "Water.morph_transition_width", 0.1f );
+    material->set_param( "morph_transition_width", morph_width );
     water_sim->material = material;
 
-    auto water_mesh = create_water_clipmap(
+    const float base_spacing = app_cfg->get_float( "Water.base_spacing", 8 );
+    const float far_extent   = app_cfg->get_float( "Water.far_extent", 1.0e6f );
+    _water_mesh              = create_water_clipmap(
         WaterMeshDesc{
-            .cells        = static_cast<uint32_t>( app_cfg->get_int( "Water.cells", 64 ) ),
-            .levels       = static_cast<uint32_t>( app_cfg->get_int( "Water.levels", 0 ) ),
-            .base_spacing = app_cfg->get_float( "Water.base_spacing", 8 ),
-            .horizon      = app_cfg->get_float( "Water.horizon", 450000.0f ),
-            .far_extent   = app_cfg->get_float( "Water.far_extent", 1.0e6f ),
-            .chunk_cells  = static_cast<uint32_t>( app_cfg->get_int( "Water.chunk_cells", 16 ) )
+            .cells             = static_cast<uint32_t>( app_cfg->get_int( "Water.cells", 64 ) ),
+            .levels            = static_cast<uint32_t>( app_cfg->get_int( "Water.levels", 0 ) ),
+            .base_spacing      = base_spacing,
+            .horizon           = app_cfg->get_float( "Water.horizon", 450000.0f ),
+            .far_extent        = far_extent,
+            .chunk_cells       = static_cast<uint32_t>( app_cfg->get_int( "Water.chunk_cells", 16 ) ),
+            .center_refinement = static_cast<uint32_t>( app_cfg->get_int( "Water.center_refinement", 1 ) )
         }
     );
-    water_mesh->set_material( material );
+    _water_mesh->set_material( material );
     apply_cascade_params( *water_sim, material );
 
+    // The water surface is a regular transparent spatial item; SpatialRenderer
+    // draws it in the transparent pass over the opaque scene.
     auto plane = node->create_child( "WaterPlane" );
     plane->add_component<Transform3DComponent>( Transform3DComponent{
         .translation      = Vec3f(),
@@ -493,7 +503,105 @@ void MainScene::create_water( nc::Node* p_camera )
         .lock_position_y = true,
         .lock_position_z = false,
     } );
-    plane->add_component<MeshInstanceComponent>( MeshInstanceComponent{ .mesh = water_mesh } );
+    plane->add_component<MeshInstanceComponent>( MeshInstanceComponent{ .mesh = _water_mesh } );
+}
+
+void MainScene::create_post_process()
+{
+    auto* app_ctx = get_app_ctx();
+    if (!app_ctx || !app_ctx->config || !_loader || !_compositor)
+        return;
+
+    auto& cfg = app_ctx->config;
+
+    auto load_shader = [this]( const char* p_path ) -> Ref<Shader> {
+        auto shader = _loader->load<Shader>( p_path );
+        if (!shader)
+            NC_LOG_ERROR( "Post-process shader '{}' failed to load", p_path );
+        return shader;
+    };
+
+    _post_fog_shader             = load_shader( "data/shaders/post/fog.slang" );
+    _post_bloom_prefilter_shader = load_shader( "data/shaders/post/bloom_prefilter.slang" );
+    _post_bloom_blur_shader      = load_shader( "data/shaders/post/bloom_blur.slang" );
+
+    auto tonemap_shader = _loader->load<MaterialShader>( "data/shaders/post/tonemap.slang" );
+    if (tonemap_shader) {
+        _post_tonemap = Ref<Material>::create();
+        _post_tonemap->set_shader( tonemap_shader );
+    }
+
+    _post_node = root()->create_child( "PostProcess" );
+    _post_node->add_component<PostProcessComponent>();
+    if (auto* settings = _post_node->get_component_or_null<PostProcessComponent>()) {
+        settings->bloom_threshold = cfg->get_float( "Post.bloom_threshold", 1.0f );
+        settings->bloom_knee      = cfg->get_float( "Post.bloom_knee", 0.5f );
+        settings->bloom_radius    = cfg->get_float( "Post.bloom_radius", 1.5f );
+        settings->bloom_intensity = cfg->get_float( "Post.bloom_intensity", 0.05f );
+        settings->exposure        = cfg->get_float( "Post.exposure", 1.0f );
+        settings->fog_enabled     = cfg->get_bool( "Post.fog_enabled", true );
+        settings->fog_density     = cfg->get_float(
+            "Post.fog_density", cfg->get_float( "Water.fog_density", 6.0e-5f )
+        );
+        settings->fog_falloff = cfg->get_float(
+            "Post.fog_falloff", cfg->get_float( "Water.fog_falloff", 5.0e-4f )
+        );
+        settings->fog_ambient = cfg->get_color(
+            "Post.fog_ambient", cfg->get_color( "Water.fog_ambient", Color( 165, 185, 195, 255 ) )
+        );
+    }
+
+    auto refresh_post = [this]( nc::EcsIterState* ) {
+        auto* ctx = get_app_ctx();
+        if (!ctx || !_compositor)
+            return;
+
+        PostProcessDesc desc   = _post_desc;
+        auto* settings         = _post_node ? _post_node->get_component_or_null<PostProcessComponent>() : nullptr;
+        const bool node_active = _post_node && _post_node->get_active() && *_post_node->get_active();
+        const bool component_enabled =
+            settings && node_active && _post_node->is_component_enabled<PostProcessComponent>();
+        desc.enabled       = component_enabled;
+        desc.fog.enabled   = component_enabled && settings && settings->fog_enabled;
+        if (component_enabled) {
+            desc.bloom.threshold = settings->bloom_threshold;
+            desc.bloom.knee      = settings->bloom_knee;
+            desc.bloom.radius    = settings->bloom_radius;
+            desc.fog.density     = settings->fog_density;
+            desc.fog.falloff     = settings->fog_falloff;
+            const nc::Vec4f ambient = settings->fog_ambient.to_linear();
+            desc.fog.ambient        = nc::Vec3f( ambient.x, ambient.y, ambient.z );
+            desc.fog.sky_exposure   = ctx->config ? ctx->config->get_float( "Water.sky_exposure", 1.0f ) : 1.0f;
+            if (environment_map)
+                desc.fog.sky_sh = environment_map->get_irradiance_sh();
+            if (_post_tonemap) {
+                _post_tonemap->set_param( "exposure", settings->exposure );
+                _post_tonemap->set_param( "bloom_intensity", settings->bloom_intensity );
+            }
+        } else if (_post_tonemap) {
+            _post_tonemap->set_param( "exposure", 1.0f );
+            _post_tonemap->set_param( "bloom_intensity", 0.0f );
+        }
+        if (_post_fog_shader)
+            desc.fog_shader = _post_fog_shader->install( *ctx );
+        if (_post_bloom_prefilter_shader)
+            desc.bloom_prefilter_shader = _post_bloom_prefilter_shader->install( *ctx );
+        if (_post_bloom_blur_shader)
+            desc.bloom_blur_shader = _post_bloom_blur_shader->install( *ctx );
+        if (_post_tonemap)
+            desc.tonemap_material = _post_tonemap->install( *ctx );
+
+        _compositor->set_post_process( desc );
+    };
+
+    refresh_post( nullptr );
+
+    get_ecs()
+        .system( "MainScene_PostProcess" )
+        .with<RenderState>()
+        .in( EcsSystemPhase::POST_FRAME )
+        .order( 5 )
+        .run( [refresh_post]( nc::EcsIterState& it ) { refresh_post( &it ); } );
 }
 
 void MainScene::create_reference_object()

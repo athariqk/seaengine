@@ -29,6 +29,36 @@ NC_COMPONENT( ScreenFadeComponent )
     nc::Color color = nc::Color( 0, 0, 0, 255 );
 };
 
+NC_COMPONENT( PostProcessComponent )
+{
+    NC_PROPERTY()
+    float bloom_threshold = 1.0f;
+
+    NC_PROPERTY()
+    float bloom_knee = 0.5f;
+
+    NC_PROPERTY()
+    float bloom_radius = 1.5f;
+
+    NC_PROPERTY()
+    float bloom_intensity = 0.35f;
+
+    NC_PROPERTY()
+    float exposure = 1.0f;
+
+    NC_PROPERTY()
+    bool fog_enabled = true;
+
+    NC_PROPERTY()
+    float fog_density = 6.0e-5f;
+
+    NC_PROPERTY()
+    float fog_falloff = 5.0e-4f;
+
+    NC_PROPERTY()
+    nc::Color fog_ambient = nc::Color( 165, 185, 195, 255 );
+};
+
 NC_COMPONENT( PlayerFlyCamComponent )
 {
     NC_PROPERTY()

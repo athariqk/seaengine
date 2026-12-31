@@ -11,18 +11,6 @@ implementing spatial;
 [[vk::binding(0, 1)]] ParameterBlock<Material> g_Material;
 [[vk::push_constant]] ConstantBuffer<SpatialInstance> g_Instance;
 
-// ACES filmic tone map (Narkowicz fit). input is linear-exposed radiance.
-// HACK: until we got proper tonemap post-processing
-float3 aces_tonemap(float3 x) {
-    x = max(x, float3(0.0));
-    const float a = 2.51;
-    const float b = 0.03;
-    const float c = 2.43;
-    const float d = 0.59;
-    const float e = 0.14;
-    return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
-}
-
 [shader("vertex")]
 Vertex3dOut vertexMain(Vertex3dIn v)
 {
@@ -40,6 +28,7 @@ Vertex3dOut vertexMain(Vertex3dIn v)
     g.Color = v.Color;
     g.Custom = float4(0.0, 0.0, 0.0, 0.0);
     g.ScreenUV = float2(0.0, 0.0);
+    g.FrontFacing = 0.0;
 
     g_Material.vertex(g);
 
@@ -56,7 +45,7 @@ Vertex3dOut vertexMain(Vertex3dIn v)
 }
 
 [shader("pixel")]
-float4 pixelMain(Vertex3dOut v) : SV_Target
+float4 pixelMain(Vertex3dOut v, bool is_front_face : SV_IsFrontFace) : SV_Target
 {
     float3 n = v.Normal;
     if (dot(n, n) < 1e-12)
@@ -70,6 +59,7 @@ float4 pixelMain(Vertex3dOut v) : SV_Target
     g.Color = v.Color;
     g.Custom = v.Custom;
     g.ScreenUV = v.Position.xy / float2(get_render_width(), get_render_height());
+    g.FrontFacing = is_front_face ? 1.0 : -1.0;
 
     SurfaceOutput o = g_Material.fragment(g);
 
@@ -78,6 +68,7 @@ float4 pixelMain(Vertex3dOut v) : SV_Target
     float3 V = normalize(get_camera_position() - o.Vertex.WorldPos);
 
     float3 lit = g_LightEnv.illuminate(o, brdf, V) + o.Emission;
-    // lit = aces_tonemap(lit);               // TODO: render to an HDR target and tonemap once in a post pass
+    if (o.Premultiplied)
+        return float4(lit, o.Alpha);
     return float4(lit * o.Alpha, o.Alpha); // emit premultiplied alpha.
 }

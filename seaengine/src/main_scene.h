@@ -7,6 +7,9 @@
 
 #include <ncore/runtime/resources/environment_map.h>
 #include <ncore/runtime/resources/image.h>
+#include <ncore/runtime/resources/material.h>
+#include <ncore/runtime/resources/mesh.h>
+#include <ncore/runtime/resources/shader.h>
 #include <ncore/runtime/scene.h>
 
 #include "renderer/compositor.h"
@@ -31,6 +34,7 @@ private:
     void create_environment();
     void create_water( nc::Node* p_camera );
     void create_reference_object();
+    void create_post_process();
 
 private:
     bool editor_mode            = false;
@@ -42,5 +46,12 @@ private:
     nc::Ptr<Compositor> _compositor;
     nc::Ref<nc::EnvironmentMap> environment_map;
     nc::Ref<nc::Texture2d> foam_texture;
+    nc::Ref<nc::Shader> _post_fog_shader;
+    nc::Ref<nc::Shader> _post_bloom_prefilter_shader;
+    nc::Ref<nc::Shader> _post_bloom_blur_shader;
+    nc::Ref<nc::Material> _post_tonemap;
+    nc::Ref<nc::Mesh> _water_mesh;
+    nc::Node* _post_node = nullptr;
+    PostProcessDesc _post_desc;
     WaveGenerator wave_gen;
 };

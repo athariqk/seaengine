@@ -5,8 +5,9 @@
 
 #include "compositor.h"
 
+#include <algorithm>
+
 #include <ncore/structs/rect.h>
-#include <ncore/structs/vector.h>
 #include <ncore/utils/log.h>
 #include <ncore/utils/profiler.h>
 
@@ -15,14 +16,16 @@ using namespace nc;
 Compositor::Compositor( nc::RenderDevice& p_device ) :
     _device( p_device ),
     _gfx_api( p_device.get_graphics_api() ),
-    _spatial_rd( &p_device, &_stats ),
-    _canvas_rd( &p_device, &_stats )
+    _spatial( &p_device, &_stats ),
+    _post( &p_device, &_stats ),
+    _canvas( &p_device, &_stats )
 {}
 
 Compositor::~Compositor()
 {
-    _spatial_rd.shutdown();
-    _canvas_rd.shutdown();
+    _spatial.shutdown();
+    _post.shutdown();
+    _canvas.shutdown();
     _device.flush_pending_frees();
     for (auto& sc : _swapchains)
         _gfx_api->swapchain_destroy( sc );
@@ -77,42 +80,6 @@ void Compositor::swapchain_destroy( nc::RID swapchain )
 
 // ---------------------------------------------------------------------------
 
-nc::RID Compositor::texture_render_create( nc::Vec2i size, nc::gfx::TextureFormat format )
-{
-    nc::gfx::ResourceBindFlags bind_mask = nc::gfx::ResourceBindFlags::NONE;
-    if (format == nc::gfx::TextureFormat::D32_FLOAT) {
-        bind_mask = nc::gfx::ResourceBindFlags::DEPTH_STENCIL | nc::gfx::ResourceBindFlags::SHADER_RESOURCE;
-    } else {
-        bind_mask = nc::gfx::ResourceBindFlags::RENDER_TARGET | nc::gfx::ResourceBindFlags::SHADER_RESOURCE;
-    }
-
-    nc::gfx::TextureDesc desc{};
-    desc.debug_name = "RenderTexture";
-    desc.format     = format;
-    desc.dimension  = nc::gfx::ResourceDimension::DIM_2D;
-    desc.usage      = nc::gfx::ResourceUsage::DEFAULT;
-    desc.bind_mask  = bind_mask;
-    desc.width      = size.x;
-    desc.height     = size.y;
-    return _gfx_api->texture_create( desc );
-}
-
-void Compositor::texture_blit( nc::RID p_src, nc::RID p_dest )
-{
-    NC_ZONE_COLOR( "Compositor::texture_blit", NC_COLOR_RENDER )
-    bool to_swapchain = !p_dest;
-    if (to_swapchain) {
-        NC_FAIL_MSG_RET(
-            _primary_swapchain,
-            "Target texture is set to nc::RID::INVALID (primary swapchain) but the swapchain does not exist"
-        );
-        p_dest = _primary_swapchain;
-    }
-    _gfx_api->texture_blit( p_src, p_dest, to_swapchain );
-}
-
-// ---------------------------------------------------------------------------
-
 void Compositor::prepare_frame( float p_delta_time )
 {
     NC_ZONE_COLOR( "Compositor::prepare_frame", NC_COLOR_RENDER )
@@ -120,65 +87,101 @@ void Compositor::prepare_frame( float p_delta_time )
     _last_dt          = p_delta_time;
     _stats.pass_count = 0;
 
-    // order the graphics queue after any compute work recorded this frame.
     _gfx_api->queue_submit_ordered( nc::GpuQueue::COMPUTE, nc::GpuQueue::GRAPHICS );
-
     _gfx_api->set_queue( nc::GpuQueue::GRAPHICS );
     _gfx_api->set_context_state( false );
-
     _gfx_api->begin_general_queries();
+}
+
+void Compositor::set_post_process( const PostProcessDesc& p_desc )
+{
+    const bool changed = _post_process.enabled != p_desc.enabled || _post_process.fog_shader != p_desc.fog_shader ||
+                         _post_process.fog.enabled != p_desc.fog.enabled ||
+                         _post_process.bloom_prefilter_shader != p_desc.bloom_prefilter_shader ||
+                         _post_process.bloom_blur_shader != p_desc.bloom_blur_shader ||
+                         _post_process.tonemap_material != p_desc.tonemap_material;
+    _post_process      = p_desc;
+    if (changed)
+        _warned_post_fallback = false;
 }
 
 void Compositor::render_view( const RenderViewDesc& p_desc )
 {
     NC_ZONE_NAMED( "Compositor::render_view" )
 
+    const auto primary = swapchain_get_primary();
+    NC_FAIL_MSG_RET( primary, "render_view: no primary swapchain to render onto" );
+
     _gfx_api->set_queue( nc::GpuQueue::GRAPHICS );
     _gfx_api->set_context_state( false );
 
-    void* rtv = nullptr;
-    void* dsv = nullptr;
-
-    Vec2i target_pos  = p_desc.rectangle.position();
-    Vec2i target_size = p_desc.rectangle.size();
-
-    if (!p_desc.color_texture) {
-        auto primary = swapchain_get_primary();
-        NC_FAIL_MSG_RET( primary, "render_view: no primary swapchain to render onto" );
-        rtv         = _gfx_api->swapchain_get_view( primary, nc::gfx::TextureViewType::RENDER_TARGET );
-        dsv         = _gfx_api->swapchain_get_view( primary, nc::gfx::TextureViewType::DEPTH_STENCIL );
-        target_size = _gfx_api->swapchain_get_size( primary );
-    } else if (_gfx_api->owns( p_desc.color_texture )) {
-        rtv = _gfx_api->texture_view_get( p_desc.color_texture, nc::gfx::TextureViewType::RENDER_TARGET );
-        if (p_desc.depth_texture && _gfx_api->owns( p_desc.depth_texture ))
-            dsv = _gfx_api->texture_view_get( p_desc.depth_texture, nc::gfx::TextureViewType::DEPTH_STENCIL );
-    }
-
-    if (!rtv || target_size.x <= 0 || target_size.y <= 0) {
-        NC_LOG_TRACE_C(
-            nc::log::GRAPHICS, "render_view SKIPPED: color={} depth={} camera={}", p_desc.color_texture.value,
-            p_desc.depth_texture.value, p_desc.camera.value
-        );
+    void* rtv = _gfx_api->swapchain_get_view( primary, nc::gfx::TextureViewType::RENDER_TARGET );
+    if (!rtv)
         return;
-    }
 
-    IRenderer::RenderTarget target{
-        .render_texture_view = rtv,
-        .depth_stencil_view  = dsv,
-        .rect                = Rect2i( target_pos.x, target_pos.y, target_size.x, target_size.y ),
-        .clear               = p_desc.clear,
-        .clear_color         = p_desc.clear_color,
-    };
+    Vec2i target_size = p_desc.rectangle.size();
+    if (target_size.x <= 0 || target_size.y <= 0)
+        target_size = _gfx_api->swapchain_get_size( primary );
+    if (target_size.x <= 0 || target_size.y <= 0)
+        return;
+
+    const Rect2i full_rect( 0, 0, target_size.x, target_size.y );
     IRenderer::FrameInfo frame{
         .time       = _time,
         .delta_time = _last_dt,
     };
+    IRenderer::RenderTarget output_target{
+        .render_texture_view = rtv,
+        .depth_stencil_view  = nullptr,
+        .rect                = full_rect,
+        .clear               = false,
+        .clear_color         = p_desc.clear_color,
+    };
 
-    if (p_desc.camera)
-        _spatial_rd.render( target, frame, p_desc.camera);
+    if (p_desc.camera) {
+        const bool spatial_ok = _spatial.render( frame, p_desc.camera, target_size, p_desc.clear_color, p_desc.clear );
+        if (spatial_ok) {
+            const PostProcessDesc& post = _post_process;
+            const bool post_ready = post.bloom_prefilter_shader && post.bloom_blur_shader && post.tonemap_material &&
+                                    _device.owns( post.bloom_prefilter_shader ) &&
+                                    _device.owns( post.bloom_blur_shader ) && _device.owns( post.tonemap_material );
+
+            bool tonemapped = false;
+            if (post_ready) {
+                const nc::RID scene_color = _spatial.get_output_color();
+                if (post.enabled) {
+                    const bool post_ok = _post.render(
+                        frame, scene_color, _spatial.get_output_depth(), _spatial.get_scene_data(), target_size, post
+                    );
+                    if (post_ok) {
+                        _device.material_set_texture(
+                            post.tonemap_material, "scene_color", _post.get_output_color( scene_color )
+                        );
+                        _device.material_set_texture( post.tonemap_material, "bloom_texture", _post.get_bloom_color() );
+                        _canvas.render_fullscreen_material( output_target, post.tonemap_material, "Post Tonemap" );
+                        tonemapped = true;
+                    }
+                } else {
+                    _device.material_set_texture( post.tonemap_material, "scene_color", scene_color );
+                    _device.material_set_texture( post.tonemap_material, "bloom_texture", scene_color );
+                    _canvas.render_fullscreen_material( output_target, post.tonemap_material, "Post Tonemap" );
+                    tonemapped = true;
+                }
+            }
+
+            if (!tonemapped) {
+                if (!_warned_post_fallback) {
+                    _warned_post_fallback = true;
+                    NC_LOG_ERROR_C( nc::log::GRAPHICS, "render_view: post pipeline unavailable" );
+                }
+                if (p_desc.clear)
+                    _gfx_api->render_target_clear_color( rtv, p_desc.clear_color );
+            }
+        }
+    }
 
     if (p_desc.draw_canvas)
-        _canvas_rd.render( target, frame );
+        _canvas.render( output_target, frame );
 }
 
 void Compositor::present()
@@ -189,22 +192,23 @@ void Compositor::present()
     _gfx_api->swapchain_present( swapchain_get_primary(), _settings.vsync );
     _device.flush_pending_frees();
 
-    _spatial_rd.end_frame();
-    _canvas_rd.end_frame();
+    _spatial.end_frame();
+    _post.end_frame();
+    _canvas.end_frame();
 }
 
 //------------------------------------------------------------------------------
 
 bool Compositor::owns( nc::RID p_rid )
 {
-    return _spatial_rd.owns( p_rid ) || _canvas_rd.owns( p_rid ) || _device.owns( p_rid );
+    return _spatial.owns( p_rid ) || _canvas.owns( p_rid ) || _device.owns( p_rid );
 }
 
 bool Compositor::free( nc::RID p_rid )
 {
-    if (_spatial_rd.free( p_rid ))
+    if (_spatial.free( p_rid ))
         return true;
-    if (_canvas_rd.free( p_rid ))
+    if (_canvas.free( p_rid ))
         return true;
     if (_device.free( p_rid ))
         return true;

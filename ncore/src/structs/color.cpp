@@ -5,6 +5,8 @@
 
 #include <ncore/structs/color.h>
 
+#include <cmath>
+
 namespace nc {
 
 Color::Color( uint32_t hex, uint8_t alpha )
@@ -31,6 +33,15 @@ uint32_t Color::pack() const
 Vec4f Color::normalize() const
 {
     return Vec4f( r / 255.0f, g / 255.0f, b / 255.0f, a / 255.0f );
+}
+
+Vec4f Color::to_linear() const
+{
+    const Vec4f encoded = normalize();
+    const auto decode  = []( float p_c ) {
+        return p_c <= 0.04045f ? p_c / 12.92f : std::pow( ( p_c + 0.055f ) / 1.055f, 2.4f );
+    };
+    return Vec4f( decode( encoded.x ), decode( encoded.y ), decode( encoded.z ), encoded.w );
 }
 
 bool Color::operator==( const Color& other ) const
