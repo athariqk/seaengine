@@ -2,7 +2,9 @@
 
 All-in-one development repository for SeaEngine, a large-scale ocean exploration sandbox.
 
-In SeaEngine, you can freely explore Earth's oceans, from the serene surface of the Pacific to the deepest trench on the seafloor. Everything is grounded in real scientific data.
+In SeaEngine, you can freely explore Earth's oceans, from the serene surface of the Pacific to the deepest trench on the seafloor.
+
+https://github.com/user-attachments/assets/23bbf487-b72f-46c1-96dc-4fa85a7c769f
 
 ## Build and run (Windows)
 
